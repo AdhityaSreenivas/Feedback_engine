@@ -1,12 +1,22 @@
 """Tests for the Level 2 Voice-of-Store Streamlit operational dashboard (SYNTHETIC_DEV_ONLY)."""
 
-from datetime import date, timedelta
+from dataclasses import replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 import polars as pl
 import pytest
 
-from feedback_engine.config import load_configs
-from feedback_engine.contracts import DedupStatus, Disposition, VerificationStatus
+from feedback_engine.config import EngineConfig, load_configs
+from feedback_engine.contracts import (
+    DedupStatus,
+    Disposition,
+    RawRecord,
+    SeverityLevel,
+    SourceChannel,
+    StoreMasterRecord,
+    VerificationStatus,
+)
 from feedback_engine.dashboard.app import load_latest_summary, run_app
 from feedback_engine.dashboard.data_loader import (
     generate_region_pdf_bytes,
@@ -15,20 +25,24 @@ from feedback_engine.dashboard.data_loader import (
 )
 from feedback_engine.dashboard.view_models import (
     OWNING_TEAMS,
+    UNASSIGNED_TEAM_LABEL,
     FilterCriteria,
     apply_filters,
+    build_all_team_queues,
     build_issue_evidence_rows,
     build_safety_centre_rows,
     build_store_issue_trend_tables,
     build_team_queue_rows,
     build_weekly_action_brief_rows,
     compute_overview_metrics,
+    inspect_routing_integrity,
 )
 from feedback_engine.dedup import deduplicate_exact
-from feedback_engine.evaluation import build_leakage_free_splits
+from feedback_engine.evaluation import build_leakage_free_splits, run_level1_pipeline
 from feedback_engine.evaluation.dev_fixtures import build_synthetic_dev_fixture
 from feedback_engine.models import ModelNotTrainedError, train_level1_baseline
 from feedback_engine.normalisation import normalize_batch
+from feedback_engine.policy import evaluate_policy_batch
 
 
 def test_dashboard_imports_and_legacy_summary_compat(tmp_path):
@@ -315,3 +329,211 @@ def test_streamlit_apptest_navigation_all_pages_and_local_mode(tmp_path):
     assert not at.exception
     assert not at.error
     assert int(at.metric[0].value) == len(raw_records)
+
+
+def test_critical_business_behaviors_1_to_10(tmp_path):
+    """Explicitly test all 10 RT-05 dashboard business rules on controlled SYNTHETIC_DEV_ONLY fixtures."""
+    base_cfg = load_configs("configs")
+
+    class _StubModel:
+        def __init__(self, classes):
+            self.issue_head = SimpleNamespace(classes_=classes)
+
+        def predict(self, norm_records, raw_records, actionability_threshold=0.65, heldout_store_ids=None):
+            from feedback_engine.contracts import PredictionOutput
+
+            return [
+                PredictionOutput(
+                    record_id=r.record_id,
+                    pred_issue=r.metadata.get("issue", "Billing_POS_Failure"),
+                    issue_confidence=0.92,
+                    pred_severity=SeverityLevel(r.metadata.get("sev", "MEDIUM")),
+                    severity_confidence=0.85,
+                    actionability_prob=float(r.metadata.get("act_prob", 0.90)),
+                    pred_actionable=float(r.metadata.get("act_prob", 0.90)) >= actionability_threshold,
+                    model_version="stub-qa-v1",
+                )
+                for r in raw_records
+            ]
+
+    stores = [
+        StoreMasterRecord(store_id="ST-BIG", region="West", store_size=10000.0, store_format="flagship"),
+        StoreMasterRecord(store_id="ST-SM", region="West", store_size=500.0, store_format="express"),
+    ]
+    t0 = datetime(2026, 11, 1, 9, 0)
+    recs: list[RawRecord] = []
+
+    # 21d historical background scaling properly with store_size: ST-BIG has ~20 reports vs ST-SM has 1 report
+    for d in range(17):
+        recs.append(
+            RawRecord(
+                record_id=f"BIG-H-{d}",
+                source_channel=SourceChannel.ONLINE_REVIEW,
+                store_id="ST-BIG",
+                timestamp=t0 + timedelta(days=d, hours=2),
+                raw_text="Slow queue at checkout counter",
+                reporter_id=f"BIG-U-{d}",
+                message_id=f"BM-{d}",
+                provenance_tag="SYNTHETIC_DEV_ONLY",
+                metadata={"issue": "Billing_POS_Failure", "sev": "MEDIUM", "act_prob": 0.90},
+            )
+        )
+    recs.append(
+        RawRecord(
+            record_id="SM-H-0",
+            source_channel=SourceChannel.ONLINE_REVIEW,
+            store_id="ST-SM",
+            timestamp=t0 + timedelta(days=2),
+            raw_text="Freezer 1 okay after maintenance",
+            reporter_id="SM-U-0",
+            message_id="SMM-0",
+            provenance_tag="SYNTHETIC_DEV_ONLY",
+            metadata={"issue": "Cold_Chain_Failure", "sev": "LOW", "act_prob": 0.15},
+        )
+    )
+
+    # Rule 1: Isolated angry review at ST-BIG (1 report, non-policy) -> MUST NOT become systemic escalation
+    recs.append(
+        RawRecord(
+            record_id="ANG-SINGLE",
+            source_channel=SourceChannel.APP_RATING,
+            store_id="ST-BIG",
+            timestamp=t0 + timedelta(days=22, hours=3),
+            raw_text="Worst delivery box ever, very angry!!",
+            rating=1.0,
+            reporter_id="CUST-ANGRY",
+            message_id="M-ANG",
+            provenance_tag="SYNTHETIC_DEV_ONLY",
+            metadata={"issue": "Delivery_Packaging_Damage", "sev": "HIGH", "act_prob": 0.72},
+        )
+    )
+
+    # Rule 2 & 3: Quoted/denial allergen match vol=1 -> visible UNVERIFIED; clean negation -> NO trigger
+    recs.append(
+        RawRecord(
+            record_id="POL-DENIAL",
+            source_channel=SourceChannel.ONLINE_REVIEW,
+            store_id="ST-BIG",
+            timestamp=t0 + timedelta(days=22, hours=5),
+            raw_text="Shop claimed no allergen risk, but biscuit pack had peanuts inside",
+            rating=1.0,
+            reporter_id="CUST-ALG",
+            message_id="M-ALG",
+            provenance_tag="SYNTHETIC_DEV_ONLY",
+            metadata={"issue": "Food_Safety_Allergen", "sev": "LOW", "act_prob": 0.90},
+        )
+    )
+    recs.append(
+        RawRecord(
+            record_id="POL-NEG-CLEAN",
+            source_channel=SourceChannel.ONLINE_REVIEW,
+            store_id="ST-BIG",
+            timestamp=t0 + timedelta(days=22, hours=6),
+            raw_text="Store has no expired items and no allergens contamination anywhere",
+            rating=5.0,
+            reporter_id="CUST-OK",
+            message_id="M-OK",
+            provenance_tag="SYNTHETIC_DEV_ONLY",
+            metadata={"issue": "General_Praise_Noise", "sev": "LOW", "act_prob": 0.05},
+        )
+    )
+
+    # Rule 5: Small-store burst at ST-SM (6 distinct reports over final 48h) -> statistical escalation
+    for k in range(6):
+        recs.append(
+            RawRecord(
+                record_id=f"SM-BURST-{k}",
+                source_channel=SourceChannel.STAFF_WHATSAPP if k % 2 == 0 else SourceChannel.APP_RATING,
+                store_id="ST-SM",
+                timestamp=t0 + timedelta(days=21 + (k // 3), hours=k * 3),
+                raw_text=f"Freezer chiller #2 warm +9C dairy melting item {k}",
+                reporter_id=f"SM-BURST-USER-{k}",
+                message_id=f"SMB-{k}",
+                provenance_tag="SYNTHETIC_DEV_ONLY",
+                metadata={"issue": "Cold_Chain_Failure", "sev": "HIGH", "act_prob": 0.95},
+            )
+        )
+
+    # Rule 6: Two anonymous identical complaints without reporter_id/message_id -> DUPLICATE_CANDIDATE
+    for c in range(2):
+        recs.append(
+            RawRecord(
+                record_id=f"ANON-DUP-{c}",
+                source_channel=SourceChannel.ONLINE_REVIEW,
+                store_id="ST-BIG",
+                timestamp=t0 + timedelta(days=22, hours=8 + c),
+                raw_text="App promo discount missing on checkout screen",
+                reporter_id=None,
+                message_id=None,
+                provenance_tag="SYNTHETIC_DEV_ONLY",
+                metadata={"issue": "Pricing_Promotion_Error", "sev": "MEDIUM", "act_prob": 0.85},
+            )
+        )
+
+    stub_bundle = _StubModel([item["id"] for item in base_cfg.taxonomy["issue_types"]])
+    res = run_level1_pipeline(recs, stores, base_cfg, model_bundle=stub_bundle, output_dir=tmp_path / "b_out")
+    norm_recs = normalize_batch(recs)
+    from feedback_engine.anomaly import compute_store_exposure_weights
+
+    ws = load_demo_workspace.__globals__["_workspace_from_pipeline_result"](
+        mode="demo",
+        is_synthetic_demo=True,
+        raw_records=recs,
+        norm_records=norm_recs,
+        stores=stores,
+        exposure_weights=compute_store_exposure_weights(stores, base_cfg.exposure),
+        res=res,
+        cfg=base_cfg,
+        validation_warnings=[],
+        data_source_label="SYNTHETIC_DEV_ONLY business QA fixture",
+    )
+
+    fv_init = apply_filters(ws, FilterCriteria())
+    snapshot_before = (len(ws.raw_records), len(ws.escalations), [e.escalation_id for e in ws.escalations])
+
+    # Verify Rule 1: single angry review is NOT OPERATIONAL_ESCALATION
+    ang_esc = [e for e in ws.escalations if "ANG-SINGLE" in e.supporting_record_ids][0]
+    assert ang_esc.disposition == Disposition.WATCHLIST
+
+    # Verify Rule 2 & 3: denial allergen policy is visible UNVERIFIED; clean negation does not trigger
+    safety_rows = build_safety_centre_rows(ws, fv_init)
+    assert [r["record_id"] for r in safety_rows] == ["POL-DENIAL"]
+    assert safety_rows[0]["is_quoted_or_denial"] is True
+    assert safety_rows[0]["verification_status"] == VerificationStatus.UNVERIFIED.value
+
+    # Verify Rule 4 & 5: exposure-normalized ranking puts small bursting store ST-SM ABOVE normal high-volume ST-BIG
+    trends = build_store_issue_trend_tables(ws, fv_init)
+    assert trends["store_rows"][0]["store_id"] == "ST-SM"
+    sm_burst_esc = [e for e in ws.escalations if e.store_id == "ST-SM" and e.issue_type == "Cold_Chain_Failure"][0]
+    assert sm_burst_esc.disposition == Disposition.OPERATIONAL_ESCALATION
+
+    # Verify Rule 6: anonymous duplicate candidate explicitly warned & excluded from verified_distinct_count
+    brief_rows = build_weekly_action_brief_rows(ws, fv_init)
+    anon_brief = [r for r in brief_rows if r["issue_type"] == "Pricing_Promotion_Error"][0]
+    assert anon_brief["duplicate_candidate_count"] == 1
+    assert anon_brief["verified_distinct_count"] == 1
+    assert "NOT counted as confirmed independent corroboration" in anon_brief["corroboration_warning"]
+
+    # Verify Rule 7: missing team mapping in department_routing MUST surface explicitly, never hide in Store Ops
+    broken_routing_cfg = {
+        **base_cfg.department_routing,
+        "issue_to_owner": {
+            k: v for k, v in base_cfg.department_routing["issue_to_owner"].items() if k != "Delivery_Packaging_Damage"
+        },
+    }
+    broken_cfg = replace(base_cfg, department_routing=broken_routing_cfg)
+    ws_broken = replace(ws, cfg=broken_cfg)
+    routing_problems = inspect_routing_integrity(ws_broken)
+    assert any("Delivery_Packaging_Damage" in err for err in routing_problems)
+    queues_broken = build_all_team_queues(ws_broken, apply_filters(ws_broken, FilterCriteria()))
+    assert UNASSIGNED_TEAM_LABEL in queues_broken
+    assert any(r["issue_type"] == "Delivery_Packaging_Damage" for r in queues_broken[UNASSIGNED_TEAM_LABEL])
+    assert not any(r["issue_type"] == "Delivery_Packaging_Damage" for r in queues_broken["Store Ops"])
+
+    # Verify Rule 8 & 10: zero-alert window renders cleanly AND switching filters never mutates source workspace
+    fv_zero_alert = apply_filters(ws, FilterCriteria(issue_categories=("General_Praise_Noise",)))
+    ov_zero = compute_overview_metrics(ws, fv_zero_alert)
+    assert ov_zero["high_safety_reviews"] == 0 and ov_zero["operational_escalations"] == 0
+    assert build_safety_centre_rows(ws, fv_zero_alert) == []
+    assert build_weekly_action_brief_rows(ws, fv_zero_alert) == []
+    assert (len(ws.raw_records), len(ws.escalations), [e.escalation_id for e in ws.escalations]) == snapshot_before

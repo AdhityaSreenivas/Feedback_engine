@@ -19,18 +19,25 @@
 
 ---
 
-## Quick Start (Local Level 1 Setup)
+## Quick Start (Level 1 CLI & Level 2 Dashboard)
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+pip install "streamlit>=1.35.0"
 ```
 
 ### Run Tests
 ```bash
-pytest
+.venv/bin/pytest -ra
 ```
+
+### Launch Operational Dashboard (Level 2)
+```bash
+.venv/bin/streamlit run src/feedback_engine/dashboard/app.py
+```
+Starts in **Demo Mode (`SYNTHETIC_DEV_ONLY`)** by default and supports validated local/uploaded files (`CSV`, `Parquet`, `NDJSON`) alongside regional ReportLab PDF export. See [`docs/dashboard/USER_GUIDE.md`](docs/dashboard/USER_GUIDE.md) for schemas and troubleshooting.
 
 ### Run End-to-End Level 1 Integration Demo (`SYNTHETIC_DEV_ONLY`)
 ```bash
@@ -57,7 +64,8 @@ python scripts/run_level1.py --mode dataset \
 
 ## Milestone Status
 
-- **Implemented & Unit/Integration Tested (Level 1):** Configs, Pydantic schemas, 4-channel ingestion/normalisation, identity-aware exact dedup, clause-aware policy gate, 3-head TF-IDF baseline trainer/inference, annotation adjudication workflow, Gamma-Poisson + NegBin + max-CUSUM + BY FDR statistical suite, leave-store-out + chronological split isolation, 4-way escalation/5-team routing, 1-page PDF regional briefs, CLI runner.
-- **Planned (Level 2):** Frozen `google/muril-base-cased` CPU benchmark & fusion, interactive Streamlit Evidence Drill-Down & Timeline UI.
-- **Stretch (Level 3):** `intfloat/multilingual-e5-small` (`"query: "` prefix) semantic incident association, optional `IndicXlit` / `Snorkel` / `SetFit` if justified by benchmarks.
+- **Frozen & Statistically Signed Off (Level 1 — `main` commit `fe22206`, verified in [`docs/verification/LEVEL1_SIGNOFF.md`](docs/verification/LEVEL1_SIGNOFF.md)):** Configs, Pydantic schemas, 4-channel ingestion/normalisation, identity-aware exact dedup, clause-aware policy gate, 3-head TF-IDF baseline with chronological Platt calibration, Gamma-Poisson + NegBin + max-CUSUM + Besag-Clifford adaptive MC + BY FDR over complete store-by-taxonomy families, leave-store-out + chronological split isolation, 4-way escalation/5-team routing, 1-page PDF regional briefs, CLI runner.
+- **Implemented & Tested (Level 2 Dashboard — `level2/overnight-build`):** Complete 7-view Streamlit Voice-of-Store Operations Control Room (`src/feedback_engine/dashboard/`) with Demo Mode (`SYNTHETIC_DEV_ONLY`), validated Local/Uploaded Data Mode, team queues, safety review centre, source provenance drill-down, exposure-normalized trends, and ReportLab PDF export.
+- **Pending Next (Level 2 NLP):** Frozen `google/muril-base-cased` CPU benchmark & gated fusion.
+- **Stretch (Level 3):** `intfloat/multilingual-e5-small` (`"query: "` prefix) semantic incident association.
 - **Blocked Until Round 2 Release:** Real RT-05 classifier accuracy, `evaluate.py` official scoring, and final ~30-category taxonomy mapping.
