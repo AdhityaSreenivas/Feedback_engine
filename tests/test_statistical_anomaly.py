@@ -18,6 +18,7 @@ from feedback_engine.anomaly import (
     expected_daily_rate,
     negbin_burst_p_value,
     plugin_poisson_burst_p_value_approximate,
+    rolling_window_burst_series,
     simulate_in_control_false_alarm_rate,
     validate_historical_baseline,
 )
@@ -148,3 +149,39 @@ def test_combined_pvalue_by_fdr_and_in_control_simulation():
 
     bval = validate_historical_baseline([(0.0, 0.1), (1.0, 0.2), (0.0, 0.15)])
     assert bval["n_obs"] == 3.0 and bval["mean_poisson_deviance"] >= 0.0
+
+
+def test_adaptive_mc_and_burst_tail_enable_by_detection_across_50_hypotheses():
+    # Regression test: previously n_sim=400 capped p_comb at 2/401, making BY q <= 0.05 unreachable for M>=15
+    post = GammaPosterior(
+        store_id="S-SPIKE",
+        region="West",
+        issue_type="Cold_Chain_Failure",
+        alpha=2.0,
+        beta=40.0,  # ~0.05 events/day
+        exposure_weight=1.0,
+        cold_start_status=False,
+        baseline_source="posterior_gamma_poisson",
+        history_days=30,
+    )
+    wf = {d: 1.0 for d in range(7)}
+    h_dates = [datetime(2026, 11, 10).date() + timedelta(days=i) for i in range(14)]
+    h_counts = [0] * 12 + [4, 3]  # 7 events in final 2 days vs ~0.10 expected!
+    h_rates = [expected_daily_rate(post, d, wf) for d in h_dates]
+    _, _, cusum_max = compute_poisson_cusum_series(h_counts, h_rates, shift_multiplier_kappa=3.5)
+    min_bp, _, _, _ = rolling_window_burst_series(h_dates, h_counts, post, wf, [2, 3])
+    p_c, p_b = calibrate_horizon_pvalues_monte_carlo(
+        observed_cusum_max=cusum_max,
+        observed_min_burst_p=min_bp,
+        posterior=post,
+        horizon_dates=h_dates,
+        weekday_factors=wf,
+        window_sizes=[2, 3],
+        n_simulations=400,
+        seed=42,
+        n_hypotheses=50,
+        fdr_alpha=0.05,
+    )
+    p_comb = combine_dependent_pvalues(p_c, p_b)
+    q_vals = apply_by_fdr([p_comb] + [0.6] * 49)
+    assert q_vals[0] <= 0.05

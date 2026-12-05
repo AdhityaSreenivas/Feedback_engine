@@ -25,10 +25,11 @@ level1_baseline:
     num_leaves: 31
     class_weight: "balanced"
   calibration:
-    preferred_method: "isotonic"
-    min_samples_for_isotonic: 200
+    preferred_method: "sigmoid"
+    allow_isotonic: false
+    min_samples_for_isotonic: 1000
     fallback_method: "sigmoid"
-    cv_folds: 3
+    calibration_fraction: 0.20
 
 # Level 2 configuration (NOT executed in Level 1; benchmarked against char TF-IDF before full run)
 level2_muril:

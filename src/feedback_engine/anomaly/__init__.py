@@ -21,7 +21,9 @@ from .detectors import (
 from .multiple_testing import (
     apply_by_fdr,
     calibrate_horizon_pvalues_monte_carlo,
+    calibrate_horizon_pvalues_with_details,
     combine_dependent_pvalues,
+    compute_adaptive_mc_budget,
     simulate_in_control_false_alarm_rate,
 )
 
@@ -31,7 +33,9 @@ __all__ = [
     "apply_by_fdr",
     "build_gamma_posterior",
     "calibrate_horizon_pvalues_monte_carlo",
+    "calibrate_horizon_pvalues_with_details",
     "combine_dependent_pvalues",
+    "compute_adaptive_mc_budget",
     "compute_poisson_cusum_series",
     "compute_store_exposure_weights",
     "estimate_empirical_bayes_priors",

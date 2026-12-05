@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Optional
 import joblib
 import numpy as np
+from scipy import sparse
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.linear_model import LogisticRegression
 from lightgbm import LGBMClassifier
@@ -44,40 +45,77 @@ def _make_base_estimator(model_cfg: dict[str, Any], seed: int) -> Any:
     )
 
 
+def _choose_chronological_cut(
+    n: int,
+    cal_frac: float,
+    label_sequences: list[list[Any]],
+) -> int:
+    """Choose chronological cut separating early base-fit rows from tail calibration rows."""
+    init_cut = max(1, min(n - 1, int(round(n * (1.0 - cal_frac)))))
+    min_cut = max(2, int(0.55 * n))
+
+    def _covers_all(cut_pt: int) -> bool:
+        for seq in label_sequences:
+            if set(seq[:cut_pt]) != set(seq[cut_pt:]):
+                return False
+        return True
+
+    if _covers_all(init_cut):
+        return init_cut
+    for cand in range(init_cut - 1, min_cut - 1, -1):
+        if _covers_all(cand):
+            return cand
+    return init_cut
+
+
 def _fit_calibrated_head(
-    x_mat,
+    x_stack: sparse.csr_matrix,
     y_arr: np.ndarray,
+    n_base: int,
     model_cfg: dict[str, Any],
     seed: int,
 ) -> tuple[Any, str]:
-    """Fit base estimator with Isotonic/Platt CV calibration when sample counts permit."""
+    """Fit base estimator on chronological prefix and calibrate strictly on chronological tail."""
+    y_base = y_arr[:n_base]
+    y_cal = y_arr[n_base:]
+
     cal_cfg = model_cfg.get("level1_baseline", {}).get("calibration", {})
-    pref_method = cal_cfg.get("preferred_method", "isotonic")
-    fallback_method = cal_cfg.get("fallback_method", "sigmoid")
-    min_iso = int(cal_cfg.get("min_samples_for_isotonic", 200))
-    cv_folds = int(cal_cfg.get("cv_folds", 3))
+    pref_method = str(cal_cfg.get("preferred_method", "sigmoid")).lower()
+    allow_iso = bool(cal_cfg.get("allow_isotonic", False))
+    fallback_method = str(cal_cfg.get("fallback_method", "sigmoid")).lower()
+    min_iso = int(cal_cfg.get("min_samples_for_isotonic", 1000))
 
-    counts = Counter(y_arr.tolist())
-    min_class_n = min(counts.values()) if counts else 0
-
-    if len(counts) < 2:
+    base_classes = set(y_base.tolist())
+    if len(base_classes) < 2:
         raise ValueError("Target requires at least 2 distinct classes for classification training.")
 
     base = _make_base_estimator(model_cfg, seed)
-    if min_class_n >= cv_folds:
-        method = pref_method if len(y_arr) >= min_iso else fallback_method
-        cal = CalibratedClassifierCV(estimator=base, method=method, cv=cv_folds)
-        cal.fit(x_mat, y_arr)
-        return cal, f"calibrated_{method}_cv{cv_folds}"
+    cal_classes = set(y_cal.tolist())
 
-    if min_class_n >= 2:
-        cal = CalibratedClassifierCV(estimator=base, method=fallback_method, cv=2)
-        cal.fit(x_mat, y_arr)
-        return cal, f"calibrated_{fallback_method}_cv2"
+    # Require chronological tail to cover classes present in base fit; never use random stratified CV
+    if len(y_cal) >= 2 and cal_classes == base_classes and len(cal_classes) >= 2:
+        method = (
+            "isotonic"
+            if (pref_method == "isotonic" and allow_iso and len(y_cal) >= min_iso)
+            else fallback_method
+        )
+        base_idx = np.arange(n_base)
+        cal_idx = np.arange(n_base, len(y_arr))
+        cal = CalibratedClassifierCV(
+            estimator=base,
+            method=method,
+            cv=[(base_idx, cal_idx)],
+            ensemble=True,
+        )
+        cal.fit(x_stack, y_arr)
+        return cal, f"chronological_{method}(base={n_base},cal={len(y_cal)})"
 
-    logger.warning("Minority class has <2 samples; fitting uncalibrated baseline estimator.")
-    base.fit(x_mat, y_arr)
-    return base, "uncalibrated_insufficient_cv_samples"
+    logger.warning(
+        "Chronological calibration tail (n=%d) lacks full class support; fitting uncalibrated base model.",
+        len(y_cal),
+    )
+    base.fit(x_stack[:n_base], y_base)
+    return base, f"uncalibrated_chronological_insufficient_cal(base={n_base},cal={len(y_cal)})"
 
 
 class Level1ClassifierBundle:
@@ -92,6 +130,7 @@ class Level1ClassifierBundle:
         self.severity_head: Any = None
         self.action_head: Any = None
         self.calibration_notes: dict[str, str] = {}
+        self.chronological_split_info: dict[str, Any] = {}
         self.training_store_ids: set[str] = set()
         self._is_fitted = False
 
@@ -104,7 +143,7 @@ class Level1ClassifierBundle:
         actionable_labels: list[int],
         heldout_store_ids: Optional[set[str]] = None,
     ) -> None:
-        """Fit all three independent classification heads with leakage protection."""
+        """Fit TF-IDF features and three classification heads with strict chronological calibration."""
         n = len(norm_records)
         if not (len(raw_records) == n == len(issue_labels) == len(severity_labels) == len(actionable_labels)):
             raise ValueError("All training inputs and label arrays must have matching lengths.")
@@ -119,20 +158,55 @@ class Level1ClassifierBundle:
             )
         self.training_store_ids = train_stores
 
-        x_mat = self.feature_pipeline.fit_transform(norm_records, raw_records)
+        # Sort strictly in chronological order so calibration only uses future-relative-to-base tail
+        order = sorted(range(n), key=lambda i: (raw_records[i].timestamp, raw_records[i].record_id))
+        ord_norm = [norm_records[i] for i in order]
+        ord_raw = [raw_records[i] for i in order]
+        ord_iss = [str(issue_labels[i]) for i in order]
+        ord_sev = [str(severity_labels[i]).upper() for i in order]
+        ord_act = [int(actionable_labels[i]) for i in order]
+
+        cal_frac = float(
+            self.model_cfg.get("level1_baseline", {}).get("calibration", {}).get("calibration_fraction", 0.20)
+        )
+        cal_frac = min(max(cal_frac, 0.10), 0.40)
+
+        if n >= 4:
+            cut = _choose_chronological_cut(n, cal_frac, [ord_iss, ord_sev, ord_act])
+        else:
+            cut = n
+
+        base_norm, base_raw = ord_norm[:cut], ord_raw[:cut]
+        cal_norm, cal_raw = ord_norm[cut:], ord_raw[cut:]
+
+        # Fit feature pipeline strictly on base training prefix (zero calibration-tail IDF leakage)
+        x_base = self.feature_pipeline.fit_transform(base_norm, base_raw)
+        if cal_norm:
+            x_cal = self.feature_pipeline.transform(cal_norm, cal_raw)
+            x_stack = sparse.vstack([x_base, x_cal], format="csr")
+        else:
+            x_stack = x_base
+
         self.issue_head, c_issue = _fit_calibrated_head(
-            x_mat, np.asarray(issue_labels), self.model_cfg, self.seed
+            x_stack, np.asarray(ord_iss), cut, self.model_cfg, self.seed
         )
         self.severity_head, c_sev = _fit_calibrated_head(
-            x_mat, np.asarray([str(s).upper() for s in severity_labels]), self.model_cfg, self.seed
+            x_stack, np.asarray(ord_sev), cut, self.model_cfg, self.seed
         )
         self.action_head, c_act = _fit_calibrated_head(
-            x_mat, np.asarray(actionable_labels, dtype=np.int64), self.model_cfg, self.seed
+            x_stack, np.asarray(ord_act, dtype=np.int64), cut, self.model_cfg, self.seed
         )
         self.calibration_notes = {
             "issue_head": c_issue,
             "severity_head": c_sev,
             "action_head": c_act,
+        }
+        self.chronological_split_info = {
+            "n_total": n,
+            "n_base": cut,
+            "n_cal": n - cut,
+            "max_base_ts": base_raw[-1].timestamp.isoformat(),
+            "min_cal_ts": cal_raw[0].timestamp.isoformat() if cal_raw else None,
         }
         self._is_fitted = True
         logger.info("Trained Level1ClassifierBundle on %d rows (%s).", n, self.calibration_notes)

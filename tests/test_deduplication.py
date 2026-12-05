@@ -89,3 +89,16 @@ def test_cross_channel_unlinked_reports_are_not_merged():
     assert res["R1"].eligible_for_counting is True
     assert res["R2"].eligible_for_counting is True
     assert res["R2"].dedup_status == DedupStatus.UNIQUE
+
+
+def test_out_of_order_copy_provenance_links_cleanly():
+    t0 = datetime(2026, 11, 10, 10, 0)
+    # Copy has an earlier timestamp than original record R_ORIG
+    r_copy = _rec("R_COPY", "Fwd: Freezer warm", t0, channel=SourceChannel.STAFF_WHATSAPP, copy_prov="R_ORIG")
+    r_orig = _rec("R_ORIG", "Freezer warm", t0 + timedelta(minutes=10), channel=SourceChannel.ONLINE_REVIEW)
+    res = {x.record_id: x for x in deduplicate_exact([r_copy, r_orig], normalize_batch([r_copy, r_orig]))}
+
+    assert res["R_ORIG"].eligible_for_counting is True
+    assert res["R_COPY"].dedup_status == DedupStatus.CROSS_CHANNEL_COPY
+    assert res["R_COPY"].canonical_record_id == "R_ORIG"
+    assert res["R_COPY"].eligible_for_counting is False

@@ -66,6 +66,24 @@ def run_level1_pipeline(
             )
 
     stores_by_id = {s.store_id: s for s in stores}
+    unknown_stores = sorted({r.store_id for r in raw_records} - set(stores_by_id.keys()))
+    if unknown_stores:
+        raise ValueError(
+            f"Feedback records reference store_id(s) missing from store_master: {unknown_stores}"
+        )
+
+    configured_issues = sorted({str(item["id"]) for item in cfg.taxonomy.get("issue_types", [])})
+    if not configured_issues:
+        raise ValueError("Taxonomy configuration must define at least one operational issue category.")
+    configured_issue_set = set(configured_issues)
+
+    model_classes = {str(c) for c in getattr(getattr(model_bundle, "issue_head", None), "classes_", [])}
+    unmapped_model_issues = sorted(model_classes - configured_issue_set)
+    if unmapped_model_issues:
+        raise ValueError(
+            f"Model issue_head predicts category(ies) missing from configured taxonomy: {unmapped_model_issues}"
+        )
+
     heldout = heldout_store_ids or set()
 
     # Stage 1: Normalisation & exact identity-aware deduplication
@@ -84,6 +102,17 @@ def run_level1_pipeline(
         actionability_threshold=tau_act,
         heldout_store_ids=heldout,
     )
+    unmapped_pred_issues = sorted({p.pred_issue for p in predictions} - configured_issue_set)
+    if unmapped_pred_issues:
+        raise ValueError(
+            f"Predicted issue category(ies) missing from configured taxonomy: {unmapped_pred_issues}"
+        )
+
+    # Pre-define complete fixed hypothesis family (store_master x configured taxonomy) before looking at horizon counts
+    store_ids_sorted = sorted(stores_by_id.keys())
+    active_pairs = [(sid, iss) for sid in store_ids_sorted for iss in configured_issues]
+    n_hypotheses = len(active_pairs)
+    fdr_alpha = float(cfg.stats.get("multiple_testing", {}).get("fdr_alpha", 0.05))
 
     # Stage 5: Gamma-Poisson baseline, NegBin burst, max-CUSUM, BY FDR over fixed horizon
     exposure_weights = compute_store_exposure_weights(stores, cfg.exposure)
@@ -128,7 +157,8 @@ def run_level1_pipeline(
         hist_exp_by_store[st.store_id] = tot_exp
 
     hist_stats: dict[tuple[str, str], tuple[float, float]] = {}
-    for (sid, iss), day_map in daily_store_issue.items():
+    for sid, iss in active_pairs:
+        day_map = daily_store_issue.get((sid, iss), {})
         y_hist = sum(c for d, c in day_map.items() if min_ts.date() <= d < history_end_excl.date())
         hist_stats[(sid, iss)] = (float(y_hist), hist_exp_by_store.get(sid, 0.0))
 
@@ -151,9 +181,52 @@ def run_level1_pipeline(
     n_mc = int(cfg.stats.get("multiple_testing", {}).get("monte_carlo_null_simulations", 400))
     seed = int(cfg.stats.get("random_seed", 42))
 
-    # Evaluate every active (store, issue) hypothesis in the fixed horizon family
-    active_pairs = sorted({(r.store_id, p.pred_issue) for r, p in eligible_events})
+    # Out-of-sample baseline validation on the final 30% of pre-horizon history (over ALL store-issue pairs)
     baseline_val_obs: list[tuple[float, float]] = []
+    if hist_dates_count >= 4:
+        fit_days = max(2, int(hist_dates_count * 0.70))
+        val_start_dt = min_ts + timedelta(days=fit_days)
+        val_fit_exp = {}
+        for st in stores:
+            c_dt = min_ts.date()
+            e_sum = 0.0
+            while c_dt < val_start_dt.date():
+                e_sum += exposure_weights[st.store_id] * weekday_factors.get(c_dt.weekday(), 1.0)
+                c_dt += timedelta(days=1)
+            val_fit_exp[st.store_id] = e_sum
+        val_priors_in = {
+            (sid, iss): (
+                float(sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < val_start_dt.date())),
+                val_fit_exp[sid],
+            )
+            for sid, iss in active_pairs
+        }
+        val_priors = estimate_empirical_bayes_priors(
+            val_priors_in,
+            stores_by_id,
+            default_alpha=float(cfg.stats.get("baseline", {}).get("default_prior_alpha", 0.5)),
+            default_beta=float(cfg.stats.get("baseline", {}).get("default_prior_beta", 5.0)),
+        )
+        for sid, iss in active_pairs:
+            st = stores_by_id[sid]
+            dmap = daily_store_issue[(sid, iss)]
+            v_post = build_gamma_posterior(
+                store=st,
+                issue_type=iss,
+                history_start=min_ts,
+                history_end_exclusive=val_start_dt,
+                daily_counts=dmap,
+                exposure_weights=exposure_weights,
+                weekday_factors=weekday_factors,
+                priors=val_priors,
+                exposure_cfg=cfg.exposure,
+                stats_cfg=cfg.stats,
+            )
+            hc = val_start_dt.date()
+            while hc < history_end_excl.date():
+                baseline_val_obs.append((float(dmap.get(hc, 0)), expected_daily_rate(v_post, hc, weekday_factors)))
+                hc += timedelta(days=1)
+
     raw_signals: list[dict[str, Any]] = []
 
     for idx, (sid, iss) in enumerate(active_pairs):
@@ -171,13 +244,6 @@ def run_level1_pipeline(
             exposure_cfg=cfg.exposure,
             stats_cfg=cfg.stats,
         )
-
-        # Record non-outbreak historical validation pairs when history exists
-        if hist_dates_count > 0:
-            hc = min_ts.date()
-            while hc < history_end_excl.date():
-                baseline_val_obs.append((float(day_map.get(hc, 0)), expected_daily_rate(posterior, hc, weekday_factors)))
-                hc += timedelta(days=1)
 
         h_counts = [int(day_map.get(d, 0)) for d in horizon_dates]
         h_rates = [expected_daily_rate(posterior, d, weekday_factors) for d in horizon_dates]
@@ -198,6 +264,8 @@ def run_level1_pipeline(
             min_mu0=min_mu0,
             n_simulations=n_mc,
             seed=seed + idx,
+            n_hypotheses=n_hypotheses,
+            fdr_alpha=fdr_alpha,
         )
         p_comb = combine_dependent_pvalues(p_cusum, p_burst_h)
         horizon_recs = [r for r, p in eligible_events if r.store_id == sid and p.pred_issue == iss and r.timestamp.date() in set(horizon_dates)]

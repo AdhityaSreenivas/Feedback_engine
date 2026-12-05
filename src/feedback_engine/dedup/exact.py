@@ -37,10 +37,29 @@ def deduplicate_exact(
     ordered = sorted(raw_records, key=lambda r: (r.timestamp, r.record_id))
     window = timedelta(hours=window_hours)
 
+    # Pre-index all known primary identifiers so explicit copy_provenance_id links
+    # resolve regardless of timestamp ordering.
+    known_primary_ids: set[str] = set()
+    for r in ordered:
+        known_primary_ids.add(r.record_id)
+        if r.source_record_id:
+            known_primary_ids.add(r.source_record_id)
+        if r.message_id:
+            known_primary_ids.add(r.message_id)
+
+    # First pass registers primary non-copy records if a copy precedes them chronologically
+    id_to_canonical: dict[str, str] = {}
+    for r in ordered:
+        if not (r.copy_provenance_id and r.copy_provenance_id in known_primary_ids):
+            id_to_canonical.setdefault(r.record_id, r.record_id)
+            if r.source_record_id:
+                id_to_canonical.setdefault(r.source_record_id, r.record_id)
+            if r.message_id:
+                id_to_canonical.setdefault(r.message_id, r.record_id)
+
     # Indexes for provenance and identity matching
     seen_msg_key: dict[tuple[str, str, str], str] = {}
     seen_prov_key: dict[tuple[str, str], str] = {}
-    id_to_canonical: dict[str, str] = {}
     # Store recent records by (store_id, channel, text_hash)
     recent_by_text: dict[tuple[str, str, str], list[RawRecord]] = {}
     group_members: dict[str, list[str]] = {}
@@ -94,6 +113,8 @@ def deduplicate_exact(
                     else:
                         has_distinct_identity = True
                 elif rec.message_id and prior.message_id and rec.message_id != prior.message_id:
+                    has_distinct_identity = True
+                elif rec.source_record_id and prior.source_record_id and rec.source_record_id != prior.source_record_id:
                     has_distinct_identity = True
 
             if matched_same_reporter is not None:

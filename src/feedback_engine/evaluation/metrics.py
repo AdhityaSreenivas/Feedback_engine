@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 import numpy as np
-from sklearn.metrics import average_precision_score, f1_score
+from sklearn.metrics import average_precision_score, brier_score_loss, f1_score
 
 from feedback_engine.contracts import Disposition, EscalationItem, PolicyAlert, PredictionOutput, SeverityLevel
 
@@ -54,6 +54,12 @@ def evaluate_classifier_metrics(
         else 0.0
     )
     act_ece = compute_ece(true_actionable, prob_act)
+    act_brier = float(
+        brier_score_loss(
+            np.asarray(true_actionable, dtype=np.int64),
+            np.clip(np.asarray(prob_act, dtype=np.float64), 0.0, 1.0),
+        )
+    )
 
     return {
         "issue_macro_f1": issue_f1,
@@ -61,6 +67,7 @@ def evaluate_classifier_metrics(
         "severity_ordinal_mae": sev_mae,
         "actionability_pr_auc": act_pr_auc,
         "actionability_f1": act_f1,
+        "actionability_brier": act_brier,
         "actionability_ece": act_ece,
     }
 

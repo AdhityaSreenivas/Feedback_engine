@@ -38,6 +38,8 @@ def test_evaluation_metrics_suite():
     assert cls_m["severity_ordinal_mae"] == 0.0
     assert cls_m["actionability_f1"] == 1.0
     assert cls_m["actionability_pr_auc"] == 1.0
+    assert 0.0 <= cls_m["actionability_brier"] < 0.05
+    assert 0.0 <= cls_m["actionability_ece"] < 0.2
     assert 0.0 <= compute_ece([1, 1, 0], [0.9, 0.8, 0.1]) < 0.2
 
     pols = [PolicyAlert(record_id="R1", policy_flag=True), PolicyAlert(record_id="R2", policy_flag=False)]

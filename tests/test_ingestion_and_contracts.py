@@ -71,3 +71,27 @@ def test_raw_text_preserved_through_normalization_and_parquet(tmp_path):
     assert norms[0].norm_text != weird_raw
     rec_p, store_p = persist_raw_artifacts(recs, stores, tmp_path, tmp_path / "test.duckdb")
     assert rec_p.exists() and store_p.exists()
+
+
+def test_unknown_store_id_rejected_cleanly(tmp_path):
+    from feedback_engine.config import load_configs
+    from feedback_engine.evaluation import run_level1_pipeline
+    from feedback_engine.evaluation.dev_fixtures import build_synthetic_dev_fixture
+    from feedback_engine.models import train_level1_baseline
+
+    cfg = load_configs("configs")
+    stores, raw, labels = build_synthetic_dev_fixture(seed=42)
+    lbl_map = {x["record_id"]: x for x in labels}
+    norms = normalize_batch(raw)
+    bundle = train_level1_baseline(
+        norms, raw,
+        [lbl_map[r.record_id]["issue_type"] for r in raw],
+        [lbl_map[r.record_id]["severity"] for r in raw],
+        [lbl_map[r.record_id]["actionable"] for r in raw],
+        cfg.taxonomy, cfg.model,
+    )
+    bad_rec = validate_raw_records(
+        [{"record_id": "BAD-ST", "source_channel": "app_rating", "store_id": "S-UNKNOWN", "timestamp": "2026-11-10T10:00:00", "raw_text": "bad"}]
+    )
+    with pytest.raises(ValueError, match="missing from store_master"):
+        run_level1_pipeline(bad_rec, stores, cfg, model_bundle=bundle, output_dir=tmp_path)
