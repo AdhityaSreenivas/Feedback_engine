@@ -1,0 +1,280 @@
+"""Hierarchical Gamma-Poisson exposure baseline, weekday adjustment, and cold-start priors."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Iterable
+import numpy as np
+
+from feedback_engine.contracts import (
+    DeduplicationResult,
+    PredictionOutput,
+    RawRecord,
+    StoreMasterRecord,
+)
+
+
+@dataclass(frozen=True)
+class GammaPosterior:
+    store_id: str
+    region: str
+    issue_type: str
+    alpha: float
+    beta: float
+    exposure_weight: float
+    cold_start_status: bool
+    baseline_source: str
+    history_days: int
+
+
+@dataclass(frozen=True)
+class WarmupAuditRecord:
+    record_id: str
+    store_id: str
+    issue_type: str
+    issue_confidence: float
+    actionability_prob: float
+    actionability_threshold_used: float
+    included_in_primary_baseline: bool
+    is_heldout_store_warmup: bool
+
+
+def compute_store_exposure_weights(
+    stores: list[StoreMasterRecord],
+    exposure_cfg: dict[str, Any],
+) -> dict[str, float]:
+    """Compute normalized exposure proxy weight w_s = E_s / mean(E) from store_master."""
+    if not stores:
+        raise ValueError("store_master cannot be empty when computing exposure weights.")
+    field = exposure_cfg.get("exposure_field", "store_size")
+    raw_vals = [float(getattr(s, field)) for s in stores]
+    mean_val = float(np.mean(raw_vals))
+    if mean_val <= 0.0:
+        raise ValueError("Mean store exposure proxy must be positive.")
+    return {
+        s.store_id: (s.exposure_weight if s.exposure_weight is not None else float(getattr(s, field)) / mean_val)
+        for s in stores
+    }
+
+
+def estimate_weekday_factors(
+    records: Iterable[tuple[datetime, float]],
+    min_factor: float = 0.25,
+    max_factor: float = 3.0,
+) -> dict[int, float]:
+    """Estimate normalized day-of-week factors gamma_d with mean 1.0 over 7 weekdays."""
+    totals = np.zeros(7, dtype=np.float64)
+    day_counts = np.zeros(7, dtype=np.float64)
+    seen_dates: dict[int, set] = {d: set() for d in range(7)}
+
+    for ts, count in records:
+        wd = ts.weekday()
+        totals[wd] += float(count)
+        seen_dates[wd].add(ts.date())
+
+    for wd in range(7):
+        day_counts[wd] = max(len(seen_dates[wd]), 1)
+
+    rates = totals / day_counts
+    if np.sum(rates) <= 0.0:
+        return {d: 1.0 for d in range(7)}
+
+    mean_rate = float(np.mean(rates))
+    factors = np.clip(rates / mean_rate, min_factor, max_factor)
+    # Re-normalize strictly so sum(gamma_d)/7 == 1.0
+    factors = factors / float(np.mean(factors))
+    return {d: float(factors[d]) for d in range(7)}
+
+
+def estimate_empirical_bayes_priors(
+    historical_store_issue_stats: dict[tuple[str, str], tuple[float, float]],
+    stores_by_id: dict[str, StoreMasterRecord],
+    default_alpha: float = 0.5,
+    default_beta: float = 5.0,
+) -> dict[tuple[str, str], tuple[float, float]]:
+    """Estimate Gamma(alpha_0, beta_0) priors per (stratum, issue_type) via method-of-moments.
+
+    Strata hierarchy:
+      1. (region_format, issue_type)
+      2. (store_format, issue_type)
+      3. (global, issue_type)
+    """
+    grouped: dict[tuple[str, str], list[tuple[float, float]]] = {}
+    for (store_id, issue_type), (y_sum, exp_sum) in historical_store_issue_stats.items():
+        if exp_sum <= 0.0:
+            continue
+        st = stores_by_id.get(store_id)
+        if st is not None:
+            grouped.setdefault((f"rf:{st.region}:{st.store_format}", issue_type), []).append((y_sum, exp_sum))
+            grouped.setdefault((f"fmt:{st.store_format}", issue_type), []).append((y_sum, exp_sum))
+        grouped.setdefault(("global", issue_type), []).append((y_sum, exp_sum))
+
+    priors: dict[tuple[str, str], tuple[float, float]] = {}
+    for key, pairs in grouped.items():
+        rates = np.array([y / e for y, e in pairs if e > 0.0], dtype=np.float64)
+        if len(rates) < 2:
+            priors[key] = (default_alpha, default_beta)
+            continue
+        mean_r = float(np.mean(rates))
+        var_r = float(np.var(rates, ddof=1))
+        if mean_r <= 0.0:
+            priors[key] = (default_alpha, default_beta)
+            continue
+        if var_r <= 1e-9:
+            # Low variance -> moderately informative prior centered at mean_r
+            beta_0 = max(default_beta, 1.0 / max(mean_r, 0.05))
+            alpha_0 = max(mean_r * beta_0, 0.1)
+        else:
+            beta_0 = float(np.clip(mean_r / var_r, 0.5, 50.0))
+            alpha_0 = float(np.clip(mean_r * beta_0, 0.1, 25.0))
+        priors[key] = (alpha_0, beta_0)
+    return priors
+
+
+def prepare_heldout_warmup_counts(
+    records: list[RawRecord],
+    predictions: list[PredictionOutput],
+    dedup_results: list[DeduplicationResult],
+    heldout_store_ids: set[str],
+    actionability_threshold: float = 0.65,
+    issue_confidence_threshold: float = 0.35,
+) -> tuple[list[tuple[RawRecord, PredictionOutput]], list[WarmupAuditRecord]]:
+    """Separate high-confidence vs low-confidence records for baseline warm-up.
+
+    Strictly preserves provenance for held-out stores whose unlabelled history
+    warms up statistical priors without exposing held-out labels to ML training.
+    """
+    pred_by_id = {p.record_id: p for p in predictions}
+    dedup_by_id = {d.record_id: d for d in dedup_results}
+
+    eligible_events: list[tuple[RawRecord, PredictionOutput]] = []
+    audit_log: list[WarmupAuditRecord] = []
+
+    for rec in records:
+        dedup = dedup_by_id[rec.record_id]
+        if not dedup.eligible_for_counting:
+            continue
+        pred = pred_by_id[rec.record_id]
+        is_heldout = rec.store_id in heldout_store_ids
+        high_conf = (
+            pred.actionability_prob >= actionability_threshold
+            and pred.issue_confidence >= issue_confidence_threshold
+        )
+        if high_conf:
+            eligible_events.append((rec, pred))
+
+        audit_log.append(
+            WarmupAuditRecord(
+                record_id=rec.record_id,
+                store_id=rec.store_id,
+                issue_type=pred.pred_issue,
+                issue_confidence=pred.issue_confidence,
+                actionability_prob=pred.actionability_prob,
+                actionability_threshold_used=actionability_threshold,
+                included_in_primary_baseline=high_conf,
+                is_heldout_store_warmup=is_heldout,
+            )
+        )
+    return eligible_events, audit_log
+
+
+def build_gamma_posterior(
+    store: StoreMasterRecord,
+    issue_type: str,
+    history_start: datetime,
+    history_end_exclusive: datetime,
+    daily_counts: dict[datetime.date, int],
+    exposure_weights: dict[str, float],
+    weekday_factors: dict[int, float],
+    priors: dict[tuple[str, str], tuple[float, float]],
+    exposure_cfg: dict[str, Any],
+    stats_cfg: dict[str, Any],
+) -> GammaPosterior:
+    """Compute conjugate Gamma(alpha_{s,i,t}, beta_{s,i,t}) posterior with weekday denominator."""
+    w_s = exposure_weights[store.store_id]
+    min_days = int(exposure_cfg.get("cold_start", {}).get("min_history_days", 7))
+    def_a = float(stats_cfg.get("baseline", {}).get("default_prior_alpha", 0.5))
+    def_b = float(stats_cfg.get("baseline", {}).get("default_prior_beta", 5.0))
+
+    # Select prior from region_format -> store_format -> global
+    rf_key = (f"rf:{store.region}:{store.store_format}", issue_type)
+    fmt_key = (f"fmt:{store.store_format}", issue_type)
+    glb_key = ("global", issue_type)
+
+    if rf_key in priors:
+        alpha_0, beta_0 = priors[rf_key]
+        prior_src = "prior_region_format_scaled"
+    elif fmt_key in priors:
+        alpha_0, beta_0 = priors[fmt_key]
+        prior_src = "prior_format_scaled"
+    elif glb_key in priors:
+        alpha_0, beta_0 = priors[glb_key]
+        prior_src = "prior_global_scaled"
+    else:
+        alpha_0, beta_0 = def_a, def_b
+        prior_src = "prior_default_scaled"
+
+    cur = history_start.date()
+    end_d = history_end_exclusive.date()
+    total_days = max((end_d - cur).days, 0)
+
+    sum_y = 0.0
+    sum_exposure = 0.0
+    while cur < end_d:
+        sum_y += float(daily_counts.get(cur, 0))
+        sum_exposure += w_s * weekday_factors.get(cur.weekday(), 1.0)
+        cur += timedelta(days=1)
+
+    cold_start = total_days < min_days
+    alpha_post = alpha_0 + sum_y
+    beta_post = beta_0 + sum_exposure
+    src = prior_src if cold_start else "posterior_gamma_poisson"
+
+    return GammaPosterior(
+        store_id=store.store_id,
+        region=store.region,
+        issue_type=issue_type,
+        alpha=float(alpha_post),
+        beta=float(beta_post),
+        exposure_weight=float(w_s),
+        cold_start_status=cold_start,
+        baseline_source=src,
+        history_days=total_days,
+    )
+
+
+def expected_daily_rate(
+    posterior: GammaPosterior,
+    day_date: datetime.date,
+    weekday_factors: dict[int, float],
+) -> float:
+    """Compute posterior predictive daily mean lambda_{s,i,t} = w_s * gamma_{d(t)} * (alpha/beta)."""
+    gamma_d = weekday_factors.get(day_date.weekday(), 1.0)
+    return float(posterior.exposure_weight * gamma_d * (posterior.alpha / posterior.beta))
+
+
+def validate_historical_baseline(
+    observations: list[tuple[float, float]],
+) -> dict[str, float]:
+    """Compare predicted baseline rates vs actual observed non-outbreak store-day rates.
+
+    Args:
+        observations: list of (observed_count, expected_rate) pairs
+    """
+    if not observations:
+        return {"n_obs": 0.0, "mean_observed": 0.0, "mean_predicted": 0.0, "mae": 0.0, "poisson_deviance": 0.0}
+
+    obs = np.array([max(0.0, o) for o, _ in observations], dtype=np.float64)
+    pred = np.array([max(1e-9, p) for _, p in observations], dtype=np.float64)
+    mae = float(np.mean(np.abs(obs - pred)))
+    # Standard Poisson deviance: 2 * sum( y*log(y/mu) - (y - mu) )
+    safe_ratio = np.where(obs > 0.0, obs * np.log(np.maximum(obs, 1e-12) / pred), 0.0)
+    deviance = float(2.0 * np.mean(safe_ratio - (obs - pred)))
+    return {
+        "n_obs": float(len(obs)),
+        "mean_observed": float(np.mean(obs)),
+        "mean_predicted": float(np.mean(pred)),
+        "mae": mae,
+        "mean_poisson_deviance": max(0.0, deviance),
+    }

@@ -1,0 +1,40 @@
+# Statistical Anomaly Detection & Multiple-Testing Configuration
+# Fixed evaluation horizon design for hackathon implementation.
+
+random_seed: 42
+
+baseline:
+  guard_band_days: 3
+  prior_estimation_method: "empirical_bayes_moments"
+  default_prior_alpha: 0.5
+  default_prior_beta: 5.0
+  min_weekday_factor: 0.25
+  max_weekday_factor: 3.0
+
+detectors:
+  # Exact Negative Binomial posterior predictive burst test over rolling windows
+  burst:
+    mode: "negative_binomial_posterior_predictive"
+    approximate_fallback_mode: "plug_in_poisson_approximate"
+    rolling_window_days: [2, 3]
+  # Poisson Likelihood-Ratio CUSUM calibrated via max statistic over fixed horizon
+  cusum:
+    shift_multiplier_kappa: 3.5
+    min_mu0: 0.005
+
+multiple_testing:
+  # Fixed evaluation horizon (days from horizon start or dataset end window)
+  fixed_horizon_days: 14
+  monte_carlo_null_simulations: 400
+  combination_method: "bonferroni_min_2"  # p_comb = min(1, 2 * min(p_cusum, p_burst_horizon))
+  fdr_method: "BY"  # Benjamini-Yekutieli across (store, issue) family
+  fdr_alpha: 0.05
+  watchlist_alpha: 0.15
+  # Production online FDR (LORD++ / SAFFRON) explicitly out of mandatory hackathon scope
+  online_fdr_note: "Future continuous-stream extension only; fixed-horizon BY used here."
+
+escalation_gates:
+  min_independent_actionable_reports: 2
+  actionability_threshold_tau: 0.65
+  high_q_threshold: 0.05
+  medium_q_threshold: 0.15

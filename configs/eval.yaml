@@ -1,0 +1,22 @@
+# Validation Split & Evaluation Settings
+random_seed: 42
+
+splits:
+  chronological_train_fraction: 0.70
+  chronological_val_fraction: 0.15
+  chronological_test_fraction: 0.15
+  leave_store_out_fraction: 0.20
+  # Leave-store-out data separation:
+  allow_unlabelled_heldout_warmup: true
+  allow_heldout_labels_in_training: false
+
+official_evaluator:
+  evaluate_py_path: null  # Set when Round 2 evaluate.py is released
+  hidden_labels_accessible: false
+
+paths:
+  raw_dir: "data/raw"
+  interim_dir: "data/interim"
+  processed_dir: "data/processed"
+  annotations_dir: "data/annotations"
+  outputs_dir: "outputs"

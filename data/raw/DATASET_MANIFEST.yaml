@@ -1,0 +1,98 @@
+# Verified Public Dataset & Licensing Manifest for ZENITH'26 RT-05
+# IMPORTANT RULES:
+# 1. Do NOT commit raw third-party corpora into git unless redistribution is explicitly permitted.
+# 2. Do NOT equate public sentiment polarity labels with RT-05 operational issue types, severity, or actionability.
+# 3. Keep STAR-IL quarantined until LTRC IIIT-H confirms its license and permitted usage.
+# 4. Any Gemini-generated synthetic data MUST carry provenance tag `SYNTHETIC_DEV_ONLY` and never mix into real validation metrics.
+
+datasets:
+  - name: "L3Cube-HingCorpus / HingLID"
+    source_url: "https://github.com/l3cube-pune/code-mixed-nlp"
+    version: "main (arXiv:2204.08398; HingLID 31,756/6,420/6,279)"
+    license: "CC BY-NC-SA 4.0"
+    permitted_usage: "Non-commercial research & ShareAlike; language identification & Romanized Hinglish robustness only."
+    redistribution_allowed: false
+    status: "APPROVED_NONCOMMERCIAL_ROBUSTNESS_ONLY"
+    checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
+    fields:
+      - "HingCorpus: unlabelled Romanized Hindi-English sentence lines (.txt)"
+      - "HingLID: word-level code-mixed language ID samples (train.txt, test.txt, validation.txt)"
+    purpose: "Code-mixed Hinglish spelling variance & normalisation robustness testing; no RT-05 operational labels."
+
+  - name: "L3Cube-MahaSent-MD"
+    source_url: "https://github.com/l3cube-pune/MarathiNLP/tree/main/L3Cube-MahaSent-MD"
+    version: "v1 (arXiv:2306.13888; 60k sentences across MR, ST, GT, PT)"
+    license: "CC BY-NC-SA 4.0 (Verified from original MarathiNLP repo README: research purposes only; overrides HF model card)"
+    permitted_usage: "Non-commercial research only; Marathi domain phrasing robustness only."
+    redistribution_allowed: false
+    status: "APPROVED_NONCOMMERCIAL_ROBUSTNESS_ONLY"
+    checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
+    fields:
+      - "MahaSent_All_Train.csv / Test.csv / Val.csv (native Marathi text & 3-class sentiment 1/-1/0)"
+    purpose: "Marathi text normalisation & domain robustness; sentiment polarity is NOT compatible with RT-05 taxonomy."
+
+  - name: "DravidianCodeMix"
+    source_url: "https://zenodo.org/record/4750858"
+    doi: "10.5281/zenodo.4750858"
+    version: "1.0 (DravidianCodeMix-2020.zip)"
+    license: "CC-BY-4.0"
+    permitted_usage: "Attribution required; code-mixed Tamil-English text & offensive/misconduct phrasing robustness."
+    redistribution_allowed: false
+    status: "APPROVED_WITH_ATTRIBUTION"
+    checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
+    fields:
+      - "Comment"
+      - "Label (sentiment / offensive)"
+      - "ID"
+    purpose: "Romanized Tamil-English code-mix & offensive/misconduct guardrail robustness testing; sentiment != issue type."
+
+  - name: "STAR-IL-Corpus"
+    source_url: "https://github.com/ltrc/STAR-IL-Corpus"
+    doi: "10.63317/4oq85vioi2tu"
+    version: "LREC 2026 (55k+ parallel reviews)"
+    license: "UNSPECIFIED / NONE (GitHub API license=null; no LICENSE file or license clause in README)"
+    permitted_usage: "UNKNOWN — DO NOT DOWNLOAD OR INCORPORATE UNTIL CONFIRMED BY LTRC IIIT-H"
+    redistribution_allowed: false
+    status: "QUARANTINED"
+    checksum: "N/A_QUARANTINED"
+    fields:
+      - "src"
+      - "tgt"
+      - "src_lang"
+      - "tgt_lang"
+      - "domain (E/F)"
+    purpose: "Quarantined pending explicit license verification."
+
+  - name: "Bitext Customer Support Dataset"
+    source_url: "https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset"
+    version: "HF commit 430d1a89bd93bd1fa23c16f29dd53e73f0087443"
+    license: "CDLA-Sharing-1.0"
+    permitted_usage: "Permitted under CDLA-Sharing-1.0; synthetic customer-support utterance stress testing."
+    redistribution_allowed: false
+    status: "APPROVED_SYNTHETIC_SUPPORT_DATA"
+    checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
+    fields:
+      - "flags"
+      - "instruction"
+      - "category"
+      - "intent"
+      - "response"
+    purpose: "Synthetic English support intent & typo-flag structural stress tests; requires custom RT-05 mapping."
+
+  - name: "Customer Support on Twitter"
+    source_url: "https://www.kaggle.com/datasets/thoughtvector/customer-support-on-twitter"
+    version: "thoughtvector Kaggle release"
+    license: "CC BY-NC-SA 4.0"
+    permitted_usage: "Non-commercial research & ShareAlike; verify Kaggle auth access before local ingestion."
+    redistribution_allowed: false
+    status: "APPROVED_NONCOMMERCIAL_AUTH_REQUIRED"
+    checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
+    fields:
+      - "tweet_id"
+      - "author_id"
+      - "inbound"
+      - "created_at"
+      - "text"
+      - "response_tweet_id"
+      - "in_response_to_tweet_id"
+    purpose: "Multi-turn timestamped support transcript formatting tests; no RT-05 operational labels."

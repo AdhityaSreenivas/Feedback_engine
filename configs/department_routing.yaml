@@ -1,0 +1,31 @@
+# Deterministic Mapping from Operational Issue Type -> Five Owning Functions
+# Valid owning functions specified in RT-05:
+# Store Ops | Supply Chain | Merchandising | Digital | HR
+
+owning_functions:
+  - "Store Ops"
+  - "Supply Chain"
+  - "Merchandising"
+  - "Digital"
+  - "HR"
+
+default_owner: "Store Ops"
+
+issue_to_owner:
+  Cold_Chain_Failure: "Supply Chain"
+  Food_Safety_Allergen: "Merchandising"
+  Store_Hygiene_Pest: "Store Ops"
+  Staff_Misconduct: "HR"
+  Billing_POS_Failure: "Digital"
+  Stock_Availability_Mismatch: "Supply Chain"
+  Pricing_Promotion_Error: "Merchandising"
+  App_Digital_Ordering: "Digital"
+  Delivery_Packaging_Damage: "Supply Chain"
+  General_Praise_Noise: "Store Ops"
+
+sla_by_disposition:
+  HIGH_SAFETY_REVIEW: "Immediate (<2 hours) — Human safety triage required"
+  HIGH_OPERATIONAL: "Same day (<12 hours) — Regional ops & functional owner action"
+  MEDIUM_OPERATIONAL: "Within 48 hours — Functional owner review"
+  WATCHLIST: "Weekly regional digest — Monitor for corroboration"
+  SUPPRESSED: "Logged only — No active route"

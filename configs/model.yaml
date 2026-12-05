@@ -1,0 +1,41 @@
+# Model Configuration (Level 1 Baseline & Level 2 MuRIL Placeholder)
+random_seed: 42
+
+level1_baseline:
+  char_tfidf:
+    analyzer: "char"
+    ngram_range: [3, 5]
+    min_df: 2
+    max_features: 25000
+    sublinear_tf: true
+  word_tfidf:
+    analyzer: "word"
+    ngram_range: [1, 2]
+    min_df: 2
+    max_features: 10000
+    sublinear_tf: true
+  classifier_type: "logistic_regression"  # Level 1 primary; benchmark lightgbm optionally
+  logistic_regression:
+    C: 2.0
+    max_iter: 1000
+    class_weight: "balanced"
+  lightgbm:
+    n_estimators: 200
+    learning_rate: 0.05
+    num_leaves: 31
+    class_weight: "balanced"
+  calibration:
+    preferred_method: "isotonic"
+    min_samples_for_isotonic: 200
+    fallback_method: "sigmoid"
+    cv_folds: 3
+
+# Level 2 configuration (NOT executed in Level 1; benchmarked against char TF-IDF before full run)
+level2_muril:
+  enabled: false
+  checkpoint: "google/muril-base-cased"
+  frozen: true
+  pooling: "attention_mask_mean"
+  max_length: 160
+  batch_size: 32
+  throughput_benchmark_sample_size: 500

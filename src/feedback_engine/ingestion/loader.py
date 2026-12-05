@@ -1,0 +1,150 @@
+"""Four-channel ingestion, schema validation, and immutable raw persistence."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import Iterable, Optional
+import duckdb
+import polars as pl
+
+from feedback_engine.contracts import RawRecord, SourceChannel, StoreMasterRecord
+from feedback_engine.logging_utils import get_logger
+
+logger = get_logger(__name__)
+
+CHANNEL_ALIASES: dict[str, SourceChannel] = {
+    "online_review": SourceChannel.ONLINE_REVIEW,
+    "online_reviews": SourceChannel.ONLINE_REVIEW,
+    "review": SourceChannel.ONLINE_REVIEW,
+    "app_rating": SourceChannel.APP_RATING,
+    "app_ratings": SourceChannel.APP_RATING,
+    "in_app": SourceChannel.APP_RATING,
+    "staff_whatsapp": SourceChannel.STAFF_WHATSAPP,
+    "whatsapp": SourceChannel.STAFF_WHATSAPP,
+    "shift_note": SourceChannel.STAFF_WHATSAPP,
+    "staff_note": SourceChannel.STAFF_WHATSAPP,
+    "call_transcript": SourceChannel.CALL_TRANSCRIPT,
+    "call_centre": SourceChannel.CALL_TRANSCRIPT,
+    "call_center": SourceChannel.CALL_TRANSCRIPT,
+    "ticket_transcript": SourceChannel.CALL_TRANSCRIPT,
+}
+
+
+def _coerce_channel(value: str | SourceChannel) -> SourceChannel:
+    if isinstance(value, SourceChannel):
+        return value
+    key = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+    if key not in CHANNEL_ALIASES:
+        raise ValueError(f"Unsupported source_channel: {value!r}")
+    return CHANNEL_ALIASES[key]
+
+
+def _make_immutable_record_id(row: dict, row_index: int) -> str:
+    """Create a deterministic unique immutable ID if record_id is missing."""
+    raw_seed = (
+        f"{row_index}|{row.get('source_record_id')}|{row.get('source_channel')}|"
+        f"{row.get('store_id')}|{row.get('timestamp')}|{row.get('raw_text')}"
+    )
+    return "REC-" + hashlib.sha256(raw_seed.encode("utf-8")).hexdigest()[:16]
+
+
+def validate_raw_records(rows: Iterable[dict]) -> list[RawRecord]:
+    """Validate incoming dicts into immutable RawRecord models, preserving raw_text byte-for-byte."""
+    records: list[RawRecord] = []
+    seen_ids: set[str] = set()
+    for idx, row in enumerate(rows):
+        payload = dict(row)
+        payload["source_channel"] = _coerce_channel(payload["source_channel"])
+        if not payload.get("record_id"):
+            payload["record_id"] = _make_immutable_record_id(payload, idx)
+        rec = RawRecord.model_validate(payload)
+        if rec.record_id in seen_ids:
+            raise ValueError(f"Duplicate immutable record_id detected at ingestion: {rec.record_id}")
+        seen_ids.add(rec.record_id)
+        records.append(rec)
+    logger.info("Validated %d RawRecord objects.", len(records))
+    return records
+
+
+def validate_store_master(rows: Iterable[dict]) -> list[StoreMasterRecord]:
+    """Validate store master rows and reject duplicate store_ids."""
+    stores: list[StoreMasterRecord] = []
+    seen: set[str] = set()
+    for row in rows:
+        st = StoreMasterRecord.model_validate(row)
+        if st.store_id in seen:
+            raise ValueError(f"Duplicate store_id in store_master: {st.store_id}")
+        seen.add(st.store_id)
+        stores.append(st)
+    logger.info("Validated %d StoreMasterRecord objects.", len(stores))
+    return stores
+
+
+def read_tabular_file(path: str | Path) -> list[dict]:
+    """Read CSV, Parquet, or NDJSON file via Polars without mutating string values."""
+    fpath = Path(path)
+    if not fpath.exists():
+        raise FileNotFoundError(f"Input file not found: {fpath}")
+    suffix = fpath.suffix.lower()
+    if suffix == ".csv":
+        df = pl.read_csv(fpath, try_parse_dates=False)
+    elif suffix == ".parquet":
+        df = pl.read_parquet(fpath)
+    elif suffix in {".jsonl", ".ndjson"}:
+        df = pl.read_ndjson(fpath)
+    else:
+        raise ValueError(f"Unsupported file format: {suffix}")
+    return df.to_dicts()
+
+
+def persist_raw_artifacts(
+    records: list[RawRecord],
+    stores: list[StoreMasterRecord],
+    parquet_dir: str | Path,
+    duckdb_path: Optional[str | Path] = None,
+) -> tuple[Path, Path]:
+    """Persist validated raw records and store master to Parquet and optionally DuckDB."""
+    out_dir = Path(parquet_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    rec_rows = [
+        {
+            "record_id": r.record_id,
+            "source_record_id": r.source_record_id,
+            "source_channel": r.source_channel.value,
+            "store_id": r.store_id,
+            "timestamp": r.timestamp,
+            "raw_text": r.raw_text,
+            "rating": r.rating,
+            "reporter_id": r.reporter_id,
+            "message_id": r.message_id,
+            "ingestion_provenance": r.ingestion_provenance,
+            "copy_provenance_id": r.copy_provenance_id,
+            "provenance_tag": r.provenance_tag,
+        }
+        for r in records
+    ]
+    store_rows = [s.model_dump() for s in stores]
+
+    rec_df = pl.DataFrame(rec_rows)
+    store_df = pl.DataFrame(store_rows)
+
+    rec_path = out_dir / "raw_records.parquet"
+    store_path = out_dir / "store_master.parquet"
+    rec_df.write_parquet(rec_path)
+    store_df.write_parquet(store_path)
+
+    if duckdb_path is not None:
+        db_file = Path(duckdb_path)
+        db_file.parent.mkdir(parents=True, exist_ok=True)
+        with duckdb.connect(str(db_file)) as conn:
+            conn.execute(
+                "CREATE OR REPLACE TABLE raw_records AS SELECT * FROM read_parquet(?)",
+                [str(rec_path)],
+            )
+            conn.execute(
+                "CREATE OR REPLACE TABLE store_master AS SELECT * FROM read_parquet(?)",
+                [str(store_path)],
+            )
+    return rec_path, store_path

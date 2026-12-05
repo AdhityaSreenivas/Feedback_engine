@@ -1,0 +1,29 @@
+# Store Exposure Proxy Configuration
+# Clearly defines store_size as an operational feedback-exposure proxy
+# unless explicit transaction/footfall data is provided in Round 2.
+
+exposure_field: "store_size"
+exposure_units: "relative_size_proxy"
+is_proxy: true
+proxy_note: "Derived from store_master.store_size normalized to cohort mean; not direct customer footfall."
+
+covariates:
+  - "region"
+  - "store_format"
+  - "city_tier"
+
+# Minimum historical observation days before store-specific empirical weight dominates prior
+cold_start:
+  min_history_days: 7
+  fallback_hierarchy:
+    - "region_format"
+    - "store_format"
+    - "global_prior"
+
+# Sensitivity analysis thresholds for statistical warm-up on unlabelled held-out stores
+baseline_warmup:
+  primary_actionability_threshold: 0.65
+  sensitivity_thresholds:
+    - 0.50
+    - 0.65
+    - 0.75

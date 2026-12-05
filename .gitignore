@@ -1,0 +1,28 @@
+# Environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.DS_Store
+
+# Raw/licensed datasets & generated outputs (never commit raw third-party corpora)
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/DATASET_MANIFEST.yaml
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+outputs/*
+!outputs/.gitkeep
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.pkl
+*.joblib

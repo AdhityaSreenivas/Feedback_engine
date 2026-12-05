@@ -1,0 +1,57 @@
+# RT-05 Operational Taxonomy Configuration
+# IMPORTANT: The organiser's actual ~30-category taxonomy and severity encoding
+# are released for Round 2. Replace this file's `issue_types` and `severity_encoding`
+# directly when the Round 2 specification arrives without modifying Python code.
+schema_status: "PLACEHOLDER_DEV_SCHEMA_REPLACE_ON_ROUND2"
+taxonomy_version: "dev-fixture-v1"
+
+severity_levels:
+  - "LOW"
+  - "MEDIUM"
+  - "HIGH"
+
+# Configurable mapping if organiser data uses integer or string severity codes
+severity_encoding:
+  "low": "LOW"
+  "medium": "MEDIUM"
+  "high": "HIGH"
+  "1": "LOW"
+  "2": "MEDIUM"
+  "3": "HIGH"
+
+actionable_labels:
+  non_actionable: 0
+  actionable: 1
+
+# Placeholder operational issues used solely for dev schema & synthetic integration fixtures
+issue_types:
+  - id: "Cold_Chain_Failure"
+    description: "Freezer, chiller, refrigeration temperature rise, melted/spoiled cold goods"
+    default_severity_prior: "HIGH"
+  - id: "Food_Safety_Allergen"
+    description: "Missing/incorrect allergen label, contamination, expired/unsafe consumables"
+    default_severity_prior: "HIGH"
+  - id: "Store_Hygiene_Pest"
+    description: "Unsanitary shelves, foul odor, mold, pests, dirty washrooms or floors"
+    default_severity_prior: "HIGH"
+  - id: "Staff_Misconduct"
+    description: "Rude behavior, harassment, verbal abuse, theft, bribery, discrimination"
+    default_severity_prior: "HIGH"
+  - id: "Billing_POS_Failure"
+    description: "POS crash, UPI/card payment failure, double charge, slow billing queue"
+    default_severity_prior: "MEDIUM"
+  - id: "Stock_Availability_Mismatch"
+    description: "Empty shelf, out-of-stock staples, system inventory mismatch"
+    default_severity_prior: "MEDIUM"
+  - id: "Pricing_Promotion_Error"
+    description: "Shelf tag vs billing price mismatch, expired promo banner, wrong discount"
+    default_severity_prior: "MEDIUM"
+  - id: "App_Digital_Ordering"
+    description: "Mobile app crash, checkout failure, wrong store inventory shown online"
+    default_severity_prior: "MEDIUM"
+  - id: "Delivery_Packaging_Damage"
+    description: "Damaged seal, crushed/leaking pack, missing items on delivery"
+    default_severity_prior: "MEDIUM"
+  - id: "General_Praise_Noise"
+    description: "Generic compliments or vague non-actionable rants without operational fault"
+    default_severity_prior: "LOW"
