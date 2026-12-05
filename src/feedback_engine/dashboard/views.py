@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, time as dt_time
+import html
 import io
 from typing import Any
 
@@ -17,13 +18,15 @@ from feedback_engine.dashboard.data_loader import (
 from feedback_engine.dashboard.view_models import (
     OWNING_TEAMS,
     POLICY_CATEGORIES,
+    UNASSIGNED_TEAM_LABEL,
     FilteredView,
+    build_all_team_queues,
     build_issue_evidence_rows,
     build_safety_centre_rows,
     build_store_issue_trend_tables,
-    build_team_queue_rows,
     build_weekly_action_brief_rows,
     compute_overview_metrics,
+    inspect_routing_integrity,
 )
 
 NAV_PAGES: tuple[str, ...] = (
@@ -99,15 +102,16 @@ def _df_csv_bytes(rows: list[dict[str, Any]]) -> bytes:
 
 
 def render_top_banners(workspace: DashboardWorkspace, fv: FilteredView) -> None:
-    """Render header metadata bar and explicit synthetic demonstration warning when applicable."""
+    """Render header metadata bar, synthetic banner, and explicit routing/schema warnings."""
     min_s = workspace.min_timestamp.strftime("%Y-%m-%d %H:%M") if workspace.min_timestamp else "N/A"
     max_s = workspace.max_timestamp.strftime("%Y-%m-%d %H:%M") if workspace.max_timestamp else "N/A"
     mode_tag = "DEMO MODE (SYNTHETIC_DEV_ONLY)" if workspace.is_synthetic_demo else "LOCAL / UPLOADED WORKSPACE"
+    safe_source = html.escape(workspace.data_source_label)
     st.markdown(
         f"""
         <div class="vos-header">
           <h2>Voice-of-Store Operations Control Room</h2>
-          <p>{mode_tag} &nbsp;|&nbsp; Source: {workspace.data_source_label} &nbsp;|&nbsp; Period: {min_s} to {max_s} &nbsp;|&nbsp; Showing {len(fv.raw_records)} / {len(workspace.raw_records)} records</p>
+          <p>{mode_tag} &nbsp;|&nbsp; Source: {safe_source} &nbsp;|&nbsp; Period: {min_s} to {max_s} &nbsp;|&nbsp; Showing {len(fv.raw_records)} / {len(workspace.raw_records)} records</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -121,6 +125,12 @@ def render_top_banners(workspace: DashboardWorkspace, fv: FilteredView) -> None:
         )
     for warn in workspace.validation_warnings:
         st.warning(warn)
+    routing_problems = inspect_routing_integrity(workspace)
+    if routing_problems:
+        st.error(
+            f"**Routing Configuration / Team Assignment Problem ({len(routing_problems)}):** "
+            + " | ".join(routing_problems[:5])
+        )
 
 
 def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) -> None:
@@ -132,12 +142,12 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
 
     metrics = compute_overview_metrics(workspace, fv)
     cols = st.columns(6)
-    cols[0].metric("Records Processed", metrics["total_records"])
-    cols[1].metric("Stores Covered", metrics["distinct_stores"])
-    cols[2].metric("High Safety Reviews", metrics["high_safety_reviews"])
-    cols[3].metric("Operational Escalations", metrics["operational_escalations"])
-    cols[4].metric("Watchlist Issues", metrics["watchlist_issues"])
-    cols[5].metric("Suppressed Records", metrics["suppressed_records"])
+    cols[0].metric("Records Processed", metrics["total_records"], help="Total filtered raw feedback records across all 4 channels.")
+    cols[1].metric("Stores Covered", metrics["distinct_stores"], help="Distinct stores with >=1 record in the active slice.")
+    cols[2].metric("High Safety Reviews", metrics["high_safety_reviews"], help="Vol=1 safety/allergen/hygiene/misconduct policy triggers (UNVERIFIED until human triage).")
+    cols[3].metric("Operational Escalations", metrics["operational_escalations"], help="Multi-report statistically corroborated anomalies (q_BY <= 0.15).")
+    cols[4].metric("Watchlist Issues", metrics["watchlist_issues"], help="Isolated or sub-threshold complaints monitored without triggering escalation.")
+    cols[5].metric("Suppressed Records", metrics["suppressed_records"], help="Low-actionability or non-operational noise filtered from escalations.")
 
     fresh_min = metrics["min_timestamp"].strftime("%Y-%m-%d %H:%M") if metrics["min_timestamp"] else "N/A"
     fresh_max = metrics["max_timestamp"].strftime("%Y-%m-%d %H:%M") if metrics["max_timestamp"] else "N/A"
@@ -267,16 +277,22 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
                     else '<span class="vos-badge-watch">WATCHLIST</span>'
                 )
             )
-            with st.container(border=True):
+        with st.container(border=True):
                 st.markdown(
-                    f"**{item['issue_type']}** — Store `{item['store_id']}` ({item['region']}) &nbsp;|&nbsp; "
-                    f"Owner: **{item['owning_function']}** &nbsp;|&nbsp; {badge}",
+                    f"**{html.escape(item['issue_type'])}** — Store `{html.escape(item['store_id'])}` ({html.escape(item['region'])}) &nbsp;|&nbsp; "
+                    f"Owner: **{html.escape(item['owning_function'])}** &nbsp;|&nbsp; {badge}",
                     unsafe_allow_html=True,
                 )
                 st.caption(f"Origin: {item['signal_origin']} | Definition: {item['issue_description']}")
+                if item.get("routing_problem"):
+                    st.error(item["routing_problem"])
+                if item.get("corroboration_warning"):
+                    st.warning(item["corroboration_warning"])
                 c1, c2, c3, c4 = st.columns(4)
                 c1.write(f"**Severity:** {item['final_severity']} (model pred: {item['pred_severity']})")
-                c2.write(f"**Evidence Vol:** {item['evidence_volume']} (exp-norm: {item['exposure_normalized_rate']})")
+                c2.write(
+                    f"**Evidence Vol:** {item['evidence_volume']} (verified-distinct: {item['verified_distinct_count']}, exp-norm: {item['exposure_normalized_rate']})"
+                )
                 c3.write(
                     f"**Conf (Cls/Act/Corr):** {item['classification_confidence']} / "
                     f"{item['actionability_confidence']} / {item['corroboration_confidence']}"
@@ -299,14 +315,23 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
 
 
 def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> None:
-    """Render Page C: Separate work queues for all five owning operational teams."""
+    """Render Page C: Separate work queues for all five teams plus explicit unassigned problem bucket."""
     st.subheader("Team Work Queues")
-    st.caption("Operational triage queues segmented by the five RT-05 functional owners.")
-    tabs = st.tabs([f"{team} ({len(build_team_queue_rows(workspace, fv, team))})" for team in OWNING_TEAMS])
+    st.caption("Operational triage queues segmented by the five RT-05 functional owners (unmapped items surface explicitly rather than hiding).")
+    all_queues = build_all_team_queues(workspace, fv)
+    unassigned_rows = all_queues.get(UNASSIGNED_TEAM_LABEL, [])
+    if unassigned_rows:
+        st.error(
+            f"**{len(unassigned_rows)} queue item(s) lack a valid explicit team assignment.** "
+            "Fix `configs/department_routing.yaml` instead of relying on arbitrary default routing."
+        )
 
-    for tab, team in zip(tabs, OWNING_TEAMS):
+    ordered_teams = list(OWNING_TEAMS) + ([UNASSIGNED_TEAM_LABEL] if unassigned_rows else [])
+    tabs = st.tabs([f"{team} ({len(all_queues.get(team, []))})" for team in ordered_teams])
+
+    for tab, team in zip(tabs, ordered_teams):
         with tab:
-            q_rows = build_team_queue_rows(workspace, fv, team)
+            q_rows = all_queues.get(team, [])
             if not q_rows:
                 st.info(f"No items assigned to {team} in the current filter slice.")
                 continue
@@ -330,6 +355,8 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
                         "Severity": r["final_severity"],
                         "Status": r["verification_status"],
                         "Evidence #": r["evidence_count"],
+                        "Verified Distinct #": r["verified_distinct_count"],
+                        "Dup Candidates #": r["duplicate_candidate_count"],
                         "Latest": r["latest_date"],
                         "SLA": r["sla_target"],
                     }
@@ -341,7 +368,7 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
             st.download_button(
                 label=f"Export {team} Queue CSV",
                 data=_df_csv_bytes(q_rows),
-                file_name=f"queue_{team.lower().replace(' ', '_')}.csv",
+                file_name=f"queue_{team.lower().replace(' ', '_').replace('(', '').replace(')', '')}.csv",
                 mime="text/csv",
                 key=f"dl_{team}",
             )
@@ -349,10 +376,14 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
             with st.expander(f"Supporting Record Details for {team} ({len(q_rows)} groups)"):
                 for r in q_rows[:25]:
                     st.markdown(
-                        f"- **{r['escalation_id']}** | `{r['store_id']}` ({r['region']}) | "
-                        f"`{r['issue_type']}` | `{r['disposition']}` | Channels: `{', '.join(r['channels'])}` | "
+                        f"- **{html.escape(r['escalation_id'])}** | `{html.escape(r['store_id'])}` ({html.escape(r['region'])}) | "
+                        f"`{html.escape(r['issue_type'])}` | `{r['disposition']}` | Channels: `{', '.join(r['channels'])}` | "
                         f"Records: `{', '.join(r['supporting_record_ids'][:6])}`"
                     )
+                    if r.get("routing_problem"):
+                        st.error(r["routing_problem"])
+                    if r.get("corroboration_warning"):
+                        st.warning(r["corroboration_warning"])
                     if r["sample_quote"]:
                         st.caption(f"Sample evidence: {r['sample_quote']}")
 
@@ -420,7 +451,7 @@ def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView)
     for r in filtered_safety[:25]:
         with st.container(border=True):
             st.markdown(
-                f"**{r['record_id']}** | Store `{r['store_id']}` ({r['region']}) | Channel `{r['source_channel']}` | "
+                f"**{html.escape(r['record_id'])}** | Store `{html.escape(r['store_id'])}` ({html.escape(r['region'])}) | Channel `{html.escape(r['source_channel'])}` | "
                 f"{r['timestamp'].strftime('%Y-%m-%d %H:%M')} &nbsp;|&nbsp; "
                 f"<span class='vos-badge-unverified'>{r['verification_status']}</span>",
                 unsafe_allow_html=True,
@@ -558,7 +589,7 @@ def render_store_issue_trends(workspace: DashboardWorkspace, fv: FilteredView) -
             alt.Chart(st_df)
             .mark_bar()
             .encode(
-                y=alt.Y("store_id:N", sort="-x", title="Store"),
+                y=alt.Y("store_id:N", sort="-x", title="Store", axis=alt.Axis(labelLimit=180)),
                 x=alt.X("exposure_normalized_actionable:Q", title="Actionable Events / Exposure Weight (w_s)"),
                 color=alt.Color("store_format:N", title="Format"),
                 tooltip=[

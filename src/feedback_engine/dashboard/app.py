@@ -14,8 +14,10 @@ from feedback_engine.dashboard.data_loader import (
 )
 from feedback_engine.dashboard.view_models import (
     OWNING_TEAMS,
+    UNASSIGNED_TEAM_LABEL,
     FilterCriteria,
     apply_filters,
+    inspect_routing_integrity,
 )
 
 
@@ -160,6 +162,12 @@ def run_app() -> None:
                 "Uploaded / Local Data Mode is ready. Provide your feedback dataset, store master file, and trained "
                 "`.joblib` Level 1 model artifact in the sidebar, then click **Process & Load Workspace**."
             )
+            with st.expander("Required Input Schemas & Model Requirements", expanded=True):
+                st.markdown(
+                    "- **Feedback Dataset (`.csv`, `.parquet`, `.jsonl`, `.ndjson`):** `source_channel`, `store_id`, `timestamp`, `raw_text` (optional provenance: `record_id`, `source_record_id`, `rating`, `reporter_id`, `message_id`, `ingestion_provenance`, `copy_provenance_id`).\n"
+                    "- **Store Master (`.csv`, `.parquet`, `.jsonl`, `.ndjson`):** `store_id`, `region`, `store_size` (optional: `store_format`, `city_tier`).\n"
+                    "- **Trained Level 1 Model (`.joblib`):** Saved `Level1ClassifierBundle` trained on labelled data (`scripts/run_level1.py` or `train_level1_baseline`)."
+                )
             return
 
     # Sidebar Navigation
@@ -190,7 +198,8 @@ def run_app() -> None:
 
     sel_regions = st.sidebar.multiselect("Region", options=all_regions, default=[])
     sel_stores = st.sidebar.multiselect("Store", options=all_stores, default=[])
-    sel_teams = st.sidebar.multiselect("Owning Team", options=list(OWNING_TEAMS), default=[])
+    team_options = list(OWNING_TEAMS) + ([UNASSIGNED_TEAM_LABEL] if inspect_routing_integrity(workspace) else [])
+    sel_teams = st.sidebar.multiselect("Owning Team", options=team_options, default=[])
     sel_issues = st.sidebar.multiselect("Issue Category", options=all_issues, default=[])
     sel_disps = st.sidebar.multiselect("Disposition", options=all_dispositions, default=[])
     sel_channels = st.sidebar.multiselect("Channel", options=all_channels, default=[])
