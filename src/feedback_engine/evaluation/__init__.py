@@ -8,10 +8,11 @@ from .metrics import (
     evaluate_safety_recall,
 )
 from .runner import run_level1_pipeline
-from .splits import ValidationSplits, build_leakage_free_splits
+from .splits import ValidationSplits, audit_split_integrity, build_leakage_free_splits, split_chronological_calibration
 
 __all__ = [
     "ValidationSplits",
+    "audit_split_integrity",
     "build_leakage_free_splits",
     "compute_ece",
     "evaluate_classifier_metrics",
@@ -19,4 +20,5 @@ __all__ = [
     "evaluate_escalation_precision",
     "evaluate_safety_recall",
     "run_level1_pipeline",
+    "split_chronological_calibration",
 ]
