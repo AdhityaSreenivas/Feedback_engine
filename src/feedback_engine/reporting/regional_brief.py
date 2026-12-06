@@ -72,13 +72,16 @@ def build_regional_summary(
     issue_stores: dict[str, set[str]] = defaultdict(set)
     issue_quotes: dict[str, list[str]] = defaultdict(list)
     any_synthetic = False
+    synth_tags: set[str] = set()
 
     for rec in raw_records:
         st = stores_by_id.get(rec.store_id)
         if st is None or st.region != region:
             continue
-        if rec.provenance_tag == "SYNTHETIC_DEV_ONLY":
+        prov_tag = str(rec.provenance_tag or "").strip()
+        if prov_tag.upper().startswith("SYNTHETIC_"):
             any_synthetic = True
+            synth_tags.add(prov_tag)
         if not dedup_by_id[rec.record_id].eligible_for_counting:
             continue
         pred = pred_by_id[rec.record_id]
@@ -131,6 +134,7 @@ def build_regional_summary(
         "region": region,
         "horizon_end": horizon_end.isoformat(),
         "is_synthetic_dev": any_synthetic,
+        "synthetic_tags": sorted(synth_tags),
         "top5_issues": top5,
         "priority_alerts": emerging_and_safety,
         "disposition_counts": dict(disp_counts),
@@ -201,9 +205,10 @@ def export_regional_brief_pdf(
         )
     )
     if summary.get("is_synthetic_dev"):
+        tags_lbl = ", ".join(summary.get("synthetic_tags") or ["SYNTHETIC_DEV_ONLY"])
         elements.append(
             Paragraph(
-                "<b>DEV / SYNTHETIC FIXTURE RUN (SYNTHETIC_DEV_ONLY):</b> Illustrative integration output; not measured organiser Round 2 results.",
+                f"<b>DEV / SYNTHETIC FIXTURE RUN ({_pdf_safe(tags_lbl)}):</b> Illustrative integration output; not measured organiser Round 2 results.",
                 warn_style,
             )
         )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone
 import hashlib
 from pathlib import Path
 from typing import Iterable, Optional
@@ -61,6 +62,10 @@ def validate_raw_records(rows: Iterable[dict]) -> list[RawRecord]:
         if not payload.get("record_id"):
             payload["record_id"] = _make_immutable_record_id(payload, idx)
         rec = RawRecord.model_validate(payload)
+        if rec.timestamp.tzinfo is not None:
+            rec = rec.model_copy(
+                update={"timestamp": rec.timestamp.astimezone(timezone.utc).replace(tzinfo=None)}
+            )
         if rec.record_id in seen_ids:
             raise ValueError(f"Duplicate immutable record_id detected at ingestion: {rec.record_id}")
         seen_ids.add(rec.record_id)

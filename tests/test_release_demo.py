@@ -16,7 +16,7 @@ from feedback_engine.config import load_configs
 from feedback_engine.contracts import DedupStatus, Disposition, RawRecord, SourceChannel, StoreMasterRecord
 from feedback_engine.dashboard.data_loader import generate_region_pdf_bytes, load_local_or_uploaded_workspace
 from feedback_engine.dedup import deduplicate_exact
-from feedback_engine.ingestion import persist_raw_artifacts, validate_round2_dataset
+from feedback_engine.ingestion import persist_raw_artifacts, read_tabular_file, validate_raw_records, validate_round2_dataset
 from feedback_engine.normalisation import normalize_batch
 from feedback_engine.policy import evaluate_policy_guardrail
 
@@ -160,6 +160,8 @@ def test_demo_end_to_end_pipeline_dashboard_validation_and_pdf_export(tmp_path: 
         pdf_bytes, summary = generate_region_pdf_bytes(ws, reg)
         assert pdf_bytes.startswith(b"%PDF")
         assert summary["region"] == reg
+        assert summary["is_synthetic_dev"] is True
+        assert "SYNTHETIC_DEMO_ONLY" in summary["synthetic_tags"]
 
 
 def test_persist_raw_artifacts_handles_sparse_nullable_columns_past_row_100(tmp_path: Path):
@@ -193,6 +195,32 @@ def test_persist_raw_artifacts_handles_sparse_nullable_columns_past_row_100(tmp_
     )
     assert rec_pq.exists()
     assert store_pq.exists()
+
+
+def test_validate_raw_records_normalizes_mixed_tz_aware_and_naive_timestamps(tmp_path: Path):
+    """Ensure ingestion normalizes mixed Z / offset-aware and naive timestamps to naive UTC cleanly."""
+    fb_csv = tmp_path / "mixed_tz.csv"
+    fb_csv.write_text(
+        "record_id,source_channel,store_id,timestamp,raw_text\n"
+        "R-UTC,online_review,ST-01,2026-11-01T10:00:00Z,UTC Z timestamp row\n"
+        "R-IST,app_rating,ST-01,2026-11-01T15:30:00+05:30,IST offset timestamp row\n"
+        "R-NAIVE,staff_whatsapp,ST-01,2026-11-02T09:00:00,Naive timestamp row\n",
+        encoding="utf-8",
+    )
+    rows = read_tabular_file(fb_csv)
+    validated = validate_raw_records(rows)
+    assert len(validated) == 3
+    assert all(r.timestamp.tzinfo is None for r in validated)
+    # 15:30+05:30 converts cleanly to 10:00 naive UTC matching R-UTC
+    assert validated[0].timestamp == validated[1].timestamp == datetime(2026, 11, 1, 10, 0)
+    assert validated[2].timestamp == datetime(2026, 11, 2, 9, 0)
+
+    rec_pq, _ = persist_raw_artifacts(
+        validated,
+        [StoreMasterRecord(store_id="ST-01", region="West", store_size=1000.0)],
+        parquet_dir=tmp_path / "pq",
+    )
+    assert rec_pq.exists()
 
 
 def test_setup_ci_and_packaging_hygiene():
