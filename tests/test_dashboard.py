@@ -542,3 +542,199 @@ def test_critical_business_behaviors_1_to_10(tmp_path):
     assert build_safety_centre_rows(ws, fv_zero_alert) == []
     assert build_weekly_action_brief_rows(ws, fv_zero_alert) == []
     assert (len(ws.raw_records), len(ws.escalations), [e.escalation_id for e in ws.escalations]) == snapshot_before
+
+
+def _extract_pdf_text_streams(pdf_bytes: bytes) -> str:
+    """Decompress ReportLab PDF streams in stdlib and collect rendered text literals."""
+    import base64
+    import re
+    import zlib
+
+    chunks: list[str] = []
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", pdf_bytes, re.DOTALL):
+        raw_stream = m.group(1).strip()
+        try:
+            decoded = zlib.decompress(base64.a85decode(raw_stream, adobe=True)).decode("latin-1", errors="replace")
+        except Exception:
+            try:
+                decoded = zlib.decompress(raw_stream).decode("latin-1", errors="replace")
+            except Exception:
+                decoded = raw_stream.decode("latin-1", errors="replace")
+        chunks.append("".join(re.findall(r"\(([^()]*)\)", decoded)))
+    return "\n".join(chunks)
+
+
+def test_canonical_wow_trend_six_cases_and_pdf_dashboard_reconciliation():
+    from feedback_engine.reporting import classify_wow_trend
+
+    # 1. Previous rate zero, current positive -> NEW_THIS_WEEK (no 0%, no ZeroDivisionError)
+    c1 = classify_wow_trend(3.078, 0.0)
+    assert c1["direction"] == "NEW_THIS_WEEK"
+    assert c1["trend_label"] == "NEW_THIS_WEEK"
+    assert c1["pct_change"] is None
+
+    # 2. Previous rate zero, current zero -> NO_ACTIVITY
+    c2 = classify_wow_trend(0.0, 0.0)
+    assert c2["direction"] == "NO_ACTIVITY"
+    assert c2["trend_label"] == "NO_ACTIVITY"
+    assert c2["pct_change"] == 0.0
+
+    # 3. Previous rate positive, current zero -> -100%
+    c3 = classify_wow_trend(0.0, 2.5)
+    assert c3["direction"] == "DOWN"
+    assert c3["pct_change"] == -100.0
+    assert c3["trend_label"] == "↓ -100%"
+
+    # 4. Both periods positive within +/-15% -> FLAT
+    c4 = classify_wow_trend(10.5, 10.0)
+    assert c4["direction"] == "FLAT"
+    assert c4["pct_change"] == 5.0
+    assert c4["trend_label"] == "→ +5%"
+
+    # 5. Negative trend <= -15% -> DOWN
+    c5 = classify_wow_trend(6.0, 10.0)
+    assert c5["direction"] == "DOWN"
+    assert c5["pct_change"] == -40.0
+    assert c5["trend_label"] == "↓ -40%"
+
+    # 6. Positive trend >= +15% -> UP
+    c6 = classify_wow_trend(10.0, 4.0)
+    assert c6["direction"] == "UP"
+    assert c6["pct_change"] == 150.0
+    assert c6["trend_label"] == "↑ +150%"
+
+    # Dashboard & PDF Reconciliation on Demo Mode (South & West)
+    ws = load_demo_workspace(config_dir="configs", enrich_demo=True)
+    for reg in ("South", "West"):
+        ov_reg = compute_overview_metrics(ws, apply_filters(ws, FilterCriteria(regions=(reg,))))
+        pdf_bytes, summary = generate_region_pdf_bytes(ws, reg)
+        ov_by_issue = {r["issue_type"]: r for r in ov_reg["wow_trends"]}
+
+        for row in summary["top5_issues"]:
+            iss = row["issue_type"]
+            assert row["trend"] != "→ 0%" or row["current_norm_rate"] == 0.0
+            if iss in ov_by_issue:
+                assert row["trend"] == ov_by_issue[iss]["trend"], (
+                    f"{reg} {iss} PDF trend {row['trend']} != Dashboard {ov_by_issue[iss]['trend']}"
+                )
+
+    # Specifically inspect South & West PDF content streams
+    south_pdf, south_summary = generate_region_pdf_bytes(ws, "South")
+    south_by_issue = {r["issue_type"]: r for r in south_summary["top5_issues"]}
+    assert south_by_issue["Food_Safety_Allergen"]["trend"] == "NEW_THIS_WEEK"
+    assert south_by_issue["Staff_Misconduct"]["trend"] == "NEW_THIS_WEEK"
+    south_pdf_text = _extract_pdf_text_streams(south_pdf)
+    assert "NEW_THIS_WEEK" in south_pdf_text
+
+    west_pdf, west_summary = generate_region_pdf_bytes(ws, "West")
+    west_pdf_text = _extract_pdf_text_streams(west_pdf)
+    assert "Physical_Safety_Hazard" in west_pdf_text
+    assert "Store Ops" in west_pdf_text
+    assert "Policy [physical_safety]" in west_pdf_text
+    assert "Stock_Availability_Mismatch" in west_pdf_text
+    assert "Physical_Safety_Hazard" in {r["issue_type"] for r in west_summary["top5_issues"]}
+
+    # Reconcile West physical-safety exposed wire routing across Brief, Safety Centre, and Store Ops queue
+    fv_all = apply_filters(ws, FilterCriteria())
+    brief_rows = build_weekly_action_brief_rows(ws, fv_all)
+    wire_brief = [r for r in brief_rows if "DEV-X-0331" in r["supporting_record_ids"]]
+    assert wire_brief and wire_brief[0]["owning_function"] == "Store Ops"
+    assert wire_brief[0]["issue_type"] == "Physical_Safety_Hazard"
+    assert wire_brief[0]["triage_guidance"] == "Immediate human safety triage required"
+
+    safety_rows = build_safety_centre_rows(ws, fv_all)
+    wire_safety = [r for r in safety_rows if r["record_id"] == "DEV-X-0331"][0]
+    assert wire_safety["owning_function"] == "Store Ops"
+    assert wire_safety["routed_issue"] == "Physical_Safety_Hazard"
+    assert wire_safety["pred_issue"] != "Physical_Safety_Hazard"
+
+    store_ops_q = build_team_queue_rows(ws, fv_all, "Store Ops")
+    supply_q = build_team_queue_rows(ws, fv_all, "Supply Chain")
+    assert any("DEV-X-0331" in r["supporting_record_ids"] and r["queue_bucket"] == "action_required" for r in store_ops_q)
+    assert not any("DEV-X-0331" in r["supporting_record_ids"] for r in supply_q)
+
+
+def test_evidence_semantics_team_queue_separation_and_apptest_all_pages():
+    from streamlit.testing.v1 import AppTest
+
+    ws = load_demo_workspace(config_dir="configs", enrich_demo=True)
+    fv = apply_filters(ws, FilterCriteria())
+
+    # P1-4: DUPLICATE_CANDIDATE separates Volume Eligible vs Confirmed Indep. Corroboration
+    ev_rows = build_issue_evidence_rows(ws, fv)
+    cand = next(r for r in ev_rows if r["dedup_status"] == DedupStatus.DUPLICATE_CANDIDATE.value)
+    assert cand["volume_eligible"] is True
+    assert cand["confirmed_independent_corroboration"] is False
+    assert cand["store_issue_hypothesis"]
+    copy_r = next(r for r in ev_rows if r["dedup_status"] == DedupStatus.CROSS_CHANNEL_COPY.value)
+    assert copy_r["volume_eligible"] is False
+    assert copy_r["confirmed_independent_corroboration"] is False
+
+    # P2-2: Suppressed items are cleanly separated and never appear as requiring human incident verification
+    all_queues = build_all_team_queues(ws, fv)
+    supp_rows = [r for q in all_queues.values() for r in q if r["queue_bucket"] == "suppressed_archive"]
+    assert supp_rows
+    assert all(r["policy_verification_status"].startswith("N/A") for r in supp_rows)
+    assert all(r["operational_workflow_status"] == "Suppressed Archive" for r in supp_rows)
+
+    # Full 7-page AppTest UI check for refined tabs, labels, and absence of unapproved SLAs
+    app_path = Path(__file__).resolve().parents[1] / "src/feedback_engine/dashboard/app.py"
+    at = AppTest.from_file(str(app_path), default_timeout=45)
+    at.run()
+    assert not at.exception
+
+    # Page 1: Regional Overview
+    all_md = "\n".join(m.value for m in at.markdown)
+    assert "<2 hours" not in all_md
+    assert "Grounded SLA Action" not in all_md
+
+    # Page 2: Weekly Action Brief tabs separated into Policy, Statistical, Watchlist, All Monitored Items
+    nav_radio = at.sidebar.radio[1]
+    nav_radio.set_value("Weekly Action Brief").run()
+    assert not at.exception
+    tab_labels_p2 = [t.label for t in at.tabs]
+    assert any(l.startswith("Immediate Policy Review (") for l in tab_labels_p2)
+    assert any(l.startswith("Statistical Operational Escalations (") for l in tab_labels_p2)
+    assert any(l.startswith("Watchlist / Monitor (") for l in tab_labels_p2)
+    assert any(l.startswith("All Monitored Items (") for l in tab_labels_p2)
+    assert not any("All Priority Items" in l for l in tab_labels_p2)
+    p2_text = "\n".join(m.value for m in at.markdown)
+    assert "Grounded SLA Action" not in p2_text
+    assert "Immediate human safety triage required" in p2_text
+
+    # Page 3: Team Work Queues
+    nav_radio.set_value("Team Work Queues").run()
+    assert not at.exception
+    tab_labels_p3 = [t.label for t in at.tabs]
+    assert any(l.startswith("Action Required (") for l in tab_labels_p3)
+    assert any(l.startswith("Monitoring (") for l in tab_labels_p3)
+    assert any(l.startswith("Suppressed Archive (") for l in tab_labels_p3)
+
+    # Page 4: Safety & Policy Review Centre
+    nav_radio.set_value("Safety & Policy Review Centre").run()
+    assert not at.exception
+    p4_cols = list(at.dataframe[0].value.columns)
+    assert "Classifier Pred" in p4_cols and "Policy Owner" in p4_cols
+
+    # Page 5: Issue Investigation & Evidence Drill-Down
+    nav_radio.set_value("Issue Investigation & Evidence Drill-Down").run()
+    assert not at.exception
+    p5_cols = list(at.dataframe[0].value.columns)
+    assert "Volume Eligible" in p5_cols
+    assert "Confirmed Indep." in p5_cols
+    assert "Store–Issue q_BY" in p5_cols
+    assert "Counted" not in p5_cols
+    assert "q_BY" not in p5_cols
+    assert len(at.dataframe) >= 2 and "Store–Issue Hypothesis" in list(at.dataframe[1].value.columns)
+
+    # Page 6: Store & Issue Trends (Top-N / category selectors present)
+    nav_radio.set_value("Store & Issue Trends").run()
+    assert not at.exception
+    assert any(sb.label == "Timeline Series Scope" for sb in at.selectbox)
+    assert any(ms.label == "Select Issue Categories" for ms in at.multiselect)
+
+    # Page 7: Regional PDF Export
+    nav_radio.set_value("Regional PDF Export").run()
+    assert not at.exception
+    p7_cols = list(at.dataframe[0].value.columns)
+    assert "Trend (WoW)" in p7_cols

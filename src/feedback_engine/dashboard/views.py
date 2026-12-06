@@ -148,40 +148,65 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
 
     metrics = compute_overview_metrics(workspace, fv)
     cols = st.columns(6)
-    cols[0].metric("Records Processed", metrics["total_records"], help="Total filtered raw feedback records across all 4 channels.")
-    cols[1].metric("Stores Covered", metrics["distinct_stores"], help="Distinct stores with >=1 record in the active slice.")
-    cols[2].metric("High Safety Reviews", metrics["high_safety_reviews"], help="Vol=1 safety/allergen/hygiene/misconduct policy triggers (UNVERIFIED until human triage).")
-    cols[3].metric("Operational Escalations", metrics["operational_escalations"], help="Multi-report statistically corroborated anomalies (q_BY <= 0.15).")
-    cols[4].metric("Watchlist Issues", metrics["watchlist_issues"], help="Isolated or sub-threshold complaints monitored without triggering escalation.")
-    cols[5].metric("Suppressed Records", metrics["suppressed_records"], help="Low-actionability or non-operational noise filtered from escalations.")
+    cols[0].metric(
+        "Records Processed",
+        metrics["total_records"],
+        help="Unit: individual feedback records across all 4 channels in the active filter window.",
+    )
+    cols[1].metric(
+        "Stores Covered",
+        metrics["distinct_stores"],
+        help="Unit: distinct stores with >= 1 feedback record in the active filter slice.",
+    )
+    cols[2].metric(
+        "Policy Reviews (Vol=1)",
+        metrics["high_safety_reviews"],
+        help="Unit: individual vol=1 safety/allergen/hygiene/misconduct alerts (UNVERIFIED until human triage).",
+    )
+    cols[3].metric(
+        "Op Escalations (Groups)",
+        metrics["operational_escalations"],
+        help="Unit: (store, issue) groups corroborated by >= 2 independent reports with Store–Issue q_BY <= 0.15.",
+    )
+    cols[4].metric(
+        "Watchlist Groups",
+        metrics["watchlist_issues"],
+        help="Unit: (store, issue) groups retained below the statistical escalation threshold (monitor-only, no immediate incident).",
+    )
+    cols[5].metric(
+        "Suppressed Records",
+        metrics["suppressed_records"],
+        help="Unit: individual low-actionability or excluded duplicate/praise records omitted from escalation action queues.",
+    )
 
     fresh_min = metrics["min_timestamp"].strftime("%Y-%m-%d %H:%M") if metrics["min_timestamp"] else "N/A"
     fresh_max = metrics["max_timestamp"].strftime("%Y-%m-%d %H:%M") if metrics["max_timestamp"] else "N/A"
     bval = workspace.baseline_validation
     st.caption(
-        f"Data freshness (filtered window): {fresh_min} to {fresh_max} | "
-        f"Confirmed/Copy duplicates excluded from counting: {metrics['duplicate_excluded_records']} | "
-        f"Unverified repeat candidates retained conservatively: {metrics['duplicate_candidate_records']} | "
-        f"Pre-horizon OOS baseline validation (Poisson deviance={bval.get('mean_poisson_deviance', 0.0):.4f}, n={int(bval.get('n_obs', 0))})"
+        f"Data window: {fresh_min} to {fresh_max} | "
+        f"Suppressed (store, issue) groups: {metrics['suppressed_groups']} | "
+        f"Confirmed/Copy duplicates excluded from volume: {metrics['duplicate_excluded_records']} | "
+        f"Unverified repeat candidates (volume only): {metrics['duplicate_candidate_records']} | "
+        f"Pre-horizon OOS baseline deviance={bval.get('mean_poisson_deviance', 0.0):.4f} (n={int(bval.get('n_obs', 0))})"
     )
 
-    c_left, c_right = st.columns([1.05, 1.25])
+    c_left, c_right = st.columns([0.92, 1.48])
     with c_left:
         st.markdown("#### Distribution Across Owning Teams")
         team_rows = [
             {
                 "Owning Team": t,
-                "Safety Reviews": metrics["team_distribution"][t]["safety_reviews"],
-                "Op Escalations": metrics["team_distribution"][t]["escalations"],
-                "Watchlist": metrics["team_distribution"][t]["watchlist"],
-                "Total Records": metrics["team_distribution"][t]["records"],
+                "Safety": metrics["team_distribution"][t]["safety_reviews"],
+                "Op Esc": metrics["team_distribution"][t]["escalations"],
+                "Watch": metrics["team_distribution"][t]["watchlist"],
+                "Records": metrics["team_distribution"][t]["records"],
             }
             for t in OWNING_TEAMS
         ]
         team_df = pd.DataFrame(team_rows)
         chart_df = team_df.melt(
             id_vars=["Owning Team"],
-            value_vars=["Safety Reviews", "Op Escalations", "Watchlist"],
+            value_vars=["Safety", "Op Esc", "Watch"],
             var_name="Alert Type",
             value_name="Count",
         )
@@ -189,24 +214,40 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
             alt.Chart(chart_df)
             .mark_bar()
             .encode(
-                x=alt.X("Owning Team:N", sort=list(OWNING_TEAMS), axis=alt.Axis(labelAngle=0)),
-                y=alt.Y("Count:Q", title="Escalation / Monitor Groups"),
+                x=alt.X(
+                    "Owning Team:N",
+                    sort=list(OWNING_TEAMS),
+                    axis=alt.Axis(labelAngle=-18, labelOverlap=False, labelLimit=140),
+                ),
+                y=alt.Y("Count:Q", title="Alert / Issue Groups"),
                 color=alt.Color(
                     "Alert Type:N",
                     scale=alt.Scale(
-                        domain=["Safety Reviews", "Op Escalations", "Watchlist"],
+                        domain=["Safety", "Op Esc", "Watch"],
                         range=["#991B1B", "#D97706", "#0284C7"],
                     ),
+                    legend=alt.Legend(orient="bottom", title=None),
                 ),
                 tooltip=["Owning Team", "Alert Type", "Count"],
             )
-            .properties(height=270)
+            .properties(height=275)
         )
         st.altair_chart(chart, width="stretch")
-        st.dataframe(team_df, width="stretch", hide_index=True)
+        st.dataframe(
+            team_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Safety": st.column_config.NumberColumn(help="Individual vol=1 safety/policy review alerts routed to this owner."),
+                "Op Esc": st.column_config.NumberColumn(help="Statistically corroborated (store, issue) escalation groups."),
+                "Watch": st.column_config.NumberColumn(help="Monitor-only (store, issue) groups."),
+                "Records": st.column_config.NumberColumn(help="Total filtered individual feedback records attributed to this owner."),
+            },
+        )
 
     with c_right:
         st.markdown("#### Top Emerging Issues (Exposure-Normalized Ranking)")
+        st.caption(f"Rate units: {metrics['rate_units']}. Lower `Store–Issue q_BY` indicates stronger multi-report anomaly evidence.")
         top_issues = metrics["top_emerging_issues"]
         if not top_issues:
             st.info("No non-suppressed emerging issues in the current filter slice.")
@@ -217,32 +258,69 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
                         "Issue": r["issue_type"],
                         "Owner": r["owning_function"],
                         "Safety": r["safety_count"],
-                        "Op Esc": r["op_escalation_count"],
+                        "Esc": r["op_escalation_count"],
                         "Watch": r["watchlist_count"],
                         "Stores": r["store_count"],
-                        "Exp-Norm Rate": r["exposure_weighted_rate"],
+                        "Rate": r["exposure_weighted_rate"],
                         "Min q_BY": r["min_q_by"],
                     }
                     for r in top_issues[:10]
                 ]
             )
-            st.dataframe(disp_df, width="stretch", hide_index=True)
+            st.dataframe(
+                disp_df,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Issue": st.column_config.TextColumn(help="Routed operational or safety issue category."),
+                    "Esc": st.column_config.NumberColumn(help="Operational escalation groups."),
+                    "Rate": st.column_config.NumberColumn(
+                        format="%.2f",
+                        help="Sum of actionable/safety reports divided by store exposure weight w_s (store_size proxy).",
+                    ),
+                    "Min q_BY": st.column_config.NumberColumn(
+                        format="%.4f",
+                        help="Minimum Store–Issue Benjamini–Yekutieli adjusted q-value across affected store×issue hypotheses (blank for policy-only categories).",
+                    ),
+                },
+            )
 
     st.markdown("#### Week-over-Week Trend Comparison")
     if not metrics["wow_available"]:
         st.info(metrics["wow_reason"])
     else:
         st.caption(metrics["wow_reason"])
-        wow_df = pd.DataFrame(metrics["wow_trends"][:12])
-        st.dataframe(wow_df, width="stretch", hide_index=True)
+        wow_df = pd.DataFrame(
+            [
+                {
+                    "Issue Category": r["issue_type"],
+                    "Current 7d Rate (/ w_s)": r["current_norm_rate"],
+                    "Prior 7d Rate (/ w_s)": r["previous_norm_rate"],
+                    "Change (%)": r["pct_change"],
+                    "Trend": r["trend"],
+                }
+                for r in metrics["wow_trends"][:12]
+            ]
+        )
+        st.dataframe(
+            wow_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Current 7d Rate (/ w_s)": st.column_config.NumberColumn(format="%.3f", help="Current 7-day eligible reports divided by w_s."),
+                "Prior 7d Rate (/ w_s)": st.column_config.NumberColumn(format="%.3f", help="Immediately preceding 7-day comparison window rate (/ w_s)."),
+                "Change (%)": st.column_config.NumberColumn(format="%.1f", help="Percentage change when prior rate > 0; blank when newly emerging this week (NEW_THIS_WEEK)."),
+                "Trend": st.column_config.TextColumn(help="Canonical trend classification shared identically with Regional PDF Export."),
+            },
+        )
 
 
 def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) -> None:
-    """Render Page B: Operational Weekly Action Brief with explicit origin separation."""
+    """Render Page B: Operational Weekly Action Brief with explicit priority vs monitor separation."""
     st.subheader("Weekly Action Brief")
     st.caption(
-        "Prioritized operational action items distinguishing volume=1 deterministic safety policy overrides "
-        "from Gamma-Poisson / CUSUM / NegBin statistical anomalies and sub-threshold watchlist monitors."
+        "Separates urgent human-triage items (vol=1 deterministic safety policy reviews & statistically corroborated escalations) "
+        "from sub-threshold watchlist monitors. Confidence values are model/heuristic diagnostics, and triage targets are configurable in configs/department_routing.yaml."
     )
     rows = build_weekly_action_brief_rows(workspace, fv)
     if not rows:
@@ -254,9 +332,21 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
     watch_rows = [r for r in rows if r["disposition"] == "WATCHLIST"]
 
     k1, k2, k3 = st.columns(3)
-    k1.metric("Policy Safety Overrides (Vol=1, Unverified)", len(safety_rows))
-    k2.metric("Statistical Operational Escalations", len(stat_rows))
-    k3.metric("Watchlist Monitors", len(watch_rows))
+    k1.metric(
+        "Immediate Policy Reviews (Alerts)",
+        len(safety_rows),
+        help="Individual vol=1 safety/allergen/hygiene/misconduct alerts requiring immediate human verification (UNVERIFIED).",
+    )
+    k2.metric(
+        "Statistical Escalations (Groups)",
+        len(stat_rows),
+        help="Multi-report (store, issue) groups corroborated at Store–Issue q_BY <= 0.15.",
+    )
+    k3.metric(
+        "Watchlist / Monitor (Groups)",
+        len(watch_rows),
+        help="Monitor-only (store, issue) groups below the statistical escalation gate; no immediate incident intervention required.",
+    )
 
     st.download_button(
         label="Export Action Brief CSV",
@@ -265,13 +355,20 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
         mime="text/csv",
     )
 
-    tab_all, tab_pol, tab_stat = st.tabs(
-        [f"All Priority Items ({len(rows)})", f"Policy Overrides ({len(safety_rows)})", f"Statistical Anomalies ({len(stat_rows)})"]
+    tab_pol, tab_stat, tab_watch, tab_all = st.tabs(
+        [
+            f"Immediate Policy Review ({len(safety_rows)})",
+            f"Statistical Operational Escalations ({len(stat_rows)})",
+            f"Watchlist / Monitor ({len(watch_rows)})",
+            f"All Monitored Items ({len(rows)})",
+        ]
     )
 
-    def _render_brief_list(subset: list[dict[str, Any]], max_items: int = 30) -> None:
+    def _render_brief_list(subset: list[dict[str, Any]], *, max_items: int = 30, empty_msg: str, note: str = "") -> None:
+        if note:
+            st.caption(note)
         if not subset:
-            st.info("No items in this category for the active filter slice.")
+            st.info(empty_msg)
             return
         for item in subset[:max_items]:
             badge = (
@@ -280,7 +377,7 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
                 else (
                     '<span class="vos-badge-op">STATISTICAL ESCALATION</span>'
                     if item["disposition"] == "OPERATIONAL_ESCALATION"
-                    else '<span class="vos-badge-watch">WATCHLIST</span>'
+                    else '<span class="vos-badge-watch">WATCHLIST / MONITOR</span>'
                 )
             )
             with st.container(border=True):
@@ -289,7 +386,12 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
                     f"Owner: **{html.escape(item['owning_function'])}** &nbsp;|&nbsp; {badge}",
                     unsafe_allow_html=True,
                 )
-                st.caption(f"Origin: {item['signal_origin']} | Definition: {item['issue_description']}")
+                pred_note = (
+                    f" | Classifier Predicted Issue (preserved): `{item['pred_issue']}`"
+                    if item.get("policy_domains")
+                    else ""
+                )
+                st.caption(f"Origin: {item['signal_origin']}{pred_note} | Definition: {item['issue_description']}")
                 if item.get("routing_problem"):
                     st.error(item["routing_problem"])
                 if item.get("corroboration_warning"):
@@ -297,33 +399,57 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
                 c1, c2, c3, c4 = st.columns(4)
                 c1.write(f"**Severity:** {item['final_severity']} (model pred: {item['pred_severity']})")
                 c2.write(
-                    f"**Evidence Vol:** {item['evidence_volume']} (verified-distinct: {item['verified_distinct_count']}, exp-norm: {item['exposure_normalized_rate']})"
+                    f"**Evidence Vol:** {item['evidence_volume']} (verified-distinct: {item['verified_distinct_count']}, rate: {item['exposure_normalized_rate']} / w_s)"
                 )
                 c3.write(
-                    f"**Conf (Cls/Act/Corr):** {item['classification_confidence']} / "
+                    f"**Cls / Act / Corr:** {item['classification_confidence']} / "
                     f"{item['actionability_confidence']} / {item['corroboration_confidence']}"
                 )
                 c4.write(f"**Verification:** {item['verification_status']}")
                 st.write(f"**Evidence Basis:** {item['evidence_basis']}")
-                st.write(f"**Grounded SLA Action:** {item['recommended_sla_action']}")
+                st.write(f"**Action Guidance:** {item['triage_guidance']}")
                 if item["verbatim_quotes"]:
                     with st.expander(f"Verbatim Quotes ({len(item['verbatim_quotes'])}) & Record IDs (Authorised Local Evidence)"):
                         for q in item["verbatim_quotes"]:
                             st.code(q, language=None)
-                        st.caption(f"Supporting Record IDs: {', '.join(item['supporting_record_ids'])}")
+                        st.caption(
+                            f"Supporting Record IDs: {', '.join(item['supporting_record_ids'])} | "
+                            "Metrics key — Cls: P(issue_type), Act: P(actionable), Corr: distinct-identity heuristic [0,1]."
+                        )
 
-    with tab_all:
-        _render_brief_list(rows)
     with tab_pol:
-        _render_brief_list(safety_rows)
+        _render_brief_list(
+            safety_rows,
+            empty_msg="Zero safety policy override alerts in the active filter slice.",
+            note="Mandatory human verification items (`vol=1`); routed by `policy_domain_routing`, independent of ML issue prediction.",
+        )
     with tab_stat:
-        _render_brief_list(stat_rows)
+        _render_brief_list(
+            stat_rows,
+            empty_msg="Zero multi-report statistical escalations triggered at Store–Issue q_BY <= 0.15 in this slice.",
+            note="Store×issue hypotheses passing independent corroboration and BY FDR gates.",
+        )
+    with tab_watch:
+        _render_brief_list(
+            watch_rows,
+            empty_msg="No watchlist items match current filters.",
+            note="Sub-threshold complaints tracked passively for corroboration — NOT active operational escalations.",
+        )
+    with tab_all:
+        _render_brief_list(
+            rows,
+            empty_msg="No monitored items in the current filter slice.",
+            note="Complete index across Policy Reviews, Statistical Escalations, and Monitor-Only Watchlist items (ordered by triage urgency).",
+        )
 
 
 def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> None:
-    """Render Page C: Separate work queues for all five teams plus explicit unassigned problem bucket."""
+    """Render Page C: Team queues separated into Action Required, Monitoring, and Suppressed Archive."""
     st.subheader("Team Work Queues")
-    st.caption("Operational triage queues segmented by the five RT-05 functional owners (unmapped items surface explicitly rather than hiding).")
+    st.caption(
+        "Operational triage queues segmented by owning team, separating actionable work from passive watchlist monitors "
+        "and suppressed audit logs. Workflow stage and policy verification status are read-only reflections of pipeline outputs."
+    )
     all_queues = build_all_team_queues(workspace, fv)
     unassigned_rows = all_queues.get(UNASSIGNED_TEAM_LABEL, [])
     if unassigned_rows:
@@ -333,7 +459,62 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
         )
 
     ordered_teams = list(OWNING_TEAMS) + ([UNASSIGNED_TEAM_LABEL] if unassigned_rows else [])
-    tabs = st.tabs([f"{team} ({len(all_queues.get(team, []))})" for team in ordered_teams])
+    team_tab_labels = []
+    for team in ordered_teams:
+        t_rows = all_queues.get(team, [])
+        t_active = sum(1 for r in t_rows if r["queue_bucket"] == "action_required")
+        team_tab_labels.append(f"{team} ({t_active} action | {len(t_rows)} total)")
+    tabs = st.tabs(team_tab_labels)
+
+    def _render_queue_bucket(bucket_rows: list[dict[str, Any]], *, team: str, empty_msg: str) -> None:
+        if not bucket_rows:
+            st.info(empty_msg)
+            return
+        compact_df = pd.DataFrame(
+            [
+                {
+                    "Store": r["store_id"],
+                    "Issue Category": r["issue_type"],
+                    "Disposition": r["statistical_disposition"],
+                    "Workflow Stage": r["operational_workflow_status"],
+                    "Policy Verification": r["policy_verification_status"],
+                    "Severity": r["final_severity"],
+                    "Evidence #": r["evidence_count"],
+                    "Action Guidance": r["sla_target"],
+                }
+                for r in bucket_rows
+            ]
+        )
+        st.dataframe(
+            compact_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Disposition": st.column_config.TextColumn(help="Level 1 statistical/policy disposition."),
+                "Workflow Stage": st.column_config.TextColumn(help="Derived operational triage state (no mutable UI write-back)."),
+                "Policy Verification": st.column_config.TextColumn(help="Safety verification state applies only to policy alerts; statistical/suppressed items are N/A."),
+                "Evidence #": st.column_config.NumberColumn(help="Eligible records supporting this group; see expander for verified-distinct vs candidate counts."),
+            },
+        )
+        with st.expander(f"Supporting Record Details — {team} ({len(bucket_rows)} groups)"):
+            for r in bucket_rows[:25]:
+                pred_note = (
+                    f" | Classifier Pred (preserved): `{r['pred_issue']}` | Policy Domains: `{', '.join(r['policy_domains'])}`"
+                    if r.get("policy_flag")
+                    else ""
+                )
+                st.markdown(
+                    f"- **{html.escape(r['escalation_id'])}** | `{html.escape(r['store_id'])}` ({html.escape(r['region'])}) | "
+                    f"`{html.escape(r['issue_type'])}`{pred_note} | Latest: `{r['latest_date']}` | "
+                    f"Verified Distinct: `{r['verified_distinct_count']}` / Dup Candidates: `{r['duplicate_candidate_count']}` | "
+                    f"Channels: `{', '.join(r['channels'])}` | Records: `{', '.join(r['supporting_record_ids'][:6])}`"
+                )
+                if r.get("routing_problem"):
+                    st.error(r["routing_problem"])
+                if r.get("corroboration_warning"):
+                    st.warning(r["corroboration_warning"])
+                if r["sample_quote"]:
+                    st.caption(f"Sample preview (PII-masked): {mask_pii_for_display(r['sample_quote'])}")
 
     for tab, team in zip(tabs, ordered_teams):
         with tab:
@@ -342,56 +523,49 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
                 st.info(f"No items assigned to {team} in the current filter slice.")
                 continue
 
-            active_n = sum(1 for r in q_rows if r["disposition"] in {"HIGH_SAFETY_REVIEW", "OPERATIONAL_ESCALATION"})
-            watch_n = sum(1 for r in q_rows if r["disposition"] == "WATCHLIST")
-            supp_n = sum(1 for r in q_rows if r["disposition"] == "SUPPRESSED")
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Actionable / Safety Queue", active_n)
-            c2.metric("Watchlist Items", watch_n)
-            c3.metric("Suppressed Items", supp_n)
+            action_rows = [r for r in q_rows if r["queue_bucket"] == "action_required"]
+            watch_rows = [r for r in q_rows if r["queue_bucket"] == "monitoring"]
+            supp_rows = [r for r in q_rows if r["queue_bucket"] == "suppressed_archive"]
 
-            summary_df = pd.DataFrame(
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Action Required (Groups/Alerts)", len(action_rows), help="HIGH_SAFETY_REVIEW alerts + corroborated OPERATIONAL_ESCALATION groups.")
+            c2.metric("Monitoring (Watchlist Groups)", len(watch_rows), help="Monitor-only groups below the escalation gate.")
+            c3.metric("Suppressed Archive (Groups)", len(supp_rows), help="Non-actionable or filtered praise noise kept for audit only.")
+
+            sub_act, sub_mon, sub_supp = st.tabs(
                 [
-                    {
-                        "Escalation ID": r["escalation_id"],
-                        "Store": r["store_id"],
-                        "Region": r["region"],
-                        "Issue": r["issue_type"],
-                        "Disposition": r["disposition"],
-                        "Severity": r["final_severity"],
-                        "Status": r["verification_status"],
-                        "Evidence #": r["evidence_count"],
-                        "Verified Distinct #": r["verified_distinct_count"],
-                        "Dup Candidates #": r["duplicate_candidate_count"],
-                        "Latest": r["latest_date"],
-                        "SLA": r["sla_target"],
-                    }
-                    for r in q_rows
+                    f"Action Required ({len(action_rows)})",
+                    f"Monitoring ({len(watch_rows)})",
+                    f"Suppressed Archive ({len(supp_rows)})",
                 ]
             )
-            st.dataframe(summary_df, width="stretch", hide_index=True)
+            with sub_act:
+                _render_queue_bucket(
+                    action_rows,
+                    team=team,
+                    empty_msg=f"No urgent safety or statistical escalation items currently in {team}'s Action Required queue.",
+                )
+            with sub_mon:
+                _render_queue_bucket(
+                    watch_rows,
+                    team=team,
+                    empty_msg=f"No watchlist monitor groups assigned to {team} in this filter slice.",
+                )
+            with sub_supp:
+                st.caption("Audit archive only: suppressed records do NOT require incident triage or human safety verification.")
+                _render_queue_bucket(
+                    supp_rows,
+                    team=team,
+                    empty_msg=f"No suppressed audit groups assigned to {team} in this filter slice.",
+                )
 
             st.download_button(
-                label=f"Export {team} Queue CSV",
+                label=f"Export {team} Full Audit CSV",
                 data=_df_csv_bytes(q_rows),
                 file_name=f"queue_{safe_filename_token(team.lower(), fallback='team')}.csv",
                 mime="text/csv",
                 key=f"dl_{team}",
             )
-
-            with st.expander(f"Supporting Record Details for {team} ({len(q_rows)} groups)"):
-                for r in q_rows[:25]:
-                    st.markdown(
-                        f"- **{html.escape(r['escalation_id'])}** | `{html.escape(r['store_id'])}` ({html.escape(r['region'])}) | "
-                        f"`{html.escape(r['issue_type'])}` | `{r['disposition']}` | Channels: `{', '.join(r['channels'])}` | "
-                        f"Records: `{', '.join(r['supporting_record_ids'][:6])}`"
-                    )
-                    if r.get("routing_problem"):
-                        st.error(r["routing_problem"])
-                    if r.get("corroboration_warning"):
-                        st.warning(r["corroboration_warning"])
-                    if r["sample_quote"]:
-                        st.caption(f"Sample preview (PII-masked): {mask_pii_for_display(r['sample_quote'])}")
 
 
 def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView) -> None:
@@ -421,7 +595,7 @@ def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView)
     ]
 
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Total Safety Flags", len(filtered_safety))
+    m1.metric("Safety Alerts", len(filtered_safety), help="Individual records triggering deterministic safety policy guardrails.")
     m2.metric("Physical Safety", sum("physical_safety" in r["matched_categories"] for r in filtered_safety))
     m3.metric("Allergens", sum("allergens" in r["matched_categories"] for r in filtered_safety))
     m4.metric("Hygiene", sum("hygiene" in r["matched_categories"] for r in filtered_safety))
@@ -433,19 +607,25 @@ def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView)
                 "Record ID": r["record_id"],
                 "Timestamp": r["timestamp"].strftime("%Y-%m-%d %H:%M"),
                 "Store": r["store_id"],
-                "Region": r["region"],
-                "Channel": r["source_channel"],
                 "Policy Categories": ", ".join(r["matched_categories"]),
                 "Matched Spans": ", ".join(r["matched_spans"]),
-                "Status": r["verification_status"],
-                "Human Review": "Required" if r["requires_human_review"] else "No",
-                "Owner": r["owning_function"],
+                "Classifier Pred": r["pred_issue"],
+                "Policy Owner": r["owning_function"],
+                "Verification": r["verification_status"],
                 "Quoted/Denial": r["is_quoted_or_denial"],
             }
             for r in filtered_safety
         ]
     )
-    st.dataframe(table_df, width="stretch", hide_index=True)
+    st.dataframe(
+        table_df,
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Classifier Pred": st.column_config.TextColumn(help="Original ML classifier issue prediction preserved separately from policy routing."),
+            "Policy Owner": st.column_config.TextColumn(help="Owner resolved via configurable `policy_domain_routing` in department_routing.yaml."),
+        },
+    )
 
     st.download_button(
         label="Export Safety Review Queue CSV",
@@ -463,9 +643,10 @@ def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView)
                 unsafe_allow_html=True,
             )
             st.write(
-                f"**Domains:** `{', '.join(r['matched_categories'])}` | **Trigger Spans:** `{', '.join(r['matched_spans'])}` | "
-                f"**Owner:** {r['owning_function']} | **SLA:** {r['sla_target']}"
+                f"**Policy Domains:** `{', '.join(r['matched_categories'])}` -> **Owner:** `{r['owning_function']}` (`{r['routed_issue']}`) | "
+                f"**Classifier Pred (preserved):** `{r['pred_issue']}` | **Trigger Spans:** `{', '.join(r['matched_spans'])}`"
             )
+            st.caption(f"Triage Guidance: {r['sla_target']}")
             if r["is_quoted_or_denial"] or r["is_hypothetical"]:
                 st.caption(
                     f"Context flags -> Quoted/Staff Denial Detected: {r['is_quoted_or_denial']} | "
@@ -475,7 +656,7 @@ def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView)
 
 
 def render_issue_evidence_drilldown(workspace: DashboardWorkspace, fv: FilteredView) -> None:
-    """Render Page E: Source-level record inspection with duplicate/copy provenance safeguards."""
+    """Render Page E: Source-level record inspection with separated provenance & Store-Issue hypothesis q_BY."""
     st.subheader("Issue Investigation & Evidence Drill-Down")
     st.caption(
         "Confidential Local Investigation View: Original `raw_text` is preserved verbatim locally for "
@@ -504,9 +685,8 @@ def render_issue_evidence_drilldown(workspace: DashboardWorkspace, fv: FilteredV
         rows = [r for r in rows if r["duplicate_candidate_flag"] or not r["eligible_for_counting"]]
 
     st.caption(
-        f"Matching records: {len(rows)} | Remember: `DUPLICATE_CANDIDATE` records lack verified sender/message IDs "
-        "and are NOT counted as confirmed independent corroboration; `CONFIRMED_DUPLICATE` / `CROSS_CHANNEL_COPY` "
-        "records have `eligible_for_counting=False`."
+        f"Matching records: {len(rows)} | Provenance separation: `Volume Eligible` (`DUPLICATE_CANDIDATE` retained conservatively) vs "
+        "`Confirmed Indep.` (requires verified distinct identity). `Store–Issue q_BY` belongs to the (Store × Pred Issue) hypothesis over the evaluation horizon, NOT an individual message."
     )
 
     if not rows:
@@ -517,21 +697,60 @@ def render_issue_evidence_drilldown(workspace: DashboardWorkspace, fv: FilteredV
         [
             {
                 "Record ID": r["record_id"],
-                "Timestamp": r["timestamp"].strftime("%Y-%m-%d %H:%M"),
+                "Date": r["timestamp"].strftime("%m-%d %H:%M"),
                 "Store": r["store_id"],
-                "Channel": r["source_channel"],
-                "Issue": r["effective_issue"],
-                "Severity": r["pred_severity"],
-                "Act Prob": r["actionability_prob"],
+                "Routed Issue": r["effective_issue"],
                 "Dedup Status": r["dedup_status"],
-                "Counted": r["eligible_for_counting"],
+                "Volume Eligible": r["volume_eligible"],
+                "Confirmed Indep.": r["confirmed_independent_corroboration"],
                 "Disposition": r["routing_disposition"],
-                "q_BY": r["anomaly_q_by"],
+                "Store–Issue q_BY": r["anomaly_q_by"],
             }
             for r in rows[:200]
         ]
     )
-    st.dataframe(summary_df, width="stretch", hide_index=True)
+    st.dataframe(
+        summary_df,
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Volume Eligible": st.column_config.CheckboxColumn(
+                help="Whether record enters statistical volume counting (`eligible_for_counting`). True for UNIQUE, INDEPENDENT_IDENTICAL, and conservatively retained DUPLICATE_CANDIDATE; False for confirmed duplicates & cross-channel copies."
+            ),
+            "Confirmed Indep.": st.column_config.CheckboxColumn(
+                help="Whether record carries verified distinct identity/corroboration. False for unverified `DUPLICATE_CANDIDATE` records lacking sender/message IDs."
+            ),
+            "Store–Issue q_BY": st.column_config.NumberColumn(
+                format="%.5f",
+                help="Benjamini–Yekutieli FDR-adjusted q-value for the (Store × Pred Issue) hypothesis across the evaluation horizon — NOT an individual message p-value. See Linked Hypothesis Summary below.",
+            ),
+        },
+    )
+
+    hyp_seen: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        h_key = r["store_issue_hypothesis"]
+        if r["anomaly_q_by"] is not None and h_key not in hyp_seen:
+            hyp_seen[h_key] = {
+                "Store–Issue Hypothesis": h_key,
+                "Horizon Window": r["anomaly_horizon_window"],
+                "Obs Count": r["anomaly_observed_horizon_count"],
+                "Confirmed Indep. Count": r["anomaly_independent_report_count"],
+                "CUSUM Max": r["anomaly_cusum_max"],
+                "Burst Horizon p": r["anomaly_burst_p"],
+                "Store–Issue q_BY": r["anomaly_q_by"],
+            }
+    if hyp_seen:
+        with st.expander(f"Linked Store–Issue Hypothesis Group Summary ({len(hyp_seen)} tested store×issue pairs)"):
+            st.caption(
+                "Each row is one hypothesis in the Benjamini–Yekutieli family (store × predicted issue over the evaluation horizon), "
+                "linking all individual messages in that group to the shared `Store–Issue q_BY`."
+            )
+            st.dataframe(
+                pd.DataFrame(sorted(hyp_seen.values(), key=lambda x: (x["Store–Issue q_BY"], x["Store–Issue Hypothesis"]))),
+                width="stretch",
+                hide_index=True,
+            )
 
     st.download_button(
         label="Export Filtered Evidence CSV",
@@ -551,28 +770,31 @@ def render_issue_evidence_drilldown(workspace: DashboardWorkspace, fv: FilteredV
         )
         with st.expander(title, expanded=(len(rows) <= 5)):
             if r["duplicate_candidate_flag"]:
-                st.warning("Unverified Same-Channel Repeat Candidate (`DUPLICATE_CANDIDATE`): do not treat as confirmed independent corroboration.")
+                st.warning("Unverified Same-Channel Repeat Candidate (`DUPLICATE_CANDIDATE`): retained for statistical volume only; NOT confirmed independent corroboration.")
             elif not r["eligible_for_counting"]:
-                st.info(f"Excluded from statistical event counting (`eligible_for_counting=False`): {r['dedup_reason']}")
-            st.markdown(f"**Original Raw Text (`raw_text` preserved):**")
+                st.info(f"Excluded from statistical event counting (`Volume Eligible=False`): {r['dedup_reason']}")
+            st.markdown("**Original Raw Text (`raw_text` preserved):**")
             st.code(r["raw_text"], language=None)
-            st.markdown(f"**Normalised Text (`norm_text`):**")
+            st.markdown("**Normalised Text (`norm_text`):**")
             st.text(r["norm_text"])
             d1, d2, d3 = st.columns(3)
             d1.write(
-                f"**Classification:** `{r['pred_issue']}` (conf `{r['issue_confidence']}`)\n\n"
-                f"**Severity:** `{r['pred_severity']}` | **Actionable:** `{r['pred_actionable']}` (`p={r['actionability_prob']}`)\n\n"
+                f"**Classifier Issue:** `{r['pred_issue']}` (Cls conf `{r['issue_confidence']}`)\n\n"
+                f"**Routed Category:** `{r['effective_issue']}` | **Channel:** `{r['source_channel']}`\n\n"
+                f"**Severity:** `{r['pred_severity']}` | **Actionable:** `{r['pred_actionable']}` (Act prob `{r['actionability_prob']}`)\n\n"
                 f"**Languages:** `{r['detected_languages'] or 'en'}`"
             )
             d2.write(
                 f"**Provenance:** {r['dedup_provenance_label']}\n\n"
+                f"**Volume Eligible:** `{r['volume_eligible']}` | **Confirmed Indep.:** `{r['confirmed_independent_corroboration']}`\n\n"
                 f"**Canonical ID:** `{r['canonical_record_id']}` | **Group:** `{r['dedup_group_id']}`\n\n"
                 f"**Policy Flag:** `{r['policy_flag']}` ({r['policy_spans'] or 'none'})"
             )
             d3.write(
-                f"**Anomaly Stats:** q_BY=`{r['anomaly_q_by']}` | CUSUM M=`{r['anomaly_cusum_max']}` | Burst p=`{r['anomaly_burst_p']}`\n\n"
+                f"**Hypothesis:** `{r['store_issue_hypothesis']}` (`{r['anomaly_horizon_window']}`)\n\n"
+                f"**Group Stats:** Store–Issue q_BY=`{r['anomaly_q_by']}` | CUSUM M=`{r['anomaly_cusum_max']}` | Burst p=`{r['anomaly_burst_p']}`\n\n"
                 f"**Routing:** `{r['routing_disposition']}` -> `{r['owning_function']}` (`{r['verification_status']}`)\n\n"
-                f"**SLA:** {r['sla_target']}"
+                f"**Action Guidance:** {r['sla_target']}"
             )
 
 
@@ -590,8 +812,8 @@ def render_store_issue_trends(workspace: DashboardWorkspace, fv: FilteredView) -
 
     st.markdown("#### Exposure-Normalized Store Rate vs. Store Format")
     st.caption(
-        "Comparing raw complaint counts across flagship hypermarkets and small express stores misrepresents risk. "
-        "All charts below normalize actionable event counts by relative exposure weight (`w_s` derived from `store_size`)."
+        "Units: Actionable reports divided by relative exposure weight `w_s` (`store_size / cohort mean store_size`), "
+        "so express outlets and flagship hypermarkets are compared on an equal exposure scale rather than raw volume."
     )
     if store_rows:
         st_df = pd.DataFrame(store_rows)
@@ -600,7 +822,7 @@ def render_store_issue_trends(workspace: DashboardWorkspace, fv: FilteredView) -
             .mark_bar()
             .encode(
                 y=alt.Y("store_id:N", sort="-x", title="Store", axis=alt.Axis(labelLimit=180)),
-                x=alt.X("exposure_normalized_actionable:Q", title="Actionable Events / Exposure Weight (w_s)"),
+                x=alt.X("exposure_normalized_actionable:Q", title="Actionable Reports / Exposure Weight (w_s)"),
                 color=alt.Color("store_format:N", title="Format"),
                 tooltip=[
                     "store_id",
@@ -616,32 +838,120 @@ def render_store_issue_trends(workspace: DashboardWorkspace, fv: FilteredView) -
             .properties(height=max(220, min(480, len(store_rows) * 28)))
         )
         st.altair_chart(chart, width="stretch")
-        st.dataframe(st_df, width="stretch", hide_index=True)
+
+        compact_store_df = pd.DataFrame(
+            [
+                {
+                    "Store": r["store_id"],
+                    "Region": r["region"],
+                    "Format": r["store_format"],
+                    "Size Proxy": r["store_size"],
+                    "Weight (w_s)": r["exposure_weight"],
+                    "Actionable #": r["actionable_count"],
+                    "Safety Alerts": r["safety_triggers"],
+                    "Actionable Rate (/ w_s)": r["exposure_normalized_actionable"],
+                }
+                for r in store_rows
+            ]
+        )
+        st.dataframe(
+            compact_store_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Weight (w_s)": st.column_config.NumberColumn(format="%.3f", help="store_size divided by cohort mean store_size."),
+                "Actionable Rate (/ w_s)": st.column_config.NumberColumn(format="%.3f", help="Actionable reports divided by exposure weight w_s."),
+            },
+        )
+        with st.expander("Detailed Store Counts & Exposure Breakdown"):
+            st.dataframe(st_df, width="stretch", hide_index=True)
 
     st.markdown("#### Daily Emerging Issue Timeline (Exposure-Normalized)")
     if not timeline_rows:
         st.info("No actionable non-praise operational events in the filtered timeline.")
     else:
         tl_df = pd.DataFrame(timeline_rows)
-        line = (
-            alt.Chart(tl_df)
-            .mark_line(point=True)
-            .encode(
-                x=alt.X("date:T", title="Date"),
-                y=alt.Y("exposure_normalized_count:Q", title="Exposure-Normalized Actionable Rate"),
-                color=alt.Color("issue_type:N", title="Issue Category"),
-                tooltip=["date", "issue_type", "actionable_count", "exposure_normalized_count"],
-            )
-            .properties(height=280)
+        issue_totals = (
+            tl_df.groupby("issue_type", as_index=False)["actionable_count"]
+            .sum()
+            .sort_values(["actionable_count", "issue_type"], ascending=[False, True])
         )
-        st.altair_chart(line, width="stretch")
+        ordered_tl_issues = issue_totals["issue_type"].tolist()
+
+        tc1, tc2 = st.columns([1.0, 2.0])
+        top_mode = tc1.selectbox(
+            "Timeline Series Scope",
+            options=["Top 5 Issues by Volume", "Top 3 Issues by Volume", "All Issue Categories"],
+            index=0,
+        )
+        default_cats = (
+            ordered_tl_issues[:5]
+            if top_mode.startswith("Top 5")
+            else (ordered_tl_issues[:3] if top_mode.startswith("Top 3") else ordered_tl_issues)
+        )
+        chosen_tl_issues = tc2.multiselect(
+            "Select Issue Categories",
+            options=ordered_tl_issues,
+            default=default_cats,
+        )
+        active_tl_df = tl_df[tl_df["issue_type"].isin(chosen_tl_issues)] if chosen_tl_issues else tl_df.iloc[0:0]
+        if active_tl_df.empty:
+            st.info("Select one or more issue categories above to plot the daily timeline.")
+        else:
+            line = (
+                alt.Chart(active_tl_df)
+                .mark_line(point=True)
+                .encode(
+                    x=alt.X("date:T", title="Date"),
+                    y=alt.Y("exposure_normalized_count:Q", title="Actionable Rate (rep / w_s)"),
+                    color=alt.Color(
+                        "issue_type:N",
+                        title="Issue Category",
+                        legend=alt.Legend(orient="bottom", columns=3, labelLimit=320, symbolLimit=30),
+                    ),
+                    tooltip=["date", "issue_type", "actionable_count", "exposure_normalized_count"],
+                )
+                .properties(height=320)
+            )
+            st.altair_chart(line, width="stretch")
 
     st.markdown("#### Statistical Anomaly Evidence (`Gamma-Poisson + CUSUM + NegBin + BY`)")
     if not anomaly_rows:
         st.info("No anomaly signals match the selected region/store/issue filters.")
     else:
-        anom_df = pd.DataFrame(anomaly_rows)
-        st.dataframe(anom_df.head(100), width="stretch", hide_index=True)
+        st.caption(
+            "Each row represents one (store × issue) hypothesis across the evaluation horizon. "
+            "`Store–Issue q_BY` adjusts across all S×K tested store×issue hypotheses simultaneously."
+        )
+        anom_compact = pd.DataFrame(
+            [
+                {
+                    "Store": r["store_id"],
+                    "Region": r["region"],
+                    "Issue Category": r["issue_type"],
+                    "Horizon Obs": r["observed_horizon_count"],
+                    "Indep. Reports": r["independent_report_count"],
+                    "Exp / Day": r["expected_rate_daily"],
+                    "CUSUM Max": r["cusum_max_stat"],
+                    "Burst p": r["burst_horizon_p_value"],
+                    "Store–Issue q_BY": r["by_adjusted_q"],
+                    "Cold-Start": r["cold_start_status"],
+                }
+                for r in anomaly_rows[:100]
+            ]
+        )
+        st.dataframe(
+            anom_compact,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Exp / Day": st.column_config.NumberColumn(format="%.4f", help="Empirical Bayes Gamma-Poisson expected daily count scaled by w_s."),
+                "Burst p": st.column_config.NumberColumn(format="%.5f", help="Simes-adjusted horizon Negative Binomial posterior predictive burst p-value."),
+                "Store–Issue q_BY": st.column_config.NumberColumn(format="%.5f", help="Benjamini–Yekutieli FDR-adjusted q-value across the full store×issue family."),
+            },
+        )
+        with st.expander("Full Statistical Diagnostics & Baseline Provenance"):
+            st.dataframe(pd.DataFrame(anomaly_rows[:100]), width="stretch", hide_index=True)
         st.download_button(
             label="Export Anomaly Evidence CSV",
             data=_df_csv_bytes(anomaly_rows),
@@ -654,8 +964,8 @@ def render_regional_pdf_export(workspace: DashboardWorkspace) -> None:
     """Render Page G: Regional PDF brief preview and ReportLab download reusing frozen exporter."""
     st.subheader("Regional PDF Export")
     st.caption(
-        "Generates the 1-page landscape brief using the exact Level 1 `build_regional_summary` and "
-        "`export_regional_brief_pdf` pipeline functions."
+        "Generates the 1-page landscape brief using `build_regional_summary` and `export_regional_brief_pdf`, "
+        "sharing the canonical trend classification and issue attribution used by Regional Overview."
     )
     regions = sorted({s.region for s in workspace.stores})
     if not regions:
@@ -685,10 +995,18 @@ def render_regional_pdf_export(workspace: DashboardWorkspace) -> None:
 
     counts = summary.get("disposition_counts", {})
     p1, p2, p3, p4 = st.columns(4)
-    p1.metric("High Safety Reviews", counts.get("HIGH_SAFETY_REVIEW", 0))
-    p2.metric("Op Escalations", counts.get("OPERATIONAL_ESCALATION", 0))
-    p3.metric("Watchlist", counts.get("WATCHLIST", 0))
-    p4.metric("Suppressed Noise", counts.get("SUPPRESSED", 0))
+    p1.metric("Policy Reviews (Alerts)", counts.get("HIGH_SAFETY_REVIEW", 0), help="Individual vol=1 safety alerts in this region.")
+    p2.metric("Op Escalations (Groups)", counts.get("OPERATIONAL_ESCALATION", 0), help="Corroborated (store, issue) escalation groups in this region.")
+    p3.metric("Watchlist (Groups)", counts.get("WATCHLIST", 0), help="Monitor-only (store, issue) groups in this region.")
+    p4.metric("Suppressed (Groups)", counts.get("SUPPRESSED", 0), help="Suppressed (store, issue) groups in this region.")
+
+    curr_w = str(summary.get("current_window_start", ""))[:10]
+    prev_w = str(summary.get("previous_window_start", ""))[:10]
+    if curr_w and prev_w:
+        st.caption(
+            f"Reporting window: {curr_w}..{str(summary['horizon_end'])[:10]} vs prior comparison window: {prev_w}..{curr_w} | "
+            f"Rate units: {summary.get('rate_units', 'eligible reports / w_s')}"
+        )
 
     st.markdown("#### PDF Content Preview — Top 5 Regional Issues")
     top5 = summary.get("top5_issues", [])
@@ -699,11 +1017,11 @@ def render_regional_pdf_export(workspace: DashboardWorkspace) -> None:
             pd.DataFrame(
                 [
                     {
-                        "Issue Type": row["issue_type"],
+                        "Issue Category": row["issue_type"],
                         "Owner": row["owner"],
                         "Severity": row["severity"],
                         "Verification": row["verification"],
-                        "Trend": row["trend"],
+                        "Trend (WoW)": row["trend"],
                         "Stores": ", ".join(row["affected_stores"]),
                         "Quote": mask_pii_for_display(row["quotes"][0]) if row["quotes"] else "",
                     }

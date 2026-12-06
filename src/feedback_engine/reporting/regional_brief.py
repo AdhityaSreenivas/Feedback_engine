@@ -26,6 +26,9 @@ from feedback_engine.contracts import (
 from feedback_engine.security import mask_pii_for_display
 
 
+RATE_UNITS_LABEL = "eligible reports / exposure weight w_s (store_size proxy)"
+
+
 def _pdf_safe(text: Any, *, mask_pii: bool = False) -> str:
     s = str(text or "")
     if mask_pii:
@@ -35,17 +38,56 @@ def _pdf_safe(text: Any, *, mask_pii: bool = False) -> str:
     return xml_escape(s, entities={'"': "&quot;", "'": "&apos;"})
 
 
-def _trend_arrow(current_rate: float, previous_rate: float) -> str:
-    if previous_rate <= 1e-9:
-        return "↑ NEW" if current_rate > 0 else "→ 0%"
-    pct = ((current_rate - previous_rate) / previous_rate) * 100.0
-    if pct > 999.0:
-        return "↑ >999%"
+def classify_wow_trend(current_rate: float, previous_rate: float) -> dict[str, Any]:
+    """Canonical week-over-week trend calculation shared by dashboard views and ReportLab PDF."""
+    curr = max(0.0, float(current_rate))
+    prev = max(0.0, float(previous_rate))
+    if prev <= 1e-9:
+        if curr > 1e-9:
+            return {
+                "current_norm_rate": round(curr, 3),
+                "previous_norm_rate": 0.0,
+                "pct_change": None,
+                "direction": "NEW_THIS_WEEK",
+                "trend_label": "NEW_THIS_WEEK",
+            }
+        return {
+            "current_norm_rate": 0.0,
+            "previous_norm_rate": 0.0,
+            "pct_change": 0.0,
+            "direction": "NO_ACTIVITY",
+            "trend_label": "NO_ACTIVITY",
+        }
+
+    pct = ((curr - prev) / prev) * 100.0
+    if curr <= 1e-9:
+        return {
+            "current_norm_rate": 0.0,
+            "previous_norm_rate": round(prev, 3),
+            "pct_change": -100.0,
+            "direction": "DOWN",
+            "trend_label": "↓ -100%",
+        }
     if pct >= 15.0:
-        return f"↑ +{pct:.0f}%"
-    if pct <= -15.0:
-        return f"↓ {pct:.0f}%"
-    return f"→ {pct:+.0f}%"
+        lbl = "↑ >999%" if pct > 999.0 else f"↑ +{pct:.0f}%"
+        direction = "UP"
+    elif pct <= -15.0:
+        lbl = f"↓ {pct:.0f}%"
+        direction = "DOWN"
+    else:
+        lbl = f"→ {pct:+.0f}%"
+        direction = "FLAT"
+    return {
+        "current_norm_rate": round(curr, 3),
+        "previous_norm_rate": round(prev, 3),
+        "pct_change": round(pct, 1),
+        "direction": direction,
+        "trend_label": lbl,
+    }
+
+
+def _trend_arrow(current_rate: float, previous_rate: float) -> str:
+    return str(classify_wow_trend(current_rate, previous_rate)["trend_label"])
 
 
 def build_regional_summary(
@@ -63,6 +105,12 @@ def build_regional_summary(
     pred_by_id = {p.record_id: p for p in predictions}
     dedup_by_id = {d.record_id: d for d in dedup_results}
     esc_by_region = [e for e in escalations if e.region == region]
+
+    # Map record_id -> routed escalation issue_type (policy overrides take precedence over raw pred_issue)
+    rec_to_esc: dict[str, EscalationItem] = {}
+    for esc in sorted(esc_by_region, key=lambda e: 0 if e.policy_flag else 1):
+        for rid in esc.supporting_record_ids:
+            rec_to_esc.setdefault(rid, esc)
 
     curr_start = horizon_end - timedelta(days=7)
     prev_start = horizon_end - timedelta(days=14)
@@ -84,17 +132,19 @@ def build_regional_summary(
             synth_tags.add(prov_tag)
         if not dedup_by_id[rec.record_id].eligible_for_counting:
             continue
+        esc = rec_to_esc.get(rec.record_id)
         pred = pred_by_id[rec.record_id]
-        if pred.pred_issue == "General_Praise_Noise":
+        eff_issue = esc.issue_type if esc is not None else pred.pred_issue
+        if eff_issue == "General_Praise_Noise":
             continue
         w_s = exposure_weights.get(rec.store_id, 1.0)
         if curr_start < rec.timestamp <= horizon_end:
-            curr_norm_rates[pred.pred_issue] += 1.0 / max(w_s, 0.1)
-            issue_stores[pred.pred_issue].add(rec.store_id)
-            if len(issue_quotes[pred.pred_issue]) < 2:
-                issue_quotes[pred.pred_issue].append(rec.raw_text)
+            curr_norm_rates[eff_issue] += 1.0 / max(w_s, 0.1)
+            issue_stores[eff_issue].add(rec.store_id)
+            if len(issue_quotes[eff_issue]) < 2:
+                issue_quotes[eff_issue].append(rec.raw_text)
         elif prev_start < rec.timestamp <= curr_start:
-            prev_norm_rates[pred.pred_issue] += 1.0 / max(w_s, 0.1)
+            prev_norm_rates[eff_issue] += 1.0 / max(w_s, 0.1)
 
     # Combine regional rate with escalation priority for Top-5 ranking
     all_issues = set(curr_norm_rates.keys()) | {e.issue_type for e in esc_by_region if e.disposition != Disposition.SUPPRESSED}
@@ -105,6 +155,7 @@ def build_regional_summary(
         has_op_high = any(e.disposition == Disposition.OPERATIONAL_ESCALATION and e.final_severity.value == "HIGH" for e in iss_escs)
         score = (1000.0 if has_safety else 0.0) + (300.0 if has_op_high else 0.0) + curr_norm_rates.get(iss, 0.0)
         top_esc = iss_escs[0] if iss_escs else None
+        trend_info = classify_wow_trend(curr_norm_rates.get(iss, 0.0), prev_norm_rates.get(iss, 0.0))
         ranked_rows.append(
             {
                 "issue_type": iss,
@@ -114,7 +165,11 @@ def build_regional_summary(
                 "verification": top_esc.verification_status.value if top_esc else "UNVERIFIED",
                 "disposition": top_esc.disposition.value if top_esc else "WATCHLIST",
                 "affected_stores": sorted(issue_stores.get(iss, set()) | {e.store_id for e in iss_escs}),
-                "trend": _trend_arrow(curr_norm_rates.get(iss, 0.0), prev_norm_rates.get(iss, 0.0)),
+                "trend": trend_info["trend_label"],
+                "trend_direction": trend_info["direction"],
+                "trend_pct_change": trend_info["pct_change"],
+                "current_norm_rate": trend_info["current_norm_rate"],
+                "previous_norm_rate": trend_info["previous_norm_rate"],
                 "quotes": (top_esc.verbatim_quotes if top_esc else issue_quotes.get(iss, []))[:2],
             }
         )
@@ -133,6 +188,9 @@ def build_regional_summary(
     return {
         "region": region,
         "horizon_end": horizon_end.isoformat(),
+        "current_window_start": curr_start.isoformat(),
+        "previous_window_start": prev_start.isoformat(),
+        "rate_units": RATE_UNITS_LABEL,
         "is_synthetic_dev": any_synthetic,
         "synthetic_tags": sorted(synth_tags),
         "top5_issues": top5,
@@ -214,9 +272,16 @@ def export_regional_brief_pdf(
         )
 
     counts = summary.get("disposition_counts", {})
+    curr_w_s = str(summary.get("current_window_start", ""))[:10]
+    prev_w_s = str(summary.get("previous_window_start", ""))[:10]
+    win_txt = (
+        f" | WoW: {curr_w_s}..{str(summary['horizon_end'])[:10]} vs {prev_w_s}..{curr_w_s}"
+        if curr_w_s and prev_w_s
+        else ""
+    )
     elements.append(
         Paragraph(
-            f"Horizon End: {_pdf_safe(str(summary['horizon_end'])[:10])} | "
+            f"Horizon End: {_pdf_safe(str(summary['horizon_end'])[:10])}{_pdf_safe(win_txt)} | "
             f"Safety Reviews: {counts.get('HIGH_SAFETY_REVIEW', 0)} | "
             f"Operational Escalations: {counts.get('OPERATIONAL_ESCALATION', 0)} | "
             f"Watchlist: {counts.get('WATCHLIST', 0)} | "
@@ -226,7 +291,7 @@ def export_regional_brief_pdf(
     )
 
     # Top 5 Table
-    elements.append(Paragraph("Top 5 Regional Issues (Exposure-Adjusted Ranking)", sec_style))
+    elements.append(Paragraph("Top 5 Regional Issues (Exposure-Adjusted Ranking; units: eligible reports / w_s)", sec_style))
     top_data = [["Rank", "Issue Type", "Owner", "Severity / Status", "Trend (WoW)", "Stores", "Verbatim Evidence Quote"]]
     for idx, row in enumerate(summary.get("top5_issues", []), start=1):
         quotes_txt = " / ".join(f'"{_pdf_safe(q[:90], mask_pii=True)}"' for q in row["quotes"][:1]) or "N/A"
@@ -244,7 +309,7 @@ def export_regional_brief_pdf(
     if len(top_data) == 1:
         top_data.append(["-", "No regional issues recorded", "-", "-", "-", "-", "-"])
 
-    t1 = Table(top_data, colWidths=[14 * mm, 42 * mm, 28 * mm, 38 * mm, 24 * mm, 32 * mm, 94 * mm])
+    t1 = Table(top_data, colWidths=[12 * mm, 42 * mm, 27 * mm, 36 * mm, 32 * mm, 30 * mm, 93 * mm])
     t1.setStyle(
         TableStyle(
             [
@@ -268,7 +333,10 @@ def export_regional_brief_pdf(
     alert_data = [["Disposition", "Store", "Issue", "Owner", "Evidence / Statistical Basis", "Verbatim Quote"]]
     for e in summary.get("priority_alerts", [])[:6]:
         if e.policy_flag:
-            ev_txt = f"Policy span: {', '.join(e.matched_evidence_spans[:3])}"
+            domains = ", ".join(e.policy_domains or e.statistical_evidence.get("categories", []))
+            pred_iss = e.pred_issue or e.statistical_evidence.get("pred_issue")
+            pred_note = f" (ML pred: {pred_iss})" if pred_iss and pred_iss != e.issue_type else ""
+            ev_txt = f"Policy [{domains}] spans: {', '.join(e.matched_evidence_spans[:3])}{pred_note}"
         else:
             se = e.statistical_evidence
             ev_txt = (

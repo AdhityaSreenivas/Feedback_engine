@@ -173,6 +173,8 @@ class EscalationItem(BaseModel):
     region: str
     issue_type: str
     owning_function: str
+    pred_issue: Optional[str] = None
+    policy_domains: list[str] = Field(default_factory=list)
     pred_severity: SeverityLevel
     final_severity: SeverityLevel
     policy_flag: bool

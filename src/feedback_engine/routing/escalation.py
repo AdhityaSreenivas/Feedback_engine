@@ -18,7 +18,11 @@ from feedback_engine.contracts import (
     StoreMasterRecord,
     VerificationStatus,
 )
-from feedback_engine.routing.dispatcher import lookup_sla_target, route_issue_to_owner
+from feedback_engine.routing.dispatcher import (
+    lookup_sla_target,
+    resolve_policy_domain_route,
+    route_issue_to_owner,
+)
 
 
 def _corroboration_confidence(independent_count: int, distinct_channels: int) -> float:
@@ -67,17 +71,10 @@ def build_escalations(
         st = stores_by_id.get(rec.store_id)
         region = st.region if st is not None else "UNKNOWN"
 
-        # Determine owning team from matched policy category or predicted issue
-        if "staff_misconduct" in pol.matched_categories:
-            issue_lbl = "Staff_Misconduct"
-        elif "allergens" in pol.matched_categories:
-            issue_lbl = "Food_Safety_Allergen"
-        elif "hygiene" in pol.matched_categories:
-            issue_lbl = "Store_Hygiene_Pest"
-        else:
-            issue_lbl = pred.pred_issue
-
-        owner = route_issue_to_owner(issue_lbl, routing_cfg)
+        # Determine owning team strictly from policy_domain_routing config (never ordinary pred_issue)
+        primary_domain, owner, issue_lbl = resolve_policy_domain_route(
+            pol.matched_categories, routing_cfg
+        )
         eid = "ESC-" + hashlib.sha256(f"POL|{rec.record_id}".encode("utf-8")).hexdigest()[:12]
 
         escalations.append(
@@ -87,6 +84,8 @@ def build_escalations(
                 region=region,
                 issue_type=issue_lbl,
                 owning_function=owner,
+                pred_issue=pred.pred_issue,
+                policy_domains=list(pol.matched_categories),
                 pred_severity=pred.pred_severity,
                 final_severity=SeverityLevel.HIGH,
                 policy_flag=True,
@@ -102,6 +101,10 @@ def build_escalations(
                 statistical_evidence={
                     "trigger": "mandatory_safety_policy_vol1",
                     "categories": pol.matched_categories,
+                    "primary_policy_domain": primary_domain,
+                    "pred_issue": pred.pred_issue,
+                    "routing_override_applied": True,
+                    "routing_source": "policy_domain_routing",
                     "is_quoted_or_denial": pol.is_quoted_or_denial,
                     "is_hypothetical": pol.is_hypothetical,
                 },
@@ -193,6 +196,8 @@ def build_escalations(
                 region=region,
                 issue_type=issue_type,
                 owning_function=owner,
+                pred_issue=issue_type,
+                policy_domains=[],
                 pred_severity=rep_pred_sev,
                 final_severity=final_sev,
                 policy_flag=False,

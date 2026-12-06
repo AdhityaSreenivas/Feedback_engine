@@ -23,9 +23,36 @@ issue_to_owner:
   Delivery_Packaging_Damage: "Supply Chain"
   General_Praise_Noise: "Store Ops"
 
+# Configurable Policy-Domain Routing Overrides (Stage 6 Safety Gate)
+# These defaults can be edited directly without code changes to match official
+# Round 2 organiser ownership rules. They are editable defaults, NOT official policy.
+# Precedence order resolves multi-domain matches top-to-bottom.
+policy_domain_routing:
+  physical_safety: "Store Ops"
+  allergens: "Merchandising"
+  hygiene: "Store Ops"
+  staff_misconduct: "HR"
+
+policy_domain_priority:
+  - "physical_safety"
+  - "allergens"
+  - "hygiene"
+  - "staff_misconduct"
+
+# Routed escalation labels for policy matches (original classifier pred_issue is preserved separately)
+policy_domain_issue_labels:
+  physical_safety: "Physical_Safety_Hazard"
+  allergens: "Food_Safety_Allergen"
+  hygiene: "Store_Hygiene_Pest"
+  staff_misconduct: "Staff_Misconduct"
+
+# Configurable Operational Response Guidance (Stage 6)
+# NOTE: Response-time guidance below is a configurable operational target, NOT an
+# official organiser SLA requirement unless replaced with approved policy text.
+sla_target_policy_note: "Configurable suggested operational guidance (not an official organiser SLA)"
 sla_by_disposition:
-  HIGH_SAFETY_REVIEW: "Immediate (<2 hours) — Human safety triage required"
-  HIGH_OPERATIONAL: "Same day (<12 hours) — Regional ops & functional owner action"
-  MEDIUM_OPERATIONAL: "Within 48 hours — Functional owner review"
+  HIGH_SAFETY_REVIEW: "Immediate human safety triage required"
+  HIGH_OPERATIONAL: "Prioritised regional & functional owner review (configurable suggested target)"
+  MEDIUM_OPERATIONAL: "Functional owner triage review (configurable suggested target)"
   WATCHLIST: "Weekly regional digest — Monitor for corroboration"
   SUPPRESSED: "Logged only — No active route"
