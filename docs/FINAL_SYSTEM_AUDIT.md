@@ -1,6 +1,6 @@
 # Feedback Engine — Final System Audit & Promotion Record
 
-- **Repository:** `/Users/sas/Developer/zenith/Feedback_engine` (`https://github.com/AdhityaSreenivas/Feedback_engine.git`)
+- **Repository:** `Feedback_engine` (`https://github.com/AdhityaSreenivas/Feedback_engine.git`)
 - **Frozen Level 1 Baseline (`main` pre-promotion):** `fe22206362d39c6de4722d97dda22a10a5b53d5c` (`fe22206`)
 - **Development Branch (`level2/overnight-build` pre-promotion head):** `74f3a3c` (local safety backup ref: `backup/level2-overnight-build-pre-promotion` @ `effc9cd`, never pushed)
 - **Audit Date:** `2026-12-06`

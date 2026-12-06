@@ -10,9 +10,9 @@
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Streamlit 1.35+](https://img.shields.io/badge/Dashboard-Streamlit_1.35%2B-FF4B4B?logo=streamlit&logoColor=white)
 
-*A multilingual Voice-of-Store intelligence platform that turns noisy retail feedback across reviews, app ratings, store-staff chat, and call transcripts into safety triage alerts, exposure-adjusted anomaly signals, five-team work queues, and 1-page regional action briefs.*
+*A multilingual Voice-of-Store intelligence platform turning noisy retail feedback across reviews, app ratings, store-staff chat, and call transcripts into `volume = 1` safety triage alerts, exposure-adjusted anomaly signals, five-team work queues, and 1-page regional action briefs.*
 
-[Quick Start](#installation-and-quick-start) · [How It Works](#how-it-works) · [Methodology](docs/METHODOLOGY.md) · [Dashboard Showcase](#dashboard-showcase) · [Evaluation](#evaluation-and-validation) · [Documentation](docs/PROJECT_OVERVIEW.md)
+[Quick Start](#installation-and-quick-start) · [Judging Scorecard](#judging-and-verification-scorecard-rt-05) · [How It Works](#how-it-works) · [Methodology](docs/METHODOLOGY.md) · [Dashboard Showcase](#dashboard-showcase) · [Evaluation](#evaluation-and-validation) · [Documentation](docs/PROJECT_OVERVIEW.md)
 
 </div>
 
@@ -24,14 +24,39 @@ For regional retail operators, quality/safety teams, and ML engineers, **Feedbac
 |---|---|
 | **Project Category** | Retail Operational Intelligence / Multilingual NLP & Statistical Monitoring (`ZENITH'26 RT-05`) |
 | **Application Type** | Batch CLI Pipeline + Local Operations Control Room (`Streamlit`) + Regional Brief Generator (`ReportLab`) |
-| **Language / Package** | Python `>= 3.11` (`feedback-engine` v`0.1.0` in `pyproject.toml`, local source package) |
-| **Current Implementation Status** | **Pre-Round-2 Competition Demo Release Frozen (`pre-round2-quality` over `main` @ `21c49c0`)** |
-| **Model Evaluation Status** | `TF-IDF + LogisticRegression` baseline active; real RT-05 accuracy blocked pending Round 2 organiser labels (`0` real labels in repo) |
+| **Language / Package** | Python `>= 3.11` (`feedback-engine` v`0.1.0` in `pyproject.toml`, local PyTorch-free core + `[muril]` opt-in) |
+| **Release Status (`main`)** | **Pre-Round-2 Quality-Audited & Performance-Verified Release** (`Level 1` frozen, Quality Gates `1–3` audited & synced on `main`) |
+| **Verified Software & Scale Baselines** | **`131 / 131`** tests passing (`90%` combined branch coverage across `4,774` stmts / `1,544` branches); **`21.83s` median** uninstrumented `40,000 × 25 × 30` scoring (**`1,831.95 rec/s`**); **`22.46B`** statistical calibration MC draws (`CONDITIONAL PASS`) |
+| **Real Organiser Evaluation Status** | **`NOT EVALUATED — NO VALID RT-05 LABELS`** — awaiting organiser Round 2 `~40k` corpus, `~30`-class taxonomy, human labels (`0` rows today), and `evaluate.py` |
+
+---
+
+## Judging and Verification Scorecard (`RT-05`)
+
+Every row below maps core `RT-05` engineering requirements directly to implemented modules, measured repository artifacts, and explicit verification boundaries:
+
+| Evaluation Dimension | Engineered Implementation | Verified Evidence (`SYNTHETIC_*` / Code Audits) | Deep-Dive Artifact | Boundary / Remaining Work |
+|---|---|---|---|---|
+| **Multilingual & Noisy 4-Channel Ingestion** | Immutable `raw_text`, NFKC, shorthand (`frzr`/`chlr`), emojis, typo repair (`rapidfuzz >= 88`), 50 MiB / 100k fail-closed caps | `363` demo + `40k` scale inputs accepted (`0` silent drops); tz-aware timestamps canonicalized | [`cleaner.py`](src/feedback_engine/normalisation/cleaner.py), [`loader.py`](src/feedback_engine/ingestion/loader.py) | Unseen Round 2 regional slang tested upon organiser release |
+| **Cross-Channel Dedup & Corroboration Integrity** | 72h identity-aware exact/copy graph separating `CONFIRMED_DUPLICATE` / `CROSS_CHANNEL_COPY` / `INDEPENDENT_IDENTICAL` / `DUPLICATE_CANDIDATE` | `5/5` dedup semantics enforced end-to-end; UI warns explicitly on anonymous candidates | [`exact.py`](src/feedback_engine/dedup/exact.py), [`DATA_FLOW.md`](docs/architecture/DATA_FLOW.md) | Semantic clustering (`association.py`) stays disabled stub (`L3`) |
+| **`Volume = 1` Safety & Compliance Guardrail** | Parallel clause-aware Gate v2 over `physical_safety`, `allergens`, `hygiene`, `staff_misconduct`; always `UNVERIFIED` | **Gate 1:** Frozen 56 (`F1=1.00`), Dev 22 (`F1=1.00`), Set 3 (`P=0.875, R=1.00`); **128-case blinded kit** (`55/55` TP routing; 7 root causes traced) | [`POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](docs/verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md), [`POLICY_GUARDRAIL_V2.md`](docs/verification/POLICY_GUARDRAIL_V2.md) | `0` human annotations completed yet (`BLOCKED_PENDING_HUMAN_REVIEW`) |
+| **Classification Without Sentiment Conflation** | Char `3–5` + Word `1–2` TF-IDF + 7 metadata scalars -> 3 chronological Platt-calibrated heads; opt-in `FrozenMuRILEncoder` | Sentiment labels blocked (`validate_not_sentiment_label`); leakage audit verified (`0` cross-split copies); MuRIL `70.27–91.41` CPU rec/s | [`MODEL_READINESS.md`](docs/verification/MODEL_READINESS.md), [`LEVEL2_HANDOFF.md`](docs/LEVEL2_HANDOFF.md) | **Zero real RT-05 labels** (`RETAIN_TFIDF_BASELINE`) |
+| **Exposure-Normalised Anomaly & Drift Control** | Complete a priori `S × K` grid; hierarchical EB Gamma–Poisson (`3d` guard) + NegBin burst + Poisson CUSUM + Besag–Clifford MC + BY FDR | **Gate 2 (`CONDITIONAL PASS`, `22.46B` MC sims):** `0.0020–0.0190` GP null FWER & `0.0025–0.0203` GP mixed FDR at **`q_BY <= 0.05`** (`8/8` scenario A–H pass) | [`STATISTICAL_CALIBRATION_AUDIT.md`](docs/verification/STATISTICAL_CALIBRATION_AUDIT.md), [`STATISTICAL_VALIDATION_V2.md`](docs/verification/STATISTICAL_VALIDATION_V2.md) | Extra-Poisson daily dispersion (`VMR >= 1.25`) inflates FWER (`0.144–0.935`); fixed 14d horizon FDR |
+| **Production Batch Speed & Memory Headroom** | Pre-compiled rule prefilters, bounded fuzzy cache (`5.4x` lossless guardrail opt), Polars/NumPy vectorized pipeline | **Gate 3 (`PASS`, M4 CPU, zero tracing):** `40k × 25 × 30` scores in **`21.83s` (`1,832 rec/s`)**, `30.88s` w/ train, `1,450 MiB` RSS; `40k × 40 × 30` in **`27.15s`** | [`FINAL_40K_PERFORMANCE.md`](docs/verification/FINAL_40K_PERFORMANCE.md) | Measured on `16 GiB` M4 (`SYNTHETIC_DEV_ONLY`); scaling >100k needs batching |
+| **Operational Control Room & Executive PDFs** | 7-page Streamlit app + 5 deterministic functional queues + shared `build_regional_summary()` ReportLab PDF & CSV exports | `131/131` tests incl. `AppTest`; 1:1 count/trend/`NEW_THIS_WEEK` agreement across UI/CSV/PDF (`South` & `West`) | [`DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHROUGH.md), [`USER_GUIDE.md`](docs/dashboard/USER_GUIDE.md) | Single-operator/local VPC scope (no multi-user RBAC) |
+
+### Key Architectural Trade-Offs (And Why Alternatives Were Rejected)
+
+- **Calibrated Sparse TF-IDF Default vs. Always-On Transformers:** Char/Word TF-IDF + Logistic Regression with strict chronological Platt calibration (`sigmoid`) runs on CPU in `~3.26s` scoring (`40k` records) with zero PyTorch dependency in CI or runtime, while frozen `google/muril-base-cased` (`~9.5 min` estimated CPU extraction at `40k`) stays gated behind `level2_muril.enabled: false` until real RT-05 labels justify neural overhead.
+- **Exact Identity-Aware Deduplication vs. Lossy Deletion or Loose Near-Dedup:** Deleting duplicate texts erases corroboration, while fuzzy MinHash merging can collapse truncated short complaints (`"cold"`/`"bad"`). Keeping every `RawRecord` intact and separating `CONFIRMED_DUPLICATE` / `CROSS_CHANNEL_COPY` from `INDEPENDENT_IDENTICAL` and `DUPLICATE_CANDIDATE` preserves witness proof cleanly.
+- **Conjugate Gamma–Poisson + NegBin + CUSUM + BY FDR vs. Raw Volume or Plug-In Z-Scores:** Raw complaint volume systematically blinds small express stores (`450 sq ft` vs `10,000 sq ft` flagships), and plug-in Poisson tails over-fire on low-rate cold-start stores. Hierarchical empirical Bayes pooling, exact `scipy.stats.nbinom.sf` predictive tails, Poisson LLR-CUSUM, Besag–Clifford (`h=25`) sequential MC, and Benjamini–Yekutieli FDR handle unequal exposure, sudden spikes, gradual drifts, and arbitrary cross-category dependence together.
+- **Parallel Deterministic Policy Gate (`vol = 1`) vs. Pure Statistical or ML Severity Thresholds:** Acute electrical hazards, allergen omissions, pest contamination, or misconduct must immediately trigger `HIGH_SAFETY_REVIEW` (`UNVERIFIED`, immutable ML `pred_issue`) even at count `1`, decoupled from statistical sample-size gates.
 
 ---
 
 ## Table of Contents
 
+- [Judging and Verification Scorecard (`RT-05`)](#judging-and-verification-scorecard-rt-05)
 - [Problem](#the-problem)
 - [Solution](#the-solution)
 - [How It Works](#how-it-works)
@@ -187,7 +212,7 @@ The **Voice-of-Store Operations Control Room** ([`src/feedback_engine/dashboard/
 | **6. Store & Issue Trends** | Store rankings normalized by exposure weight `w_s`, daily emerging timelines, and complete store × category anomaly tables. |
 | **7. Regional PDF Export** | Selects Region + Reporting Period End and downloads the 1-page landscape brief rendered directly by [`build_regional_summary()`](src/feedback_engine/reporting/regional_brief.py) and [`export_regional_brief_pdf()`](src/feedback_engine/reporting/regional_brief.py). |
 
-> **Verification & Visual Capture Note:** Live UI views and all seven control-room pages were verified both via headless `streamlit.testing.v1.AppTest` ([`tests/test_dashboard.py`](tests/test_dashboard.py), [`tests/test_security_privacy.py`](tests/test_security_privacy.py)) and live Chrome DevTools inspection/screenshots at `127.0.0.1:8505` (Local Data Mode on the `363`-record `outputs/demo/` bundle), confirming matching KPIs (`363 / 8 / 108 / 2 / 42 / 35`), safety `UNVERIFIED` badges, and PDF export reconciliation. See [`docs/dashboard/USER_GUIDE.md`](docs/dashboard/USER_GUIDE.md) and [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md) for details.
+> **Verification & Visual Capture Note:** Live UI views and all seven control-room pages were verified via headless `streamlit.testing.v1.AppTest` ([`tests/test_dashboard.py`](tests/test_dashboard.py), [`tests/test_security_privacy.py`](tests/test_security_privacy.py) within the `131`-test suite) and live Chrome DevTools inspection (`outputs/demo/`, `363`-record bundle), confirming matching KPIs (`363 / 8 / 108 / 2 / 42 / 35`), safety `UNVERIFIED` badges, and 1:1 PDF export reconciliation. See [`docs/dashboard/USER_GUIDE.md`](docs/dashboard/USER_GUIDE.md) and [`docs/DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHROUGH.md) for details.
 
 ---
 
@@ -298,19 +323,44 @@ Full walkthrough & release guide: [`docs/DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHR
 
 ## Evaluation and Validation
 
-Every metric below preserves exact dataset provenance and experiment boundaries:
+Every metric below preserves exact dataset provenance, experiment configuration, and explicit scope boundaries:
 
-- **Automated Test Suite (`pre-round2-quality` @ `9b8b1a3`, with `[muril]`):** **`116 passed in 43.03s`** (`0` failed, `0` skipped); combined statement+branch coverage reached **`90%`** across **`4,676` statements** and **`1,500` branches**.
-- **Clean Isolated Virtual Environment Without `torch`/`transformers` (`9b8b1a3`):** `pip install -e ".[dev,dashboard]"` (`pip check` clean); `pytest -q` passed **`109 passed, 7 skipped in 60.28s`** (all 7 skips explicitly for optional `torch`/`[muril]` tests).
-- **Policy Guardrail v2 (`scripts/run_policy_challenge.py --all-suites`):** Frozen 56-case regression `F1: 0.6897 -> 1.0000` (`32/0/0/24`), v2 dev context (`N=22`) `F1=1.0000` (`10/0/0/12`), unseen untuned candidate (`N=48`) **`Precision = 0.8750 [0.7193, 0.9503]`, `Recall = 1.0000 [0.8794, 1.0000]`, `F1 = 0.9333`** (`4` documented allergen/SOV FPs; [`POLICY_GUARDRAIL_V2.md`](docs/verification/POLICY_GUARDRAIL_V2.md)).
-- **Statistical Validation v2 (`q_BY <= 0.05`, [`STATISTICAL_VALIDATION_V2.md`](docs/verification/STATISTICAL_VALIDATION_V2.md)):** Across `11,760` Monte Carlo datasets (`~30.00B` draws), all `9` well-specified GP global-null regimes satisfied **`FDR = FWER = 0.0020–0.0260 <= 0.05`** (`PH_FAR <= 0.000100`) and all `22` GP mixed-alternative regimes kept **`FDR = 0.0035–0.0092`** even where `FWER` reached `0.22–0.48` on dense matrices (re-confirmed on `9b8b1a3` with `--quick` and `scripts/run_incident_challenge.py` `8/8` scenarios). *(Boundary stress test: intentional daily NegBin overdispersion `phi = 2.0` inflates null/mixed FWER.)*
-- **Synthetic 40,000-Record Capacity Benchmark (`40,000 × 25 × 30` / `750` hypotheses, Apple M4 CPU, unreduced `400` MC sims, `SYNTHETIC_DEV_ONLY`, `9b8b1a3`):**
-  - End-to-End Scoring: **`223.21s`** (`179.2 rec/s`; `239.73s` including training), **`1,285.05 MiB` Peak RSS**
-  - Bottleneck Breakdown: `policy_checks` **`158.74s`** (under `tracemalloc`), `classification` **`33.90s`** (`train 16.53s`), `statistical_detection` **`11.44s`** (`15,314,851` MC draws), `schema_validation` `8.68s`, `normalisation` `4.38s`, `deduplication` `1.60s`, `pdf_generation` `0.40s`
+- **Automated Test Suite & Branch Coverage (`main`, with `[muril]` installed):** **`131 passed in 46.84s`** (`0` failed, `0` skipped); combined statement+branch coverage reached **`90%`** across **`4,774` statements** (`320` missed) and **`1,544` branches** (`248` missed) — including `100%` on `config.py`, `escalation.py`, `dev_fixtures.py`, `models/infer.py`; `99%` on `schemas.py`, `exact.py`, `cleaner.py`, `regional_brief.py`; `98%` on `detectors.py`; `96%` on `multiple_testing.py`; `95%` on `baseline.py`, `runner.py`, `splits.py`, `loader.py`; and `91%` on `guardrail.py`.
+- **PyTorch-Free Core & CI Packaging Check:** Core + dashboard dependencies exclude `torch` and `transformers`; CI (`.github/workflows/ci.yml`) runs `.venv/bin/pytest` on `.[dev,dashboard]`, where optional `[muril]` tests skip cleanly via `pytest.importorskip("torch")` (verified previously at `9b8b1a3` in isolated venv: `109 passed, 7 skipped`, `pip check` clean).
+- **Quality Gate 1 — Policy Guardrail v2 & Independent Blinded Suite (`scripts/run_policy_challenge.py --all-suites`, [`POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](docs/verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md)):**
+  - Frozen 56-case regression `F1: 0.6897 -> 1.0000` (`32/0/0/24`, `0` routing errors); v2 Context Dev (`N = 22`) `F1 = 1.0000` (`10/0/0/12`); Set 3 untuned candidate (`N = 48`) `Precision = 0.8750 [0.7193, 0.9503]`, `Recall = 1.0000 [0.8794, 1.0000]`, `F1 = 0.9333` ([`POLICY_GUARDRAIL_V2.md`](docs/verification/POLICY_GUARDRAIL_V2.md)).
+  - **128-case Multilingual/Adversarial Blinded Kit (`32` per domain × `EN`/`HI`/`Hinglish`/`MR`/`TA`/`Tanglish`/typos/emojis):** `0` completed human annotations yet (**`BLOCKED_PENDING_HUMAN_REVIEW`**; blinded sheets in [`data/annotations/`](data/annotations/policy_guardrail_independent_review_blinded.csv)); unreviewed diagnostic comparison (`P = 0.6707`, `R = 0.8594`, `F1 = 0.7534`, **`55/55` exact owner attribution on TPs**) identified 7 concrete structural/lexicon defects queued strictly for SME review.
+- **Quality Gate 2 — Statistical Calibration & Overdispersion Audit (`CONDITIONAL PASS`, `q_BY <= 0.05`, [`STATISTICAL_CALIBRATION_AUDIT.md`](docs/verification/STATISTICAL_CALIBRATION_AUDIT.md)):**
+  - Across **`22,459,501,996` (`22.46B`) Monte Carlo draws** (`25,700` scenario datasets, `3,120` repeated-horizon sweeps, and `136,000` marginal draws, building on Validation v2's `11,760` datasets / `~30.00B` draws), all `11` well-specified GP global-null regimes satisfied **`FDR = FWER = 0.0020–0.0190 <= 0.05`**, all `13` GP/correlated mixed-alternative regimes kept **`FDR = 0.0025–0.0203 <= 0.05`** (strong recall `0.7455–0.9175`), and `scripts/run_incident_challenge.py` passed `8/8` scenarios.
+  - **Overdispersion Envelope Quantified:** Zero statistical code defects found (Oracle known-$\lambda$ isolates dispersion misspecification); moderate daily `NB2 phi = 2.0` (`B=2,000`) sits at `0.0580 [0.0486, 0.0691]`, rising to `0.7550` at `1.0/d`, while `VMR >= 1.25` fails nominal GP bounds (`0.1440–0.9350`), and `26` consecutive unadjusted horizons yield `0.2250` yearly cumulative FWER.
+- **Quality Gate 3 — Uninstrumented `40,000`-Record Capacity Benchmark (`PASS`, `40,000 × 25 × 30` / `750` hypotheses, Apple M4 `10`-core CPU / `16.0 GiB`, unreduced `400` initial MC sims, `SYNTHETIC_DEV_ONLY`, [`FINAL_40K_PERFORMANCE.md`](docs/verification/FINAL_40K_PERFORMANCE.md)):**
+  - **Uninstrumented Headline Median (`3` isolated subprocesses):** **`21.8347s`** scoring (`[21.3180s, 21.9550s]`, **`1,831.95 rec/s`**), **`30.8849s`** including chronological training, **`1,450.34 MiB`** median RSS (**`10.2x` faster** than earlier `tracemalloc`-distorted `223.21s`).
+  - **Root-Cause & Lossless Optimization:** Resolved `5.13x` artificial `tracemalloc` instrumentation distortion (`233.25s` vs `45.44s`), and applied `5.4x` lossless prefilter/cache speedup to [`guardrail.py`](src/feedback_engine/policy/guardrail.py) (`policy_checks`: **`28.95s -> 5.37s`**, SHA-256 bit-for-bit identical alerts & escalations).
+  - **Un-Traced Stage Top Contributors (`seed=42`):** `statistical_detection` **`6.93s`** (`31.8%`, `15,514,029` MC draws), `policy_checks` **`5.37s`** (`24.7%`), `classification` **`3.26s`** (`15.0%`), `schema_validation` `3.02s` (`13.9%`), `normalisation` `1.82s`, `dashboard_preparation` `0.60s`, `deduplication` `0.56s`, `pdf_generation` `0.10s`, `routing` `0.08s`, `ingestion` `0.04s` (`tracemalloc` heap peak measured separately at `852.52 MiB`). Stress scale `40,000 × 40 × 30` (`1,200` hypotheses, `34.65M` MC draws): **`27.1544s`** (`1,473.1 rec/s`, `1,428.19 MiB` RSS).
 - **Optional MuRIL Hardware Latency ([`LEVEL2_HANDOFF.md`](docs/LEVEL2_HANDOFF.md)):** `70.27–91.41 rec/s` CPU vs. `186.33 rec/s` Apple MPS GPU (`1,013–1,167 MiB` RSS).
-- **Real RT-05 Accuracy:** **`NOT EVALUATED`** — awaiting organiser Round 2 corpus, ~30-class taxonomy, human-adjudicated labels, and official `evaluate.py`.
+- **Real RT-05 Accuracy:** **`NOT EVALUATED — NO VALID RT-05 LABELS`** — awaiting organiser Round 2 corpus, ~30-class taxonomy, human-adjudicated labels, and official `evaluate.py`.
 
-Full benchmark methodology, release summary, and verification tables: [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md) and [`docs/EVALUATION.md`](docs/EVALUATION.md).
+<details>
+<summary><strong>Reproducible Verification Commands (for Evaluators & Judges)</strong></summary>
+
+```bash
+# 1. Full test suite with branch coverage (46.8s on M4 CPU)
+.venv/bin/pytest --cov=src/feedback_engine --cov-branch --cov-report=term-missing -q
+
+# 2. Policy Guardrail v2 regression, dev, and candidate suites
+.venv/bin/python scripts/run_policy_challenge.py --all-suites
+
+# 3. Statistical surveillance quick calibration check (q_BY <= 0.05) + 8/8 scenarios
+.venv/bin/python scripts/run_incident_challenge.py
+.venv/bin/python scripts/run_statistical_calibration_audit.py --quick
+
+# 4. Uninstrumented 40,000-record synthetic pipeline benchmark (no tracemalloc)
+.venv/bin/python scripts/run_final_40k_benchmark.py --mode uninstrumented --skip-scaling
+```
+
+</details>
+
+Full benchmark methodology, release summary, and verification tables: [`docs/EVALUATION.md`](docs/EVALUATION.md), [`docs/JUDGE_QA.md`](docs/JUDGE_QA.md), and [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md).
 
 ---
 
@@ -332,8 +382,8 @@ Feedback_engine/
 │   ├── architecture/                 # SYSTEM_ARCHITECTURE.md & DATA_FLOW.md
 │   ├── dashboard/USER_GUIDE.md       # Dashboard workflows & troubleshooting
 │   ├── data/ROUND2_DATA_READINESS.md # Round 2 schema audit & annotation prep guide
-│   ├── verification/                 # LEVEL1_SIGNOFF.md, POLICY_GUARDRAIL_V2.md, STATISTICAL_VALIDATION_V2.md
-│   ├── PRE_ROUND2_RELEASE.md         # Frozen pre-Round-2 competition demo release summary
+│   ├── verification/                 # LEVEL1_SIGNOFF.md, POLICY_GUARDRAIL_V2 & INDEPENDENT_REVIEW, STATISTICAL_VALIDATION_V2 & CALIBRATION_AUDIT, FINAL_40K_PERFORMANCE
+│   ├── PRE_ROUND2_RELEASE.md         # Pre-Round-2 competition demo release summary + Gate update
 │   ├── ROUND2_DAY_ONE_RUNBOOK.md     # Exact Day-1 organiser intake, cutover & evaluate.py runbook
 │   ├── DEMO_WALKTHROUGH.md           # 5-7 min judge script & 2-min fallback playbooks
 │   ├── JUDGE_QA.md                   # Grounded technical judge Q&A reference
@@ -341,7 +391,7 @@ Feedback_engine/
 │   ├── METHODOLOGY.md                # Full NLP, ML & statistical methodology
 │   ├── MODEL_CARD.md                 # Level 1 TF-IDF baseline & Level 2 MuRIL candidate card
 │   ├── DATA_CARD.md                  # Channels, languages, schemas, manifest & privacy rules
-│   ├── EVALUATION.md                 # Tests, null sims, synthetic timings & benchmarks
+│   ├── EVALUATION.md                 # Unified tests, Gate 1-3 calibration & 40k synthetic benchmarks
 │   ├── DEMONSTRATION_GUIDE.md        # Step-by-step deterministic demo walkthrough
 │   ├── FINAL_SYSTEM_AUDIT.md         # Full 8-iteration audit & promotion ledger
 │   ├── LEVEL2_HANDOFF.md             # MuRIL decision & Level 2 engineering handoff
@@ -351,10 +401,12 @@ Feedback_engine/
 │   ├── setup_dev.sh                  # Non-destructive reproducible environment setup
 │   ├── generate_demo_data.py         # Deterministic SYNTHETIC_DEMO_ONLY dataset + runner
 │   ├── generate_scale_test_data.py   # Deterministic 1k/10k/40k capacity fixture generator
-│   ├── benchmark_scale.py            # End-to-end 40k pipeline runtime & RSS benchmark
+│   ├── benchmark_scale.py            # Legacy tracemalloc stage/memory profiler
+│   ├── run_final_40k_benchmark.py    # Quality Gate 3 uninstrumented 40k subprocess benchmark CLI
 │   ├── round2_preflight.py           # Non-destructive Day-1 organiser intake preflight CLI
 │   ├── run_level1.py                 # CLI runner (--mode dev-fixture | dataset)
 │   ├── run_policy_challenge.py       # Guardrail v1/v2 challenge evaluation CLI
+│   ├── run_statistical_calibration_audit.py # Quality Gate 2 calibration & overdispersion audit CLI
 │   ├── run_statistical_validation_v2.py # Production q_BY <= 0.05 statistical validation campaign
 │   ├── validate_round2_data.py       # Non-destructive Round 2 readiness & split audit CLI
 │   ├── evaluate_model_candidates.py  # Leakage-free TF-IDF vs. MuRIL comparison CLI
@@ -375,7 +427,7 @@ Feedback_engine/
 │   ├── evaluation/                   # Pipeline runner, leakage-free splits, metrics & official_harness.py
 │   ├── security.py                   # Upload caps, traversal, URI, CSV formula & PII safeguards
 │   └── logging_utils.py              # Reproducible seeding & PII-redacting log filter
-├── tests/                            # 116 automated unit, policy, statistical, UI, security & cutover tests
+├── tests/                            # 131 automated unit, policy, QG1, statistical, Gate 2, scale, UI & security tests
 ├── AGENTS.md                         # Concise context for AI agents & automated reviewers
 ├── CONTRIBUTING.md                   # Developer workflow & governance guidelines
 ├── SECURITY.md                       # Vulnerability disclosure & security boundary links
@@ -411,12 +463,16 @@ Detailed threat model, trust boundaries, and known residual risks (e.g., no buil
 
 | Document | Audience & Focus |
 |---|---|
-| [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md) | Frozen pre-Round-2 release reference, verified metrics & cutover summary |
-| [`docs/ROUND2_DAY_ONE_RUNBOOK.md`](docs/ROUND2_DAY_ONE_RUNBOOK.md) | Step-by-step Day-1 organiser intake, validation & `evaluate.py` runbook |
+| [`docs/EVALUATION.md`](docs/EVALUATION.md) | Unified verification scorecard: `131` tests, `90%` branch coverage, Gate 1–3 audits & MuRIL benchmarks |
+| [`docs/verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](docs/verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md) | **Quality Gate 1:** `128`-case multilingual blinded kit (`BLOCKED_PENDING_HUMAN_REVIEW`) & root causes |
+| [`docs/verification/STATISTICAL_CALIBRATION_AUDIT.md`](docs/verification/STATISTICAL_CALIBRATION_AUDIT.md) | **Quality Gate 2 (`CONDITIONAL PASS`):** `22.46B` MC sims, GP calibration & overdispersion failure envelope |
+| [`docs/verification/FINAL_40K_PERFORMANCE.md`](docs/verification/FINAL_40K_PERFORMANCE.md) | **Quality Gate 3 (`PASS`):** `21.83s` uninstrumented `40k × 25 × 30` (`1,832 rec/s`), `5.4x` Guardrail opt |
+| [`docs/JUDGE_QA.md`](docs/JUDGE_QA.md) | Technical Q&A defense sheet backed by verified Gate 1–3 metrics |
 | [`docs/DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHROUGH.md) | Timed 5–7 min judging walkthrough & 2-min fallback script |
-| [`docs/JUDGE_QA.md`](docs/JUDGE_QA.md) | Technical Q&A defense sheet backed by verified metrics |
-| [`docs/verification/POLICY_GUARDRAIL_V2.md`](docs/verification/POLICY_GUARDRAIL_V2.md) | Guardrail v2 error analysis, multilingual rules & 3-suite evaluation |
-| [`docs/verification/STATISTICAL_VALIDATION_V2.md`](docs/verification/STATISTICAL_VALIDATION_V2.md) | Production `q_BY <= 0.05` null/mixed-alternative MC study (`11,760` datasets) |
+| [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md) | Pre-Round-2 competition demo release reference, demo load sequence & post-Gate update |
+| [`docs/ROUND2_DAY_ONE_RUNBOOK.md`](docs/ROUND2_DAY_ONE_RUNBOOK.md) | Step-by-step Day-1 organiser intake, validation & `evaluate.py` runbook |
+| [`docs/verification/POLICY_GUARDRAIL_V2.md`](docs/verification/POLICY_GUARDRAIL_V2.md) | Guardrail v2 error analysis, multilingual rules & 3-suite evaluation (`N = 56, 22, 48`) |
+| [`docs/verification/STATISTICAL_VALIDATION_V2.md`](docs/verification/STATISTICAL_VALIDATION_V2.md) | Production `q_BY <= 0.05` null/mixed-alternative MC study (`11,760` datasets, `~30.00B` draws) |
 | [`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md) | Executive non-technical overview, business rationale, user journey & maturity |
 | [`docs/DEMONSTRATION_GUIDE.md`](docs/DEMONSTRATION_GUIDE.md) | One-command demo setup, planted scenarios & determinism vs. simulation |
 | [`docs/dashboard/USER_GUIDE.md`](docs/dashboard/USER_GUIDE.md) | Voice-of-Store Streamlit Control Room guide, schemas & troubleshooting |

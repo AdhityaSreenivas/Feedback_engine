@@ -1,6 +1,6 @@
 # GitHub Repository Metadata & Social Preview Guide
 
-> **Note:** GitHub repository About settings and Social Preview uploads are managed in GitHub Web UI / Settings and were **not** modified programmatically via API during this documentation release. Apply the verified metadata below in **Settings → General**.
+> **Status:** Repository **About Description** and **9 Topics** below are applied live on GitHub (`AdhityaSreenivas/Feedback_engine`). Social Preview image upload (`docs/assets/social_preview.png`) is managed in GitHub Web UI **Settings → General → Social preview**.
 
 ---
 

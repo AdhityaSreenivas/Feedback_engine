@@ -19,7 +19,8 @@ Feedback Engine turns multi-channel, multilingual retail feedback (`online_revie
 - **Disposition, Routing & Reporting:** `src/feedback_engine/routing/escalation.py`, `dispatcher.py`, `src/feedback_engine/reporting/regional_brief.py`
 - **Pipeline Runner & Evaluation:** `src/feedback_engine/evaluation/runner.py`, `splits.py`, `metrics.py`, `model_comparison.py`, `scripts/run_level1.py`, `scripts/evaluate_model_candidates.py`
 - **Streamlit Control Room:** `src/feedback_engine/dashboard/app.py`, `data_loader.py`, `view_models.py`, `views.py`
-- **Annotation Workflow:** `src/feedback_engine/annotation/workflow.py`, `data/annotations/README_ANNOTATION_HANDBOOK.md`
+- **Annotation & Audit Kits:** `src/feedback_engine/annotation/workflow.py`, `data/annotations/README_ANNOTATION_HANDBOOK.md`, `data/annotations/policy_guardrail_independent_review_blinded.csv`
+- **Verification Reports (`docs/verification/`):** `POLICY_GUARDRAIL_V2.md`, `POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md` *(Gate 1)*, `STATISTICAL_VALIDATION_V2.md`, `STATISTICAL_CALIBRATION_AUDIT.md` *(Gate 2)*, `FINAL_40K_PERFORMANCE.md` *(Gate 3)*, `MODEL_READINESS.md`
 - **Security Controls:** `src/feedback_engine/security.py`, `src/feedback_engine/logging_utils.py`, `.streamlit/config.toml`
 
 ---
@@ -28,8 +29,9 @@ Feedback Engine turns multi-channel, multilingual retail feedback (`online_revie
 
 - Python **`>= 3.11`** required. Core + tests + dashboard do **not** require `torch` or `transformers` (isolated under optional `[muril]`).
 - Setup: `make setup` (or `bash scripts/setup_dev.sh --dashboard`; add `--with-muril` only if running MuRIL benchmarks)
-- Test suite: `.venv/bin/pytest -v -ra` (without `[muril]`, torch-dependent unit tests skip explicitly via `pytest.importorskip("torch")`)
-- Coverage: `.venv/bin/pytest --cov=src/feedback_engine --cov-branch --cov-report=term-missing -ra`
+- Test suite: `.venv/bin/pytest -v -ra` (`131 passed`; without `[muril]`, torch-dependent unit tests skip cleanly via `pytest.importorskip("torch")`)
+- Coverage: `.venv/bin/pytest --cov=src/feedback_engine --cov-branch --cov-report=term-missing -ra` (`90%` combined branch coverage across `4,774` stmts / `1,544` branches)
+- Quality Gate CLIs: `run_policy_challenge.py --all-suites`, `run_statistical_calibration_audit.py --quick`, `run_final_40k_benchmark.py --mode uninstrumented --skip-scaling` (`21.83s` median `40k × 25 × 30`)
 - Synthetic demo & validation: `make demo && make validate-data && make clean-demo`
 - Launch UI: `.venv/bin/streamlit run src/feedback_engine/dashboard/app.py`
 

@@ -1,80 +1,83 @@
 # Evaluation & Verification Record
 
-This document consolidates current test, statistical verification, benchmark throughput, and data-validation results for **Feedback Engine**, cleanly separated by experiment type and dataset provenance.
+This document consolidates the current verified test suite, Quality Gate 1–3 audits, Policy Guardrail v2 evaluations, statistical calibration results, uninstrumented 40,000-record throughput benchmarks, and Round 2 readiness checks for **Feedback Engine**, strictly separated by experiment type and provenance.
+
+> **Provenance & Real-Data Boundary:** All classification benchmarks, Monte Carlo stress campaigns, challenge suites, and 40k capacity runs below use **`SYNTHETIC_DEV_ONLY`**, **`SYNTHETIC_DEMO_ONLY`**, or unreviewed candidate suites (`SYNTHETIC_CANDIDATE_UNREVIEWED_NO_HUMAN_GROUND_TRUTH` / `SYNTHETIC_CANDIDATE_AWAITING_HUMAN_REVIEW`). Real-world `RT-05` classifier accuracy remains **`NOT EVALUATED — NO VALID RT-05 LABELS`** until organiser Round 2 data arrives.
 
 ---
 
 ## 1. Automated Test Suite & Branch Coverage
 
-### Final `main` Verification (With Optional `[muril]` Installed)
-- **Branch / Commit:** `main` (`21b4550`, identical source tree to `level2/overnight-build` pre-audit code `74f3a3c`)
-- **Command:** `.venv/bin/pytest -v -ra`
-- **Result:** **`78 passed in 18.17s`** (`0` failed, `0` skipped)
-- **Branch Coverage (`.venv/bin/pytest --cov=src/feedback_engine --cov-branch --cov-report=term-missing -ra` executed on identical source `74f3a3c`):**
-  - **`78 passed in 26.94s`**
-  - **Combined Total:** **`90%`** coverage across **`4,177` statements** (`293` missed) and **`1,296` branches** (`214` missed)
-  - Selected modules: `reporting/regional_brief.py` (`100%`), `routing/escalation.py` (`100%`), `config.py` (`100%`), `evaluation/dev_fixtures.py` (`100%`), `normalisation/cleaner.py` (`99%`), `dedup/exact.py` (`99%`), `policy/guardrail.py` (`97%`), `dashboard/data_loader.py` (`97%`), `anomaly/multiple_testing.py` (`96%`), `ingestion/loader.py` (`95%`), `evaluation/runner.py` (`95%`), `dashboard/view_models.py` (`93%`), `models/classifier.py` (`91%`), `security.py` (`87%`), `dashboard/views.py` (`87%`), `ingestion/readiness.py` (`83%`), `dashboard/app.py` (`82%`), `features/muril_encoder.py` (`81%`), `evaluation/model_comparison.py` (`80%`).
+### Current `main` Verification (With Optional `[muril]` Installed)
+- **Branch:** `main` (Quality Gates 1–3 merged & verified)
+- **Command:** `.venv/bin/pytest --cov=src/feedback_engine --cov-branch --cov-report=term-missing -q`
+- **Result:** **`131 passed in 46.84s`** (`0` failed, `0` skipped)
+- **Combined Statement + Branch Coverage:** **`90%`** across **`4,774` statements** (`320` missed) and **`1,544` branches** (`248` missed):
+  - `100%`: `config.py`, `evaluation/dev_fixtures.py`, `models/infer.py`, `routing/escalation.py`
+  - `99%`: `contracts/schemas.py`, `dedup/exact.py`, `normalisation/cleaner.py`, `reporting/regional_brief.py`
+  - `95–98%`: `anomaly/detectors.py` (`98%`), `dashboard/data_loader.py` (`97%`), `anomaly/multiple_testing.py` (`96%`), `features/tfidf_features.py` (`96%`), `anomaly/baseline.py` (`95%`), `evaluation/runner.py` (`95%`), `evaluation/splits.py` (`95%`), `ingestion/loader.py` (`95%`), `logging_utils.py` (`95%`)
+  - `81–93%`: `dashboard/view_models.py` (`93%`), `models/classifier.py` (`92%`), `policy/guardrail.py` (`91%`), `annotation/workflow.py` (`89%`), `dashboard/views.py` (`88%`), `evaluation/metrics.py` (`88%`), `ingestion/readiness.py` (`87%`), `security.py` (`87%`), `models/train.py` (`85%`), `routing/dispatcher.py` (`84%`), `dashboard/app.py` (`82%`), `evaluation/model_comparison.py` (`82%`), `evaluation/official_harness.py` (`82%`), `features/muril_encoder.py` (`81%`).
 
-### Isolated Clean-Clone Verification (Without `torch` or `transformers`)
-- **Commit Tested:** `effc9cd` in isolated temporary clone via `bash scripts/setup_dev.sh --dashboard`
-- **Installed Packages Check:** `pip check` clean; verified `torch` and `transformers` absent (`importlib.util.find_spec(...) is None`)
-- **`make test`:** **`70 passed, 7 skipped in 49.23s`** — all 7 skipped unit tests explicitly reported `Optional [muril] extra ('torch') not installed`
-- **`make test-cov`:** **`70 passed, 7 skipped in 21.48s`**, **`88%`** statement coverage (`4,170` statements)
+### PyTorch-Free Core & CI Separation (`[dev,dashboard]`)
+- Core, tests, and Streamlit UI exclude `torch` and `transformers`. GitHub Actions (`.github/workflows/ci.yml`) runs `.venv/bin/pytest` directly on `.[dev,dashboard]` alongside end-to-end demo & PDF verification. *(Verified in isolated clean venv at pre-round2 freeze `9b8b1a3`: `109 passed, 7 skipped`, `pip check` clean; all 7 skips explicitly gated via `pytest.importorskip("torch")`.)*
 
 ---
 
-## 2. Level 1 Statistical Null & Large-Family Verification (`fe22206`)
+## 2. Quality Gate 1 — Policy Guardrail v2 & Independent Blinded Review
 
-Recorded in [`docs/verification/LEVEL1_SIGNOFF.md`](verification/LEVEL1_SIGNOFF.md) against frozen `anomaly/` modules (unchanged between `fe22206` and `main` `21b4550`):
+Full audits: [`POLICY_GUARDRAIL_V2.md`](verification/POLICY_GUARDRAIL_V2.md) and [`POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md).
 
-### 1,000-Trial Sparse Global-Null Verification (`10 stores x 30 issues = 300 hypotheses`)
-- **Setup:** Synthetic Gamma-Poisson global-null simulation (`21` history + `3` guard + `14` horizon days; store sizes `1,250–3,500`; latent rates from `Gamma(0.5, scale=1/33.3333)`; `fdr_alpha = 0.05`; runtime `65.1s`).
-- **Results:**
-  - False-alert trials: `5 / 1,000` (`5 / 300,000` hypotheses)
-  - Empirical **FWER**: **`0.0050`** (`95%` Wilson CI `(0.00214, 0.01165)`)
-  - Empirical **FDR** (`mean(V / max(R, 1))`): **`0.0050`** (`95%` Wilson CI `(0.00214, 0.01165)`)
-  - Per-Hypothesis False-Alert Rate: **`0.000017`** (`95%` SE CI `(0.000002, 0.000031)`)
+| Evaluation Suite | Provenance Tag | `N` (`Pos/Neg`) | `TP / FP / FN / TN` | Precision | Recall | `F1` | Routing Errors |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Frozen 56-Case Historical Regression (`v1` was `F1=0.6897`)** | `SYNTHETIC_DEV_ONLY` | `56` (`32/24`) | `32 / 0 / 0 / 24` | `1.0000` | `1.0000` | `1.0000` | `0` |
+| **v2 Context & Ambiguity Dev Suite** | `SYNTHETIC_DEV_ONLY` | `22` (`10/12`) | `10 / 0 / 0 / 12` | `1.0000` | `1.0000` | `1.0000` | `0` |
+| **Set 3 Unreviewed Synthetic Candidate** | `SYNTHETIC_CANDIDATE_UNREVIEWED_NO_HUMAN_GROUND_TRUTH` | `48` (`28/20`) | `28 / 4 / 0 / 16` | `0.8750` `[0.7193, 0.9503]` | `1.0000` `[0.8794, 1.0000]` | `0.9333` | `0` |
+| **Quality Gate 1 Multilingual/Adversarial Blinded Kit** | `SYNTHETIC_CANDIDATE_AWAITING_HUMAN_REVIEW` | `128` (`64/64`) | `55 / 27 / 9 / 37` *(unreviewed diagnostic)* | `0.6707` *(diag.)* | `0.8594` *(diag.)* | `0.7534` *(diag.)* | `0` (`55/55` TP) |
 
-### `M = 750` Large-Family Adaptive Monte Carlo Benchmarks (Apple M4 CPU, pre-`fe22206`, identical `multiple_testing.py`)
-| Scenario | `M` | Repetitions | Median Runtime | `p95` / Max | Peak Heap / RSS |
-|---|---|---|---|---|---|
-| Ordinary Nulls | `750` | `10` | `0.6624s` | `0.6920s` / `0.7125s` | `11.13 MB` / `116.72 MB` |
-| `10` Near-Threshold | `750` | `10` | `0.7096s` | `0.7262s` / `0.7361s` | `11.14 MB` / `119.62 MB` |
-| `5` Burst + `5` Gradual | `750` | `10` | `1.2566s` | `1.2592s` / `1.2599s` | `16.48 MB` / `132.47 MB` |
-| Stress (`100` Gradual + `50` Near) | `750` | `5` | `6.9103s` | `7.0270s` / `7.0404s` | `16.48 MB` / `135.05 MB` |
+- **Human Review Status:** **`BLOCKED_PENDING_HUMAN_REVIEW`** (`0` completed human annotations in [`policy_guardrail_independent_review_blinded.csv`](../data/annotations/policy_guardrail_independent_review_blinded.csv); diagnostic comparisons locate structural defects rather than establishing real-world accuracy).
+- **Root Causes Diagnosed & Queued (Unmodified Until SME Sign-Off):** Cross-lingual stem collision (`\baag[a-z]*\b` matching Tamil `"aagiduchu"`), SOV disjunctive negation window (`X किंवा Y नाही` missing `t_end + 4`), missing Hindi `"हटाया"` / `"लेकिन"` / `"चिंगारी"` / `"धुआं"`, allergen food SKU polysemy (`peanut`/`sesame`/`moongphali`), and Hinglish SOV non-food expiry phrases.
 
 ---
 
-## 3. End-to-End Pipeline, Dashboard & Synthetic Scale Timings
+## 3. Quality Gate 2 — Statistical Calibration & Overdispersion Audit (`CONDITIONAL PASS`)
 
-All timings below were measured on Apple M4 (`10` CPU cores, `16 GiB` RAM) using **`SYNTHETIC_DEMO_ONLY`** / **`SYNTHETIC_DEV_ONLY`** inputs and do **not** measure real-world RT-05 model accuracy:
+Reproduces and expands [`STATISTICAL_VALIDATION_V2.md`](verification/STATISTICAL_VALIDATION_V2.md) (`11,760` datasets / `~30.00B` draws) via [`STATISTICAL_CALIBRATION_AUDIT.md`](verification/STATISTICAL_CALIBRATION_AUDIT.md) (`22,459,501,996` MC draws across `25,700` scenario datasets, `3,120` repeated-horizon sweeps, and `136,000` marginal draws) at exact production threshold **`q_BY <= 0.05`**:
 
-### 40,000-Record Target Scale Run (`40` stores, `400` store × issue hypotheses, `1` run)
-| Pipeline Stage | Observed Runtime | Observed Throughput |
-|---|---|---|
-| Ingestion (`persist_raw_artifacts` → Parquet → `read_tabular_file` → `validate_raw_records`) | `0.246s` | `162,600.1 rec/s` |
-| Channel-aware Normalisation (`normalize_batch`) | `1.2165s` | `~32,881 rec/s` |
-| Identity-Aware Exact Deduplication (`deduplicate_exact`) | `0.5198s` | `~76,952 rec/s` |
-| Parallel Safety Policy Guardrail (`evaluate_policy_batch`) | `7.6036s` | `~5,261 rec/s` |
-| Level 1 TF-IDF + LogisticRegression Inference (`run_level1_inference`) | `1.4344s` | `27,886.9 rec/s` |
-| ReportLab Regional PDF Export (`4` regions) | `0.0155s` | — |
-| **Full 7-Stage Pipeline (`run_level1_pipeline`)** | **`14.2178s`** | — |
-
-### Dashboard & Demo Workflow Checks (`main` @ `21b4550`)
-- **Demo E2E (`SYNTHETIC_DEMO_ONLY`, `363` records, `8` stores):** `READY_FOR_PIPELINE` (`accepted=363/363`), `108` policy alerts, `2` statistical `OPERATIONAL_ESCALATION` alerts (`DEMO-ST-04` burst + `DEMO-ST-06` drift), `South` (`4,547 B`) & `West` (`4,458 B`) `%PDF-1.4` briefs carrying explicit `SYNTHETIC_DEMO_ONLY` banner.
-- **Dashboard `AppTest` Timing (`239`-record Demo Mode):** Cold load + pipeline + initial render **`1.358s`**; subsequent cached navigation across 4 pages **`0.031s`** average per page.
-
-### Optional MuRIL Benchmark (`google/muril-base-cased`, recorded in `LEVEL2_HANDOFF.md`)
-- `64` multilingual records, `max_length=160`, `5` repeats across batch sizes `1, 4, 8, 16`:
-  - **CPU best:** `91.41 rec/s` (`batch_size=4`, median `10.94 ms/rec`, peak RSS `1013.05 MB`).
-  - **MPS best:** `186.33 rec/s` (`batch_size=4`, median `5.37 ms/rec`, max abs diff vs. CPU `1.19e-07`).
+- **Well-Specified Gamma–Poisson Global Nulls (`PASS`, `11` regimes / `10,500` datasets):** `FDR = FWER = 0.0020–0.0190 <= 0.05` across `M = 100..1,200`, weekday variation, `17x` exposure disparity, `20%` `2`-day cold starts, static correlation, sparse (`0.0125/d`) through high (`1.0/d`) baselines, and `60`-day histories — with balanced false-alert burden across Express (`0.000056`), Standard (`0.000053`), and Flagship (`0.000050`) stores.
+- **GP & Correlated Mixed Alternatives (`PASS`, `13` regimes / `8,400` datasets):** Empirical **`FDR = 0.0025–0.0203 <= 0.05`** even on dense alternative families where `FWER` rises, with strong-incident recall `0.7455–0.9175` (mean delay `2.41–2.88d`).
+- **Overdispersion & Repeated-Horizon Operating Envelope (`CONDITIONAL PASS`):**
+  - Exact Oracle fixed-$\lambda$ isolation confirms **zero code defects** in [`src/feedback_engine/anomaly/`](../src/feedback_engine/anomaly/__init__.py); extra-Poisson daily overdispersion breaks conditional-Poisson likelihood assumptions (`NB2 phi=2.0` at `M=300` yields **`0.0580`** `[0.0486, 0.0691]` across `B=2,000`, concentrating `58.5%` in flagships and rising to `0.7550` at `1.0/d`; `Linear-VMR >= 1.25` fails nominal GP FWER `0.1440–0.9350` and breaks mixed BY FDR at `VMR >= 1.5`).
+  - `26` consecutive unadjusted 14-day horizons accumulate **`0.2250`** `[0.1595, 0.3076]` yearly cumulative FWER (`LORD++`/`SAFFRON` noted for continuous multi-week deployments).
+- **Deterministic Incident Challenge Re-Verification:** [`scripts/run_incident_challenge.py`](../scripts/run_incident_challenge.py) scenarios **A–H `8 / 8` passed**.
 
 ---
 
-## 4. Real-Data Classification Gap (Unresolved)
+## 4. Quality Gate 3 — Uninstrumented `40,000`-Record Pipeline Benchmark (`PASS`)
+
+Full report: [`FINAL_40K_PERFORMANCE.md`](verification/FINAL_40K_PERFORMANCE.md). Measured uncontended on **Apple M4** (`10` CPU cores, `16.0 GiB` RAM, Python `3.11.18`, `SYNTHETIC_DEV_ONLY`, unreduced `monte_carlo_null_simulations = 400`, isolated fresh subprocesses **without `tracemalloc`**):
+
+### Cross-Scale Uninstrumented Latency & Memory (`scripts/run_final_40k_benchmark.py`)
+| Matrix (`Records × Stores × Cats`) | Reps | Hypotheses (`M`) | MC Draws (`seed=42`) | Scoring Wall Median `[Min, Max]` | w/ Train Median | Throughput (`rec/s`) | Peak RSS Median (`MiB`) |
+|---|---:|---:|---:|---|---|---|---|
+| `1,000 × 10 × 10` | `3` | `100` | `63,685` | `0.5478s` `[0.5449, 0.5508]` | `0.6886s` | `1,825.5` | `313.53` |
+| `10,000 × 10 × 10` | `3` | `100` | `330,010` | `3.8410s` `[3.8079, 3.8457]` | `4.7483s` | `2,603.5` | `620.86` |
+| `40,000 × 10 × 10` | `3` | `100` | `591,075` | `15.4102s` `[15.4030, 15.4974]` | `19.5533s` | `2,595.7` | `1,402.78` |
+| **`40,000 × 25 × 30`** | **`3`** | **`750`** | **`15,514,029`** | **`21.8347s`** `[21.3180, 21.9550]` | **`30.8849s`** | **`1,831.95`** | **`1,450.34`** |
+| `40,000 × 40 × 30` *(stress)* | `1` | `1,200` | `34,646,511` | `27.1544s` | `35.9860s` | `1,473.1` | `1,428.19` |
+
+- **Resolved Earlier `223.21s` Discrepancy & Lossless `5.4x` Policy Speedup:** Removing `tracemalloc` overhead (`5.13x` artificial slowdown on pre-opt code: `233.25s -> 44.69s`) plus applying pre-compiled batch union prefilters, skipped redundant normalizations, fuzzy memoization, and lazy tokenization in [`guardrail.py`](../src/feedback_engine/policy/guardrail.py) cut `policy_checks` from **`28.95s -> 5.37s`** (`5.4x`, **SHA-256 bit-for-bit identical** outputs across `40k` clean & incident batches).
+- **Un-Traced Stage Share (`40k × 25 × 30`, `21.78s` stage-timed `seed=42`):** `statistical_detection` `6.93s` (`31.8%`) -> `policy_checks` `5.37s` (`24.7%`) -> `classification` `3.26s` (`15.0%`) -> `schema_validation` `3.02s` (`13.9%`) -> `normalisation` `1.82s` (`8.4%`) -> `dashboard_preparation` `0.60s` -> `deduplication` `0.56s` -> `pdf_generation` `0.10s` -> `routing` `0.08s` -> `ingestion` `0.04s`. *(Separate `tracemalloc` run measured `852.52 MiB` traced heap peak.)*
+
+### Dashboard & Optional MuRIL Latency Checks
+- **Demo E2E (`SYNTHETIC_DEMO_ONLY`, `363` records, `8` stores):** `READY_FOR_PIPELINE` (`accepted=363/363`), `108` policy alerts, `2` statistical `OPERATIONAL_ESCALATION` alerts (`DEMO-ST-04` burst + `DEMO-ST-06` drift), `South` (`4,658 B`) & `West` (`4,548 B`) `%PDF-1.4` briefs carrying explicit `SYNTHETIC_DEMO_ONLY` banner; `AppTest` 7-page checks passing in pytest suite.
+- **Optional MuRIL Benchmark (`google/muril-base-cased`, recorded in [`LEVEL2_HANDOFF.md`](LEVEL2_HANDOFF.md) & [`MODEL_READINESS.md`](verification/MODEL_READINESS.md)):** `64`-record compact run peaked at `91.41 rec/s` CPU (`186.33 rec/s` MPS); `128`-record `batch_size=8` M4 CPU achieved **`70.27 rec/s`** (`~9.5 min` extrapolated at `40k`, `1,167.27 MiB` max RSS).
+
+---
+
+## 5. Real-Data Classification Gap (Unresolved)
 
 Because genuine organiser Round 2 datasets, the ~30-class operational taxonomy, human-adjudicated RT-05 labels (`0` rows today), and `evaluate.py` are not yet available:
-- **Real-world classification metrics (`F1`, `HIGH` severity recall, `P(actionable)` Brier/ECE) are unmeasured.**
+- **Real-world classification metrics (`F1`, `HIGH` severity recall, `P(actionable)` Brier/ECE) remain unmeasured.**
 - When labels arrive, execute the leakage-free gate:
   ```bash
   .venv/bin/python scripts/evaluate_model_candidates.py --mode evaluate \

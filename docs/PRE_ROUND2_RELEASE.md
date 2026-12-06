@@ -1,7 +1,12 @@
 # Feedback Engine (`RT-05`) — Pre-Round-2 Release Freeze Reference
 
-- **Branch:** `pre-round2-quality` (`main` preserved untouched at `21c49c0`)
-- **Audited Code & Benchmark Candidate Commit:** `9b8b1a3` *(this document & surgical README synchronization finalize the frozen release commit `chore(release): freeze pre-round2 competition demo baseline` on `pre-round2-quality`)*
+> **Post-Freeze Quality Gate Update (Current `main`):** Following this `pre-round2-quality` (`9b8b1a3`) release freeze snapshot, Quality Gates `1–3` were executed and promoted cleanly to `main` — keeping Level 1 core/statistical formulas untouched while raising test verification to **`131 passed`** (`90%` branch coverage) and delivering a **`5.4x` lossless speedup** in `guardrail.py`:
+> - **Gate 1 ([`POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md)):** `128`-case blinded multilingual kit created (`BLOCKED_PENDING_HUMAN_REVIEW`; `0` human annotations yet; 7 technical root causes isolated).
+> - **Gate 2 ([`STATISTICAL_CALIBRATION_AUDIT.md`](verification/STATISTICAL_CALIBRATION_AUDIT.md)):** **`CONDITIONAL PASS`** across `22.46B` MC draws (`0.0020–0.0190` GP null FWER, `0.0025–0.0203` GP mixed FDR at `q_BY <= 0.05`; overdispersion bounds mapped).
+> - **Gate 3 ([`FINAL_40K_PERFORMANCE.md`](verification/FINAL_40K_PERFORMANCE.md)):** **`PASS`** — resolved `5.13x` `tracemalloc` instrumentation distortion (`223.21s` below was traced) and cut true uninstrumented `40,000 × 25 × 30` scoring to **`21.8347s` median (`1,831.95 rec/s`)**, `1,450.34 MiB` RSS. See [`docs/EVALUATION.md`](EVALUATION.md) for the consolidated current scorecard.
+
+- **Historical Freeze Snapshot Branch:** `pre-round2-quality` (`main` pre-promotion `21c49c0`; subsequently merged with Quality Gates 1–3 to `main`)
+- **Historical Audited Commit Recorded Below:** `9b8b1a3` *(historical freeze benchmark metrics preserved verbatim in Section 5 below for audit traceability; superseded on `main` by Gate 3 `21.83s` uninstrumented benchmark)*
 - **Release Classification:** **`READY FOR COMPETITION DEMONSTRATION`** *(synthetic demo, UI, safety, statistical, reporting, and Day-1 cutover workflows verified; real Round 2 classification accuracy remains `NOT EVALUATED — NO VALID RT-05 LABELS`)*
 - **Freeze Date:** `2026-12-06`
 
@@ -126,7 +131,7 @@ Measured uncontended on **Apple M4** (`10` cores, `16.0 GiB` RAM, macOS `26.5.2`
 
 1. **Blocked Pending Round 2 Release (`NOT EVALUATED — NO VALID RT-05 LABELS`):** Real 40k RT-05 feedback, authoritative store master/exposure columns, ~30-class taxonomy, human-adjudicated labels (`0` real labels in repo), and `evaluate.py` are not yet released; ML accuracy and TF-IDF vs MuRIL model choice stay undecided until real labels arrive.
 2. **Policy Lexicon SME Review & Allergen/SOV Polysemy:** Guardrail v2 Devanagari/Tamil additions (`[PROPOSED_MULTILINGUAL_NEEDS_NATIVE_REVIEW]`) require native-speaker/food-safety audit, and standalone allergen food nouns (`sesame`, `moongphali`) plus Hinglish SOV promo expiry phrases cause remaining false positives.
-3. **Batch Latency Under Guardrail v2 (`158.74s` at `40k`):** Comfortable for offline batch scoring (`~3.7 min`), though Guardrail v2 expanded regex/exclusion scanning ~3x under `benchmark_scale.py`'s `tracemalloc` harness compared to `v1` (`54.16s`).
+3. **Historical vs. Resolved Gate 3 Batch Latency:** The `158.74s` / `223.21s` latency recorded at freeze `9b8b1a3` reflected `tracemalloc` allocation tracing distortion; **Quality Gate 3** ([`FINAL_40K_PERFORMANCE.md`](verification/FINAL_40K_PERFORMANCE.md)) resolved this cleanly (`21.8347s` uninstrumented `40k × 25 × 30` scoring / `1,831.95 rec/s` on M4 CPU).
 4. **Statistical Operating Boundaries:** Gamma–Poisson surveillance assumes conditionally Poisson daily counts (strong intra-day overdispersion inflates FWER), `store_size` remains a size proxy until real traffic/transaction counts replace it, and BY FDR controls false discovery per fixed 14-day horizon rather than continuously across weeks.
 5. **Local Demo Model Dropdown Selection:** When `data/processed/level1_baseline.joblib` also exists locally, Streamlit defaults to it in `Uploaded / Local Data Mode`; presenters must explicitly choose `demo_level1_model.joblib`.
 
