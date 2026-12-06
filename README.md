@@ -25,7 +25,7 @@ For regional retail operators, quality/safety teams, and ML engineers, **Feedbac
 | **Project Category** | Retail Operational Intelligence / Multilingual NLP & Statistical Monitoring (`ZENITH'26 RT-05`) |
 | **Application Type** | Batch CLI Pipeline + Local Operations Control Room (`Streamlit`) + Regional Brief Generator (`ReportLab`) |
 | **Language / Package** | Python `>= 3.11` (`feedback-engine` v`0.1.0` in `pyproject.toml`, local source package) |
-| **Current Implementation Status** | **Frozen Level 1 Core Verified + Level 2 Dashboard, Data Readiness, Security & CI Released on `main`** |
+| **Current Implementation Status** | **Pre-Round-2 Competition Demo Release Frozen (`pre-round2-quality` over `main` @ `21c49c0`)** |
 | **Model Evaluation Status** | `TF-IDF + LogisticRegression` baseline active; real RT-05 accuracy blocked pending Round 2 organiser labels (`0` real labels in repo) |
 
 ---
@@ -187,7 +187,7 @@ The **Voice-of-Store Operations Control Room** ([`src/feedback_engine/dashboard/
 | **6. Store & Issue Trends** | Store rankings normalized by exposure weight `w_s`, daily emerging timelines, and complete store × category anomaly tables. |
 | **7. Regional PDF Export** | Selects Region + Reporting Period End and downloads the 1-page landscape brief rendered directly by [`build_regional_summary()`](src/feedback_engine/reporting/regional_brief.py) and [`export_regional_brief_pdf()`](src/feedback_engine/reporting/regional_brief.py). |
 
-> **Verification & Visual Capture Note:** Live Chrome DOM screenshots could not be captured on this host because Chrome DevTools remote debugging (`DevToolsActivePort`) was unavailable; all seven control-room views, Demo Mode (`SYNTHETIC_DEV_ONLY`), Uploaded/Local Mode, empty states, XSS/upload rejection, and PDF downloads are directly verified via headless `streamlit.testing.v1.AppTest` ([`tests/test_dashboard.py`](tests/test_dashboard.py), [`tests/test_security_privacy.py`](tests/test_security_privacy.py)). See [`docs/dashboard/USER_GUIDE.md`](docs/dashboard/USER_GUIDE.md) for usage details.
+> **Verification & Visual Capture Note:** Live UI views and all seven control-room pages were verified both via headless `streamlit.testing.v1.AppTest` ([`tests/test_dashboard.py`](tests/test_dashboard.py), [`tests/test_security_privacy.py`](tests/test_security_privacy.py)) and live Chrome DevTools inspection/screenshots at `127.0.0.1:8505` (Local Data Mode on the `363`-record `outputs/demo/` bundle), confirming matching KPIs (`363 / 8 / 108 / 2 / 42 / 35`), safety `UNVERIFIED` badges, and PDF export reconciliation. See [`docs/dashboard/USER_GUIDE.md`](docs/dashboard/USER_GUIDE.md) and [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md) for details.
 
 ---
 
@@ -285,14 +285,14 @@ Direct CLI scoring on external datasets once trained artifacts exist:
 
 > **Synthetic Demonstration Notice:** All records produced by `make demo` carry provenance **`SYNTHETIC_DEMO_ONLY`** (`seed=42`). They exist exclusively for reproducible engineering validation and dashboard walkthroughs—they do **not** represent organiser Round 2 feedback or real-world classifier accuracy.
 
-1. Run `make demo && make validate-data` to generate **`363` synthetic records** across `8` stores (`4` channels, `EN`/`Hinglish`/`HI`/`MR`/`TA`, noise & truncation), train a local synthetic bundle, run the Level 1 pipeline, verify Round 2 readiness (`READY_FOR_PIPELINE`), and export 1-page PDF briefs for `South` (`4,547 B`) and `West` (`4,458 B`) with explicit `SYNTHETIC_DEMO_ONLY` warning banners.
-2. Launch `make dashboard` to explore:
-   - **Planted safety triggers (`vol = 1`, `UNVERIFIED`):** exposed live wire spark (`DEMO-ST-02`), quoted-denial peanut allergen (`DEMO-ST-03`), cashier abuse/bribery (`DEMO-ST-07`), and clean-negation suppression guardrail (*"no expired items and no allergen contamination"*).
-   - **Small-store burst vs. multi-day drift (`OPERATIONAL_ESCALATION`):** `DEMO-ST-04` (`450 sq ft` express store cold-chain failure burst → `Supply Chain`) and `DEMO-ST-06` (`3,000 sq ft` standard store gradual POS CUSUM drift → `Digital`).
+1. Run `make demo && make validate-data` to generate **`363` synthetic records** across `8` stores (`4` channels, `EN`/`Hinglish`/`HI`/`MR`/`TA`, noise & truncation), train `demo_level1_model.joblib`, run the Level 1 pipeline, verify Round 2 readiness (`READY_FOR_PIPELINE`), and export 1-page PDF briefs for `South` (`4,658 B`) and `West` (`4,548 B`) with explicit `SYNTHETIC_DEMO_ONLY` warning banners.
+2. Launch `make dashboard`, switch to **`Uploaded / Local Data Mode` -> `Local Filesystem Paths`**, explicitly select **`demo_level1_model.joblib`** (especially if another `.joblib` exists locally), and load `outputs/demo/demo_feedback.parquet` + `outputs/demo/demo_store_master.csv` to explore:
+   - **Planted safety triggers (`vol = 1`, `UNVERIFIED`):** exposed live wire spark (`DEMO-REC-0352` at `DEMO-ST-02`, ML `Cold_Chain_Failure` overridden to `Store Ops`), quoted-denial peanut allergen (`DEMO-REC-0353`), cashier abuse/bribery (`DEMO-REC-0354`), and clean-negation suppression guardrail (`DEMO-REC-0355`).
+   - **Small-store burst vs. multi-day drift (`OPERATIONAL_ESCALATION`):** `DEMO-ST-04` (`450 sq ft` express store cold-chain failure burst → `Supply Chain`, `q_BY = 1.64e-05`) and `DEMO-ST-06` (`3,000 sq ft` standard store gradual POS CUSUM drift → `Digital`, `M = 16.85`, `q_BY = 1.79e-04`).
    - **All 5 dedup dispositions:** `UNIQUE` (`359`), `CONFIRMED_DUPLICATE` (`1`), `CROSS_CHANNEL_COPY` (`1`), `INDEPENDENT_IDENTICAL` (`1`), and anonymous `DUPLICATE_CANDIDATE` (`1`).
 3. Clean generated demo artifacts safely (`rm -rf outputs/demo` only) with `make clean-demo`.
 
-Full walkthrough & determinism breakdown: [`docs/DEMONSTRATION_GUIDE.md`](docs/DEMONSTRATION_GUIDE.md).
+Full walkthrough & release guide: [`docs/DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHROUGH.md), [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md), and [`docs/DEMONSTRATION_GUIDE.md`](docs/DEMONSTRATION_GUIDE.md).
 
 ---
 
@@ -300,18 +300,17 @@ Full walkthrough & determinism breakdown: [`docs/DEMONSTRATION_GUIDE.md`](docs/D
 
 Every metric below preserves exact dataset provenance and experiment boundaries:
 
-- **Automated Test Suite (`main` @ `21b4550`, with `[muril]`):** **`78 passed in 18.17s`** (`0` failed, `0` skipped); branch coverage on identical source (`74f3a3c`) reached **`90%`** combined across **`4,177` statements** and **`1,296` branches** (`78 passed in 26.94s`).
-- **Clean-Clone CI Environment Without `torch`/`transformers` (`effc9cd`):** `bash scripts/setup_dev.sh --dashboard` installed with clean `pip check`; `make test` passed **`70 passed, 7 skipped in 49.23s`** (`88%` statement coverage under `make test-cov`), explicitly reporting optional `torch` skips.
-- **Level 1 Statistical Null Verification ([`LEVEL1_SIGNOFF.md`](docs/verification/LEVEL1_SIGNOFF.md)):** Across `1,000` sparse Gamma–Poisson global-null datasets (`10 stores × 30 issues = 300` fixed hypotheses, `300,000` hypotheses total), observed **FWER = `0.0050`** and empirical **FDR = `0.0050`** (`95%` Wilson CI `(0.00214, 0.01165)` vs. `0.05` target), with `M = 750` adaptive Monte Carlo null runtime median `0.6624s` (`6.9103s` heavy stress).
-- **Separated Synthetic Scale Benchmark (`40,000` records, `40` stores, `400` hypotheses, Apple M4 CPU, `SYNTHETIC_DEMO_ONLY`):**
-  - Ingestion + Parquet/schema validation: **`0.246s`** (`162,600.1 rec/s`)
-  - Normalisation: **`1.2165s`** | Exact Dedup: **`0.5198s`** | Policy Gate: **`7.6036s`**
-  - Level 1 TF-IDF Inference: **`1.4344s`** (`27,886.9 rec/s`) | 4-Region PDF Export: **`0.0155s`**
-  - Full 7-Stage Pipeline: **`14.2178s`**
-- **Optional MuRIL Hardware Latency ([`LEVEL2_HANDOFF.md`](docs/LEVEL2_HANDOFF.md)):** `91.41 rec/s` CPU @ `batch_size=4` (`1013 MB` RSS) vs. `186.33 rec/s` Apple MPS GPU (`64` texts, `max_length=160`).
-- **Real RT-05 Accuracy:** **`NOT EVALUATED`** — awaiting organiser Round 2 corpus and human-adjudicated labels.
+- **Automated Test Suite (`pre-round2-quality` @ `9b8b1a3`, with `[muril]`):** **`116 passed in 43.03s`** (`0` failed, `0` skipped); combined statement+branch coverage reached **`90%`** across **`4,676` statements** and **`1,500` branches**.
+- **Clean Isolated Virtual Environment Without `torch`/`transformers` (`9b8b1a3`):** `pip install -e ".[dev,dashboard]"` (`pip check` clean); `pytest -q` passed **`109 passed, 7 skipped in 60.28s`** (all 7 skips explicitly for optional `torch`/`[muril]` tests).
+- **Policy Guardrail v2 (`scripts/run_policy_challenge.py --all-suites`):** Frozen 56-case regression `F1: 0.6897 -> 1.0000` (`32/0/0/24`), v2 dev context (`N=22`) `F1=1.0000` (`10/0/0/12`), unseen untuned candidate (`N=48`) **`Precision = 0.8750 [0.7193, 0.9503]`, `Recall = 1.0000 [0.8794, 1.0000]`, `F1 = 0.9333`** (`4` documented allergen/SOV FPs; [`POLICY_GUARDRAIL_V2.md`](docs/verification/POLICY_GUARDRAIL_V2.md)).
+- **Statistical Validation v2 (`q_BY <= 0.05`, [`STATISTICAL_VALIDATION_V2.md`](docs/verification/STATISTICAL_VALIDATION_V2.md)):** Across `11,760` Monte Carlo datasets (`~30.00B` draws), all `9` well-specified GP global-null regimes satisfied **`FDR = FWER = 0.0020–0.0260 <= 0.05`** (`PH_FAR <= 0.000100`) and all `22` GP mixed-alternative regimes kept **`FDR = 0.0035–0.0092`** even where `FWER` reached `0.22–0.48` on dense matrices (re-confirmed on `9b8b1a3` with `--quick` and `scripts/run_incident_challenge.py` `8/8` scenarios). *(Boundary stress test: intentional daily NegBin overdispersion `phi = 2.0` inflates null/mixed FWER.)*
+- **Synthetic 40,000-Record Capacity Benchmark (`40,000 × 25 × 30` / `750` hypotheses, Apple M4 CPU, unreduced `400` MC sims, `SYNTHETIC_DEV_ONLY`, `9b8b1a3`):**
+  - End-to-End Scoring: **`223.21s`** (`179.2 rec/s`; `239.73s` including training), **`1,285.05 MiB` Peak RSS**
+  - Bottleneck Breakdown: `policy_checks` **`158.74s`** (under `tracemalloc`), `classification` **`33.90s`** (`train 16.53s`), `statistical_detection` **`11.44s`** (`15,314,851` MC draws), `schema_validation` `8.68s`, `normalisation` `4.38s`, `deduplication` `1.60s`, `pdf_generation` `0.40s`
+- **Optional MuRIL Hardware Latency ([`LEVEL2_HANDOFF.md`](docs/LEVEL2_HANDOFF.md)):** `70.27–91.41 rec/s` CPU vs. `186.33 rec/s` Apple MPS GPU (`1,013–1,167 MiB` RSS).
+- **Real RT-05 Accuracy:** **`NOT EVALUATED`** — awaiting organiser Round 2 corpus, ~30-class taxonomy, human-adjudicated labels, and official `evaluate.py`.
 
-Full benchmark methodology and test tables: [`docs/EVALUATION.md`](docs/EVALUATION.md).
+Full benchmark methodology, release summary, and verification tables: [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md) and [`docs/EVALUATION.md`](docs/EVALUATION.md).
 
 ---
 
@@ -326,13 +325,18 @@ Feedback_engine/
 ├── configs/                          # Declarative YAML taxonomy, routing, lexicons, exposure, stats, model, eval
 ├── data/
 │   ├── annotations/                  # Dual-annotator handbook & blank annotation_template.csv
-│   └── raw/DATASET_MANIFEST.yaml     # Public corpus license tracking (no raw data committed)
+│   ├── raw/DATASET_MANIFEST.yaml     # Public corpus license tracking (no raw data committed)
+│   └── round2/ROUND2_INTAKE_TEMPLATE.yaml # Tracked Round 2 organiser artifact manifest template
 ├── docs/
 │   ├── assets/                       # Repository social_preview.png asset
 │   ├── architecture/                 # SYSTEM_ARCHITECTURE.md & DATA_FLOW.md
 │   ├── dashboard/USER_GUIDE.md       # Dashboard workflows & troubleshooting
 │   ├── data/ROUND2_DATA_READINESS.md # Round 2 schema audit & annotation prep guide
-│   ├── verification/LEVEL1_SIGNOFF.md# Frozen Level 1 statistical sign-off record
+│   ├── verification/                 # LEVEL1_SIGNOFF.md, POLICY_GUARDRAIL_V2.md, STATISTICAL_VALIDATION_V2.md
+│   ├── PRE_ROUND2_RELEASE.md         # Frozen pre-Round-2 competition demo release summary
+│   ├── ROUND2_DAY_ONE_RUNBOOK.md     # Exact Day-1 organiser intake, cutover & evaluate.py runbook
+│   ├── DEMO_WALKTHROUGH.md           # 5-7 min judge script & 2-min fallback playbooks
+│   ├── JUDGE_QA.md                   # Grounded technical judge Q&A reference
 │   ├── PROJECT_OVERVIEW.md           # Plain-English product overview
 │   ├── METHODOLOGY.md                # Full NLP, ML & statistical methodology
 │   ├── MODEL_CARD.md                 # Level 1 TF-IDF baseline & Level 2 MuRIL candidate card
@@ -346,7 +350,12 @@ Feedback_engine/
 ├── scripts/
 │   ├── setup_dev.sh                  # Non-destructive reproducible environment setup
 │   ├── generate_demo_data.py         # Deterministic SYNTHETIC_DEMO_ONLY dataset + runner
+│   ├── generate_scale_test_data.py   # Deterministic 1k/10k/40k capacity fixture generator
+│   ├── benchmark_scale.py            # End-to-end 40k pipeline runtime & RSS benchmark
+│   ├── round2_preflight.py           # Non-destructive Day-1 organiser intake preflight CLI
 │   ├── run_level1.py                 # CLI runner (--mode dev-fixture | dataset)
+│   ├── run_policy_challenge.py       # Guardrail v1/v2 challenge evaluation CLI
+│   ├── run_statistical_validation_v2.py # Production q_BY <= 0.05 statistical validation campaign
 │   ├── validate_round2_data.py       # Non-destructive Round 2 readiness & split audit CLI
 │   ├── evaluate_model_candidates.py  # Leakage-free TF-IDF vs. MuRIL comparison CLI
 │   └── benchmark_muril.py            # Frozen MuRIL CPU/MPS latency benchmark script
@@ -363,10 +372,10 @@ Feedback_engine/
 │   ├── reporting/                    # 1-page ReportLab regional PDF briefs
 │   ├── dashboard/                    # 7-view Streamlit operations control room
 │   ├── annotation/                   # Dual-review export, kappa audit & adjudication gate
-│   ├── evaluation/                   # Pipeline runner, leakage-free splits, metrics & comparison
+│   ├── evaluation/                   # Pipeline runner, leakage-free splits, metrics & official_harness.py
 │   ├── security.py                   # Upload caps, traversal, URI, CSV formula & PII safeguards
 │   └── logging_utils.py              # Reproducible seeding & PII-redacting log filter
-├── tests/                            # 78 automated unit, statistical, UI, security & release tests
+├── tests/                            # 116 automated unit, policy, statistical, UI, security & cutover tests
 ├── AGENTS.md                         # Concise context for AI agents & automated reviewers
 ├── CONTRIBUTING.md                   # Developer workflow & governance guidelines
 ├── SECURITY.md                       # Vulnerability disclosure & security boundary links
@@ -402,6 +411,12 @@ Detailed threat model, trust boundaries, and known residual risks (e.g., no buil
 
 | Document | Audience & Focus |
 |---|---|
+| [`docs/PRE_ROUND2_RELEASE.md`](docs/PRE_ROUND2_RELEASE.md) | Frozen pre-Round-2 release reference, verified metrics & cutover summary |
+| [`docs/ROUND2_DAY_ONE_RUNBOOK.md`](docs/ROUND2_DAY_ONE_RUNBOOK.md) | Step-by-step Day-1 organiser intake, validation & `evaluate.py` runbook |
+| [`docs/DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHROUGH.md) | Timed 5–7 min judging walkthrough & 2-min fallback script |
+| [`docs/JUDGE_QA.md`](docs/JUDGE_QA.md) | Technical Q&A defense sheet backed by verified metrics |
+| [`docs/verification/POLICY_GUARDRAIL_V2.md`](docs/verification/POLICY_GUARDRAIL_V2.md) | Guardrail v2 error analysis, multilingual rules & 3-suite evaluation |
+| [`docs/verification/STATISTICAL_VALIDATION_V2.md`](docs/verification/STATISTICAL_VALIDATION_V2.md) | Production `q_BY <= 0.05` null/mixed-alternative MC study (`11,760` datasets) |
 | [`docs/PROJECT_OVERVIEW.md`](docs/PROJECT_OVERVIEW.md) | Executive non-technical overview, business rationale, user journey & maturity |
 | [`docs/DEMONSTRATION_GUIDE.md`](docs/DEMONSTRATION_GUIDE.md) | One-command demo setup, planted scenarios & determinism vs. simulation |
 | [`docs/dashboard/USER_GUIDE.md`](docs/dashboard/USER_GUIDE.md) | Voice-of-Store Streamlit Control Room guide, schemas & troubleshooting |
