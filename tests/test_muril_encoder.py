@@ -6,11 +6,13 @@ import importlib
 import subprocess
 import sys
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
-import torch
+
+if TYPE_CHECKING:
+    import torch
 
 from feedback_engine.config import load_configs
 from feedback_engine.features import (
@@ -46,7 +48,9 @@ class _MockBatchTokenizer:
         truncation: bool = True,
         max_length: int = 160,
         return_tensors: str = "pt",
-    ) -> dict[str, torch.Tensor]:
+    ) -> dict[str, Any]:
+        import torch
+
         assert return_tensors == "pt"
         self.calls.append(
             {
@@ -78,47 +82,50 @@ class _MockBatchTokenizer:
         }
 
 
-class _MockFrozenBertModel(torch.nn.Module):
-    """Tiny deterministic BERT-like PyTorch module supporting .eval(), .to(), and parameters()."""
+def _make_mock_frozen_bert_model(hidden_size: int = 8, max_position_embeddings: int = 512) -> Any:
+    """Construct a tiny deterministic BERT-like PyTorch module lazily (requires optional `torch`)."""
+    import torch
 
-    def __init__(self, hidden_size: int = 8, max_position_embeddings: int = 512) -> None:
-        super().__init__()
-        self.config = SimpleNamespace(
-            hidden_size=hidden_size,
-            max_position_embeddings=max_position_embeddings,
-        )
-        self.hidden_size = hidden_size
-        self.proj = torch.nn.Linear(hidden_size, hidden_size, bias=False)
-        with torch.no_grad():
-            self.proj.weight.copy_(torch.eye(hidden_size))
-        self.moved_devices: list[str] = []
+    class _MockFrozenBertModel(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = SimpleNamespace(
+                hidden_size=hidden_size,
+                max_position_embeddings=max_position_embeddings,
+            )
+            self.hidden_size = hidden_size
+            self.proj = torch.nn.Linear(hidden_size, hidden_size, bias=False)
+            with torch.no_grad():
+                self.proj.weight.copy_(torch.eye(hidden_size))
+            self.moved_devices: list[str] = []
 
-    def to(self, *args, **kwargs):  # type: ignore[override]
-        target = args[0] if args else kwargs.get("device")
-        if target is not None:
-            self.moved_devices.append(str(target))
-        return super().to(*args, **kwargs)
+        def to(self, *args, **kwargs):  # type: ignore[override]
+            target = args[0] if args else kwargs.get("device")
+            if target is not None:
+                self.moved_devices.append(str(target))
+            return super().to(*args, **kwargs)
 
-    def forward(
-        self,
-        input_ids: torch.Tensor,
-        attention_mask: torch.Tensor | None = None,
-        token_type_ids: torch.Tensor | None = None,
-    ) -> Any:
-        bsz, seq_len = input_ids.shape
-        hidden = torch.zeros((bsz, seq_len, self.hidden_size), dtype=torch.float32, device=input_ids.device)
-        for i in range(bsz):
-            for j in range(seq_len):
-                tok = int(input_ids[i, j].item())
-                hidden[i, j] = torch.tensor(
-                    _deterministic_token_vector(tok, self.hidden_size),
-                    dtype=torch.float32,
-                    device=input_ids.device,
-                )
-        # Apply linear layer on non-pad tokens while leaving pad sentinel untouched
-        mask = (input_ids > 0).unsqueeze(-1)
-        out = torch.where(mask, self.proj(hidden), hidden)
-        return SimpleNamespace(last_hidden_state=out)
+        def forward(
+            self,
+            input_ids: torch.Tensor,
+            attention_mask: torch.Tensor | None = None,
+            token_type_ids: torch.Tensor | None = None,
+        ) -> Any:
+            bsz, seq_len = input_ids.shape
+            hidden = torch.zeros((bsz, seq_len, self.hidden_size), dtype=torch.float32, device=input_ids.device)
+            for i in range(bsz):
+                for j in range(seq_len):
+                    tok = int(input_ids[i, j].item())
+                    hidden[i, j] = torch.tensor(
+                        _deterministic_token_vector(tok, self.hidden_size),
+                        dtype=torch.float32,
+                        device=input_ids.device,
+                    )
+            mask = (input_ids > 0).unsqueeze(-1)
+            out = torch.where(mask, self.proj(hidden), hidden)
+            return SimpleNamespace(last_hidden_state=out)
+
+    return _MockFrozenBertModel()
 
 
 def test_default_level1_baseline_unchanged_and_opt_in_enforced():
@@ -150,6 +157,7 @@ def test_lazy_import_does_not_load_torch_or_transformers_at_module_import():
 
 
 def test_attention_mask_mean_pooling_formula_and_all_padding_safety():
+    torch = pytest.importorskip("torch", reason="Optional [muril] extra ('torch') not installed")
     hidden = torch.tensor(
         [
             [[1.0, 2.0], [3.0, 4.0], [999.0, float("nan")]],
@@ -168,8 +176,9 @@ def test_attention_mask_mean_pooling_formula_and_all_padding_safety():
 
 
 def test_output_shape_order_padding_exclusion_and_batch_single_consistency():
+    pytest.importorskip("torch", reason="Optional [muril] extra ('torch') not installed")
     mock_tok = _MockBatchTokenizer()
-    mock_mdl = _MockFrozenBertModel(hidden_size=8)
+    mock_mdl = _make_mock_frozen_bert_model(hidden_size=8)
     mock_mdl.train()  # Start intentionally in train() mode to test automatic eval() switch
 
     encoder = FrozenMuRILEncoder(
@@ -207,8 +216,9 @@ def test_output_shape_order_padding_exclusion_and_batch_single_consistency():
 
 
 def test_empty_inputs_whitespace_truncation_and_invalid_input_types():
+    pytest.importorskip("torch", reason="Optional [muril] extra ('torch') not installed")
     mock_tok = _MockBatchTokenizer()
-    mock_mdl = _MockFrozenBertModel(hidden_size=12, max_position_embeddings=64)
+    mock_mdl = _make_mock_frozen_bert_model(hidden_size=12, max_position_embeddings=64)
     encoder = FrozenMuRILEncoder(
         max_length=8,
         batch_size=4,
@@ -247,8 +257,9 @@ def test_empty_inputs_whitespace_truncation_and_invalid_input_types():
 
 
 def test_cpu_device_behavior_frozen_weights_and_cleanup():
+    torch = pytest.importorskip("torch", reason="Optional [muril] extra ('torch') not installed")
     mock_tok = _MockBatchTokenizer()
-    mock_mdl = _MockFrozenBertModel(hidden_size=8)
+    mock_mdl = _make_mock_frozen_bert_model(hidden_size=8)
     mock_mdl.train()
     before_weights = mock_mdl.proj.weight.detach().clone()
 
@@ -283,6 +294,7 @@ def test_cpu_device_behavior_frozen_weights_and_cleanup():
 
 
 def test_mps_unavailable_guard_does_not_silently_fallback(monkeypatch):
+    torch = pytest.importorskip("torch", reason="Optional [muril] extra ('torch') not installed")
     mps_backend = getattr(getattr(torch, "backends", None), "mps", None)
     if mps_backend is not None:
         monkeypatch.setattr(mps_backend, "is_available", lambda: False)
@@ -290,7 +302,7 @@ def test_mps_unavailable_guard_does_not_silently_fallback(monkeypatch):
     enc = FrozenMuRILEncoder(
         device="mps",
         tokenizer=_MockBatchTokenizer(),
-        model=_MockFrozenBertModel(hidden_size=8),
+        model=_make_mock_frozen_bert_model(hidden_size=8),
     )
     with pytest.raises(RuntimeError, match="MPS backend is unavailable"):
         enc.load()
@@ -323,6 +335,7 @@ def test_missing_optional_dependencies_raises_clear_error(monkeypatch):
 
 
 def test_model_loading_failures_and_trust_remote_code_false():
+    pytest.importorskip("torch", reason="Optional [muril] extra ('torch') not installed")
     seen_kwargs: list[dict[str, Any]] = []
 
     def _ok_tok(ckpt: str, **kwargs: Any):
@@ -347,7 +360,7 @@ def test_model_loading_failures_and_trust_remote_code_false():
     assert all(call["local_files_only"] is True for call in seen_kwargs)
 
     # Functional opt-in call with custom encoder works and keeps Level 1 cleanly separated
-    working = FrozenMuRILEncoder(tokenizer=_MockBatchTokenizer(), model=_MockFrozenBertModel(hidden_size=8))
+    working = FrozenMuRILEncoder(tokenizer=_MockBatchTokenizer(), model=_make_mock_frozen_bert_model(hidden_size=8))
     res = encode_with_frozen_muril(["opt-in batch"], enabled=True, encoder=working, return_metadata=True)
     assert res.embeddings.shape == (1, 8)
     assert res.frozen is True

@@ -13,7 +13,6 @@ from typing import Any
 
 import numpy as np
 import pytest
-import torch
 
 from feedback_engine.config import load_configs
 from feedback_engine.contracts import SourceChannel, StoreMasterRecord
@@ -37,7 +36,9 @@ class _FastMockTokenizer:
         truncation: bool = True,
         max_length: int = 160,
         return_tensors: str = "pt",
-    ) -> dict[str, torch.Tensor]:
+    ) -> dict[str, Any]:
+        import torch
+
         rows = []
         for t in texts:
             toks = [101] + [200 + (sum(ord(c) for c in w) % 200) for w in t.lower().split()[: max_length - 2]] + [102]
@@ -48,14 +49,19 @@ class _FastMockTokenizer:
         return {"input_ids": torch.tensor(ids, dtype=torch.long), "attention_mask": torch.tensor(masks, dtype=torch.long)}
 
 
-class _FastMockBert(torch.nn.Module):
-    def __init__(self, hidden_size: int = 16) -> None:
-        super().__init__()
-        self.config = SimpleNamespace(hidden_size=hidden_size, max_position_embeddings=512)
-        self.emb = torch.nn.Embedding(512, hidden_size)
+def _make_fast_mock_bert(hidden_size: int = 16) -> Any:
+    import torch
 
-    def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor | None = None):
-        return SimpleNamespace(last_hidden_state=self.emb(input_ids % 512))
+    class _FastMockBert(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = SimpleNamespace(hidden_size=hidden_size, max_position_embeddings=512)
+            self.emb = torch.nn.Embedding(512, hidden_size)
+
+        def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor | None = None):
+            return SimpleNamespace(last_hidden_state=self.emb(input_ids % 512))
+
+    return _FastMockBert()
 
 
 def test_repo_has_no_valid_rt05_ground_truth_by_default():
@@ -155,7 +161,8 @@ def test_dual_annotated_handbook_schema_and_end_to_end_candidate_comparison(tmp_
     assert dataset.is_genuine_rt05 is True
     assert len(dataset.raw_records) == 120
 
-    mock_enc = FrozenMuRILEncoder(tokenizer=_FastMockTokenizer(), model=_FastMockBert(hidden_size=16))
+    pytest.importorskip("torch", reason="Optional [muril] extra ('torch') not installed")
+    mock_enc = FrozenMuRILEncoder(tokenizer=_FastMockTokenizer(), model=_make_fast_mock_bert(hidden_size=16))
     report = run_candidate_comparison(dataset, cfg, c_grid=(0.5, 2.0), muril_encoder=mock_enc, run_muril=True)
 
     assert report["is_genuine_rt05_ground_truth"] is True

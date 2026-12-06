@@ -1,0 +1,84 @@
+name: Feedback Engine CI
+
+on:
+  pull_request:
+    branches: [main, level2/overnight-build]
+  push:
+    branches: [main, level2/overnight-build]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-core-and-dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install core, test, and dashboard dependencies (no PyTorch/MuRIL)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,dashboard]"
+          pip check
+
+      - name: Verify optional MuRIL packages are not required for core installation
+        run: |
+          python - <<'PY'
+          import importlib.util
+          import feedback_engine
+          assert importlib.util.find_spec("torch") is None, "torch should remain optional"
+          assert importlib.util.find_spec("transformers") is None, "transformers should remain optional"
+          print("Verified core + dashboard install works cleanly without torch/transformers.")
+          PY
+
+      - name: Check repository diff hygiene and large tracked files
+        run: |
+          git diff --check
+          python - <<'PY'
+          import subprocess
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          from pathlib import Path
+          oversized = [f for f in tracked if Path(f).exists() and Path(f).stat().st_size > 1_000_000]
+          assert not oversized, f"Large files tracked unexpectedly: {oversized}"
+          print(f"Verified {len(tracked)} tracked files; zero >1MB artifacts.")
+          PY
+
+      - name: Run test suite without optional PyTorch weights
+        run: pytest -v -ra
+
+      - name: Run deterministic demo generation, Level 1 pipeline, PDF & dashboard smoke test
+        run: |
+          python scripts/generate_demo_data.py --output-dir outputs/demo --run-pipeline
+          python scripts/run_level1.py --mode dataset \
+            --feedback-file outputs/demo/demo_feedback.parquet \
+            --store-master outputs/demo/demo_store_master.csv \
+            --model-artifact outputs/demo/demo_level1_model.joblib \
+            --output-dir outputs/demo/pipeline_outputs
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from streamlit.testing.v1 import AppTest
+
+          summary = json.loads(Path("outputs/demo/pipeline_outputs/level1_summary.json").read_text(encoding="utf-8"))
+          assert summary["n_raw_records"] > 300
+          assert summary["n_policy_alerts"] >= 3
+          assert summary["n_escalations"] >= 3
+          for region, pdf_p in summary["brief_paths"].items():
+              p = Path(pdf_p)
+              assert p.exists() and p.read_bytes().startswith(b"%PDF"), f"Missing/invalid PDF for {region}"
+
+          at = AppTest.from_file("src/feedback_engine/dashboard/app.py", default_timeout=45)
+          at.run()
+          assert not at.exception
+          assert any("SYNTHETIC DEMONSTRATION DATA" in m.value for m in at.markdown)
+          print("CI demo pipeline, PDF briefs, and Streamlit AppTest smoke check passed.")
+          PY
