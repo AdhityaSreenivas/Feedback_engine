@@ -1,16 +1,62 @@
-# Verified Public Dataset & Licensing Manifest for ZENITH'26 RT-05
+# Verified Public Dataset, Provenance & Licensing Manifest for ZENITH'26 RT-05
 # IMPORTANT RULES:
 # 1. Do NOT commit raw third-party corpora into git unless redistribution is explicitly permitted.
-# 2. Do NOT equate public sentiment polarity labels with RT-05 operational issue types, severity, or actionability.
+# 2. Do NOT equate public sentiment polarity or support-intent labels with RT-05 operational issue types, severity, or actionability.
 # 3. Keep STAR-IL quarantined until LTRC IIIT-H confirms its license and permitted usage.
-# 4. Any Gemini-generated synthetic data MUST carry provenance tag `SYNTHETIC_DEV_ONLY` and never mix into real validation metrics.
+# 4. Any generated synthetic data MUST carry provenance tag `SYNTHETIC_DEV_ONLY` or `SYNTHETIC_DEMO_ONLY` and never mix into real evaluation reports.
 
 datasets:
+  - name: "Organiser Round 2 RT-05 Dataset (Pending Release)"
+    source_url: "ZENITH'26 RT-05 Organiser Release (unreleased)"
+    version: "pending-round2"
+    license: "ORGANISER_COMPETITION_TERMS_PENDING"
+    data_origin: "real"
+    data_collection_date: "PENDING_RELEASE"
+    human_annotated_rt05: "PENDING_ADJUDICATION"
+    permitted_usage: "Primary RT-05 training & evaluation once released by organisers."
+    eligibility:
+      training: true
+      evaluation: true
+      robustness_only: false
+    redistribution_allowed: false
+    status: "AWAITING_ORGANISER_RELEASE"
+    checksum: "PENDING"
+    fields:
+      - "record_id, source_channel, store_id, timestamp, raw_text (plus optional identity/rating metadata)"
+    purpose: "Authoritative RT-05 operational corpus & store_master when released."
+
+  - name: "Internal Synthetic Fixtures (SYNTHETIC_DEV_ONLY / SYNTHETIC_DEMO_ONLY)"
+    source_url: "src/feedback_engine/evaluation/dev_fixtures.py & src/feedback_engine/dashboard/data_loader.py"
+    version: "dev-fixture-v1"
+    license: "INTERNAL_PROJECT_CODE"
+    data_origin: "synthetic"
+    data_collection_date: "2026-12-06"
+    human_annotated_rt05: false
+    permitted_usage: "Software integration testing and explicitly labelled UI demonstration only."
+    eligibility:
+      training: false
+      evaluation: false
+      robustness_only: false
+      software_validation_and_demo_only: true
+    redistribution_allowed: true
+    status: "ACTIVE_SYNTHETIC_ONLY"
+    checksum: "DETERMINISTIC_SEED_42"
+    fields:
+      - "RawRecord + StoreMasterRecord + synthetic integration labels tagged SYNTHETIC_DEV_ONLY"
+    purpose: "Offline pipeline & dashboard smoke tests; blocked from real accuracy claims."
+
   - name: "L3Cube-HingCorpus / HingLID"
     source_url: "https://github.com/l3cube-pune/code-mixed-nlp"
     version: "main (arXiv:2204.08398; HingLID 31,756/6,420/6,279)"
     license: "CC BY-NC-SA 4.0"
+    data_origin: "public"
+    data_collection_date: "2022-04 (upstream release; local download not present)"
+    human_annotated_rt05: false
     permitted_usage: "Non-commercial research & ShareAlike; language identification & Romanized Hinglish robustness only."
+    eligibility:
+      training: false
+      evaluation: false
+      robustness_only: true
     redistribution_allowed: false
     status: "APPROVED_NONCOMMERCIAL_ROBUSTNESS_ONLY"
     checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
@@ -23,7 +69,14 @@ datasets:
     source_url: "https://github.com/l3cube-pune/MarathiNLP/tree/main/L3Cube-MahaSent-MD"
     version: "v1 (arXiv:2306.13888; 60k sentences across MR, ST, GT, PT)"
     license: "CC BY-NC-SA 4.0 (Verified from original MarathiNLP repo README: research purposes only; overrides HF model card)"
+    data_origin: "public"
+    data_collection_date: "2023-06 (upstream release; local download not present)"
+    human_annotated_rt05: false
     permitted_usage: "Non-commercial research only; Marathi domain phrasing robustness only."
+    eligibility:
+      training: false
+      evaluation: false
+      robustness_only: true
     redistribution_allowed: false
     status: "APPROVED_NONCOMMERCIAL_ROBUSTNESS_ONLY"
     checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
@@ -36,7 +89,14 @@ datasets:
     doi: "10.5281/zenodo.4750858"
     version: "1.0 (DravidianCodeMix-2020.zip)"
     license: "CC-BY-4.0"
+    data_origin: "public"
+    data_collection_date: "2020-2021 (upstream release; local download not present)"
+    human_annotated_rt05: false
     permitted_usage: "Attribution required; code-mixed Tamil-English text & offensive/misconduct phrasing robustness."
+    eligibility:
+      training: false
+      evaluation: false
+      robustness_only: true
     redistribution_allowed: false
     status: "APPROVED_WITH_ATTRIBUTION"
     checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
@@ -51,7 +111,14 @@ datasets:
     doi: "10.63317/4oq85vioi2tu"
     version: "LREC 2026 (55k+ parallel reviews)"
     license: "UNSPECIFIED / NONE (GitHub API license=null; no LICENSE file or license clause in README)"
+    data_origin: "public"
+    data_collection_date: "2026 (quarantined — not downloaded)"
+    human_annotated_rt05: false
     permitted_usage: "UNKNOWN — DO NOT DOWNLOAD OR INCORPORATE UNTIL CONFIRMED BY LTRC IIIT-H"
+    eligibility:
+      training: false
+      evaluation: false
+      robustness_only: false
     redistribution_allowed: false
     status: "QUARANTINED"
     checksum: "N/A_QUARANTINED"
@@ -67,7 +134,14 @@ datasets:
     source_url: "https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset"
     version: "HF commit 430d1a89bd93bd1fa23c16f29dd53e73f0087443"
     license: "CDLA-Sharing-1.0"
+    data_origin: "public_synthetic"
+    data_collection_date: "2024 (upstream release; local download not present)"
+    human_annotated_rt05: false
     permitted_usage: "Permitted under CDLA-Sharing-1.0; synthetic customer-support utterance stress testing."
+    eligibility:
+      training: false
+      evaluation: false
+      robustness_only: true
     redistribution_allowed: false
     status: "APPROVED_SYNTHETIC_SUPPORT_DATA"
     checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
@@ -77,13 +151,20 @@ datasets:
       - "category"
       - "intent"
       - "response"
-    purpose: "Synthetic English support intent & typo-flag structural stress tests; requires custom RT-05 mapping."
+    purpose: "Synthetic English support intent & typo-flag structural stress tests; not RT-05 operational labels."
 
   - name: "Customer Support on Twitter"
     source_url: "https://www.kaggle.com/datasets/thoughtvector/customer-support-on-twitter"
     version: "thoughtvector Kaggle release"
     license: "CC BY-NC-SA 4.0"
+    data_origin: "public"
+    data_collection_date: "2017 (upstream Kaggle release; local download not present)"
+    human_annotated_rt05: false
     permitted_usage: "Non-commercial research & ShareAlike; verify Kaggle auth access before local ingestion."
+    eligibility:
+      training: false
+      evaluation: false
+      robustness_only: true
     redistribution_allowed: false
     status: "APPROVED_NONCOMMERCIAL_AUTH_REQUIRED"
     checksum: "VERIFY_ON_LOCAL_DOWNLOAD"
