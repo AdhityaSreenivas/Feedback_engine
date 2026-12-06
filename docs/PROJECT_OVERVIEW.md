@@ -4,11 +4,13 @@
 
 ---
 
-## Executive Summary
+## Executive Summary & Project Description
 
-Retail operations teams receive thousands of comments each week across disconnected systems: public online reviews, mobile app ratings, internal store-staff chat messages, and call-centre transcripts. Manually triaging ~40,000 multilingual, shorthand-heavy, duplicate-prone messages is slow and brittle. Worse, naive approaches—such as counting raw complaints or sorting stores by negative sentiment—fail operationally: high-traffic flagship stores look perpetually noisy while emerging failures at small express stores hide in low counts, and serious single safety incidents risk being drowned out.
+Retail operations teams receive thousands of comments each week across disconnected systems: public online reviews, mobile app ratings, internal store-staff chat messages, and call-centre transcripts mixed across **English, Hinglish, Hindi, Marathi, and Tamil**, complete with typos, emojis, WhatsApp shorthand, and truncated snippets. Manually triaging ~40,000 noisy messages per reporting cycle is slow and brittle. Worse, naive approaches—such as counting raw complaints or sorting stores by negative sentiment—fail operationally: high-traffic flagship stores look perpetually noisy while emerging failures at small express stores hide in low counts, and acute single-incident safety hazards risk being drowned out.
 
-Feedback Engine separates **what happened** (issue classification), **how urgent it might be** (parallel safety guardrails vs. actionability prediction), **whether a pattern is statistically abnormal** (exposure-normalised Gamma–Poisson / CUSUM / Negative Binomial detection), and **who owns remediation** (five deterministic functional queues), while keeping every decision traceable back to raw evidence and human verification.
+**Feedback Engine** is a PyTorch-free-core, deterministic, and statistically calibrated Voice-of-Store intelligence platform (`ZENITH'26 RT-05`) engineered specifically to solve this operational blind spot end-to-end. It decouples **what happened** (three-head `issue_type`, `pred_severity`, and `P(actionable)` prediction trained with strict chronological calibration), **urgent risk triage** (an independent `volume = 1` clause-aware policy guardrail across physical safety, allergens, hygiene, and staff misconduct marked `UNVERIFIED` pending human review), **whether an operational shift is statistically abnormal** (complete `store × category` exposure-normalised Gamma–Poisson Empirical Bayes, Negative Binomial burst, Poisson LLR-CUSUM, Besag–Clifford Monte Carlo, and Benjamini–Yekutieli FDR control at `q_BY <= 0.05`), and **who owns remediation** (deterministic five-team routing across a 7-page Streamlit Control Room and 1:1 reconciled ReportLab regional PDF briefs).
+
+Across repository quality gates, all `131` automated tests (`90%` combined statement+branch coverage) pass on CPU, uninstrumented `40,000 × 25 × 30` synthetic scoring completes in **`21.83s` median (`1,831.95 rec/s`)**, and `22.46B` Monte Carlo simulations validate per-horizon Gamma–Poisson calibration while transparently documenting overdispersion boundaries (`STATISTICAL_CALIBRATION_AUDIT.md`) and awaiting Round 2 human-adjudicated labels (`NOT EVALUATED — NO VALID RT-05 LABELS`).
 
 ---
 
@@ -17,7 +19,7 @@ Feedback Engine separates **what happened** (issue classification), **how urgent
 1. **Disjointed Channels Hide Corroboration:** A warm freezer reported by one customer in a Tamil app review, one shopper on an English web review, and one employee on Hinglish WhatsApp may look like three minor isolated entries in separate spreadsheets—yet together they signal an acute cold-chain outage.
 2. **Unequal Store Exposure Distorts Raw Counts:** A `10,000 sq ft` flagship store naturally generates far more daily feedback than a `450 sq ft` express store. Judging risk purely on raw count misses sudden failures in smaller outlets and floods flagship managers with routine background noise.
 3. **Sentiment Is Not Operational Actionability:** *"Worst store ever!!"* is strongly negative sentiment (`LOW` actionability if no fault is specified), whereas *"pos machine hang hotoy card swipe fail zhala counter 1 var"* identifies an actionable `Billing_POS_Failure` for `Digital` ops.
-4. **High-Severity Risks Cannot Wait for statistical Volume:** Exposed electrical wiring, allergen contamination claims, foul hygiene odors, or staff misconduct must surface immediately at `volume = 1`, marked explicitly as `UNVERIFIED` pending human triage rather than auto-confirmed.
+4. **High-Severity Risks Cannot Wait for Statistical Volume:** Exposed electrical wiring, allergen contamination claims, foul hygiene odors, or staff misconduct must surface immediately at `volume = 1`, marked explicitly as `UNVERIFIED` pending human triage rather than auto-confirmed.
 
 ---
 

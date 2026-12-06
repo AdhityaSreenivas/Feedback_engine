@@ -12,13 +12,23 @@
 
 *A multilingual Voice-of-Store intelligence platform turning noisy retail feedback across reviews, app ratings, store-staff chat, and call transcripts into `volume = 1` safety triage alerts, exposure-adjusted anomaly signals, five-team work queues, and 1-page regional action briefs.*
 
-[Quick Start](#installation-and-quick-start) · [Judging Scorecard](#judging-and-verification-scorecard-rt-05) · [How It Works](#how-it-works) · [Methodology](docs/METHODOLOGY.md) · [Dashboard Showcase](#dashboard-showcase) · [Evaluation](#evaluation-and-validation) · [Documentation](docs/PROJECT_OVERVIEW.md)
+[Quick Start](#installation-and-quick-start) · [Project Description](#project-description) · [Judging Scorecard](#judging-and-verification-scorecard-rt-05) · [How It Works](#how-it-works) · [Methodology](docs/METHODOLOGY.md) · [Dashboard Showcase](#dashboard-showcase) · [Evaluation](#evaluation-and-validation) · [Documentation](docs/PROJECT_OVERVIEW.md)
 
 </div>
 
 ---
 
-For regional retail operators, quality/safety teams, and ML engineers, **Feedback Engine** solves a practical operational blind spot: customer and store-staff feedback arrives across four disconnected channels in multiple languages and shorthand, making it hard to separate isolated rants from systemic failures or catch urgent safety hazards early. Rather than relying on generic sentiment scores or naive raw complaint counts, Feedback Engine pairs an independent `volume = 1` safety policy guardrail with calibrated multi-head classifiers and exposure-normalised Gamma–Poisson / Negative Binomial / CUSUM statistical monitoring—keeping every alert traceable back to raw evidence and human verification.
+## Project Description
+
+Multi-format retail networks receive tens of thousands of feedback signals every reporting cycle across four disconnected channels—**public web reviews**, **mobile app ratings**, **internal store-staff chat (`staff_whatsapp`)**, and **call-centre transcripts**—mixed across **English, Hinglish, Hindi, Marathi, and Tamil**, complete with operational shorthand (`frzr`, `chlr`, `wshrm`), typos, emojis, and truncated snippets. Conventional sentiment dashboards fail retail operations in three costly ways: (1) they conflate non-actionable customer venting with diagnosable faults, (2) they rank issues by raw volume—so high-footfall flagship stores drown out sharp outbreaks in smaller express outlets, and (3) they force urgent `volume = 1` physical hazards, undeclared allergens, pest contamination, or staff misconduct to wait behind statistical volume thresholds or get buried in unrouted spreadsheets.
+
+**Feedback Engine** is a PyTorch-free-core, deterministic, and statistically calibrated **Voice-of-Store Intelligence Platform** (`ZENITH'26 RT-05`) that turns noisy 4-channel feedback directly into prioritized operational action while keeping every escalation traceable to immutable source evidence:
+
+- **Zero-Loss Multilingual Normalisation & Identity-Aware Deduplication:** Preserves `raw_text` byte-for-byte while repairing typos/shorthand (`rapidfuzz`), isolating confirmed duplicate re-ingestions (`CONFIRMED_DUPLICATE`) and forwards (`CROSS_CHANNEL_COPY`) from genuine multi-witness corroboration (`INDEPENDENT_IDENTICAL`) and unverified repeat candidates (`DUPLICATE_CANDIDATE`).
+- **Parallel `Volume = 1` Policy Guardrail (`guardrail.py`):** Evaluates `physical_safety`, `allergens`, `hygiene`, and `staff_misconduct` independently of ML volume counts with clause-aware directional negation suppression, quoted-denial retention, policy-domain routing overrides, and mandatory `UNVERIFIED` human-triage hold.
+- **Separated Three-Head Operational ML + Chronological Calibration (`classifier.py`):** Predicts `issue_type`, operational `pred_severity`, and `P(actionable)` independently using Char `3–5` + Word `1–2` TF-IDF + metadata scalars calibrated strictly on a chronological `20%` training tail (`sigmoid`), while keeping frozen `google/muril-base-cased` strictly opt-in behind identical leakage-free split harnesses.
+- **Exposure-Normalized Multi-Detector Surveillance (`anomaly/`):** Evaluates the complete pre-defined `store × category` hypothesis grid over a 14-day horizon using hierarchical Empirical Bayes Gamma–Poisson baselines (`store_size`/exposure weighted + weekday adjusted + 3-day guard band), exact Negative Binomial predictive burst tails, Poisson LLR-CUSUM drift detection, adaptive Besag–Clifford (`h = 25`) sequential Monte Carlo calibration, and Benjamini–Yekutieli FDR control (`q_BY <= 0.05`).
+- **Closed-Loop Five-Team Operations Control Room & Print-Ready Briefs:** Dispatches deterministic queues to `Store Ops`, `Supply Chain`, `Merchandising`, `Digital`, and `HR` across a 7-page Streamlit UI and 1:1 reconciled 1-page ReportLab regional PDF briefs—verified end-to-end on synthetic/audit suites (`131/131` passing tests, `90%` branch coverage, `21.83s` uninstrumented `40k × 25 × 30` CPU scoring at `1,831.95 rec/s`, and `22.46B` Monte Carlo calibration draws under Gate 2), with real Round 2 `RT-05` classifier accuracy explicitly gated (`NOT EVALUATED — NO VALID RT-05 LABELS`) until official organiser labels arrive.
 
 | Project Attribute | Verified Details |
 |---|---|
@@ -56,6 +66,7 @@ Every row below maps core `RT-05` engineering requirements directly to implement
 
 ## Table of Contents
 
+- [Project Description](#project-description)
 - [Judging and Verification Scorecard (`RT-05`)](#judging-and-verification-scorecard-rt-05)
 - [Problem](#the-problem)
 - [Solution](#the-solution)

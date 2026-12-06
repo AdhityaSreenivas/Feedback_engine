@@ -6,10 +6,10 @@
 
 ## 1. Repository About Description
 
-Suggested GitHub **About → Description** (`156` characters, concise & factual):
+Applied GitHub **About → Description** (`267` characters, concise & factual — within GitHub's `350`-character cap):
 
 ```text
-Voice-of-Store Intelligence Platform turning multilingual retail feedback into safety alerts, statistical anomaly signals, and operational action briefs.
+Multilingual Voice-of-Store platform (EN/Hinglish/HI/MR/TA): vol=1 safety triage, exposure-normalized Gamma-Poisson/NegBin/CUSUM anomaly detection (BY FDR <= 0.05), 5-team routing & PDF briefs. 21.8s/40k CPU (1,832 rec/s), 131 tests (90% branch cov), 22.46B MC draws.
 ```
 
 ---
