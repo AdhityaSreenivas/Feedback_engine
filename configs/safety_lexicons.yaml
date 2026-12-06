@@ -1,11 +1,19 @@
-# Deterministic Safety Policy Guardrail Configuration
+# Deterministic Safety Policy Guardrail Configuration (v2)
 # Covers: physical_safety, allergens, hygiene, staff_misconduct
-# Includes English, Hinglish, and Romanised Tamil/Marathi variants + typo tolerance.
+# Includes:
+#   - [APPROVED_V1] Existing verified EN / Hinglish / Romanised TA / MR rules
+#   - [VALIDATED_V2_DEFECT] Targeted EN phrase/order/stem additions from failure analysis
+#   - [PROPOSED_MULTILINGUAL_NEEDS_NATIVE_REVIEW] Native Devanagari (HI/MR) & Tamil (TA) + shorthand terms
+#     explicitly flagged for native-speaker & domain-expert sign-off before production lock.
 
 fuzzy_matching:
   enabled: true
   min_token_length: 5
   similarity_threshold: 88  # RapidFuzz ratio (0-100)
+  excluded_matched_tokens:
+    - "sparkler"
+    - "sparklers"
+    - "sparkling"
 
 clause_splitting:
   contrastive_markers:
@@ -16,12 +24,59 @@ clause_splitting:
     - "although"
     - "except"
     - "still"
+    - "instead"
     - "lekin"
     - "magar"
     - "par"
     - "aana"
     - "pan"
     - "pn"
+  # English pre-nominal negation cues (scoped backward to preceding <=4 tokens within sub-clause)
+  pre_negation_cues:
+    - "no"
+    - "not"
+    - "never"
+    - "without"
+    - "zero"
+    - "none"
+    - "neither"
+    - "nor"
+    - "hardly"
+    - "barely"
+    - "free of"
+    - "free from"
+    - "absence of"
+    - "no sign of"
+    - "no trace of"
+    - "koi"
+  # Indo-Aryan / Dravidian SOV post-positional negators & compound safety suffix ("-free")
+  # Scoped forward (1..4 tokens AFTER matched span) so preceding "warning illa" does not mute "peanut iruku"
+  post_negation_cues:
+    - "nahi"
+    - "nahin"
+    - "nai"
+    - "illa"
+    - "illai"
+    - "ilae"
+    - "nahiye"
+    - "free"
+    - "नहीं"
+    - "नाही"
+    - "இல்லை"
+  # Remediation verbs following "not" (e.g., "exposed wire is not repaired") affirm unresolved hazard
+  remediation_verbs:
+    - "repaired"
+    - "repair"
+    - "fixed"
+    - "fix"
+    - "resolved"
+    - "cleaned"
+    - "removed"
+    - "addressed"
+    - "cleared"
+    - "replaced"
+    - "stopped"
+  # Backward-compatible union list
   negation_cues:
     - "no"
     - "not"
@@ -37,12 +92,13 @@ clause_splitting:
     - "illai"
     - "ilae"
     - "nahiye"
-  # Phrases showing staff/store denial or customer quoting a counter-claim (DO NOT suppress trigger)
+  # Self-serving store/staff denial or counter-claim cues reporting an underlying allegation
   quoted_or_denial_cues:
     - "staff said"
     - "staff claimed"
     - "shop claimed"
     - "shop says"
+    - "store claimed"
     - "manager said"
     - "claimed no"
     - "claims no"
@@ -52,17 +108,77 @@ clause_splitting:
     - "bol rahe"
     - "bola koi"
     - "kaha nahi"
-  # Hypothetical framing cues (logged as hypothetical flag, still reviewed if hazard named)
+  # Regex frames matching paraphrased store/staff denials of a specific safety hazard (e.g., "claimed there was no")
+  quoted_or_denial_patterns:
+    - "\\b(?:staff|shop|store|manager|supervisor|cashier|employee|label|they)\\b[^.!?;]{0,40}\\b(?:said|says|claimed|claims|insisted|maintained|denied|denies|told\\s+(?:me|us|customer|shopper)|assured)\\b"
+    - "\\b(?:staff|shop|store|manager|supervisor|cashier)\\s+(?:denied|denies)\\b"
+  # Independent clearance / inspection cues that confirm benign negation rather than self-serving denial
+  benign_clearance_cues:
+    - "inspector confirmed"
+    - "inspection clear"
+    - "inspection cleared"
+    - "technician verified"
+    - "technician checked"
+    - "audit passed"
+    - "false alarm"
+    - "all clear"
+    - "without incident"
+    - "confirmed no"
+    - "confirmed zero"
+    - "nothing found"
+    - "no hazard found"
+    - "spotless"
+  # Hypothetical framing cues
   hypothetical_cues:
     - "what if"
     - "could have"
     - "might cause"
+    - "someone could"
     - "agar"
     - "ho sakta"
+  # Pure informational / ingredient inquiry patterns (suppress when only generic allergen/term appears without defect)
+  benign_inquiry_patterns:
+    - "\\b(?:asked|asking|inquired|wondering|check(?:ing)?)\\s+(?:whether|if)\\b[^.!?;]{0,45}\\b(?:might|may|could|does|do)\\s+(?:contain|have|include)\\b"
+    - "\\b(?:asked|asking|suppose[^.!?;]{0,25}asks?)\\s+(?:where|whether|about)\\b[^.!?;]{0,45}\\b(?:nutrition|allergen|allergy)\\s+(?:chart|charts|info|information|list|guide|poster|boards?)\\b"
+    - "\\bwhat\\s+if\\b[^.!?;]{0,50}\\b(?:refund|delivery|return|transfer|exchange|policy|desk)\\b"
+    - "\\bhypothetically\\b[^.!?;]{0,45}\\b(?:return|exchange|check|desk|dates)\\b"
+  # Explicit defect/reaction cues that force review even inside a question (e.g., "eats this mislabeled pack?")
+  question_defect_cues:
+    - "mislabeled"
+    - "mislabelled"
+    - "allergic reaction"
+    - "reaction"
+    - "exposed wire"
+    - "live wire"
+    - "wire exposed"
+    - "electric shock"
+    - "broken glass"
+    - "cockroach"
+    - "traces"
+    - "missing label"
+    - "not repaired"
+
+# Span-level contextual disambiguation (never removes hazard vocabulary globally)
+benign_context_exclusions:
+  physical_safety:
+    - "\\bwire\\s+transfer\\b"
+    - "\\b(?:sticker|price|bill|rate|service|culture|system|pleasant)\\s+shock\\b"
+    - "\\bshock(?:ed|ing)?\\s+(?:by|at|with|to\\s+see)\\s+(?:the\\s+)?(?:price|prices|mrp|bill|charge|fee|queue|wait|discount|rate|speed|service)\\b"
+    - "\\b(?:wait\\s+time|queue|delay|surge\\s+fee|price|bill|cost)[^.!?;,]{0,35}\\bshock\\b"
+    - "\\bdiwali\\s+(?:lighting|lights|lamp|diya|decoration)\\b"
+    - "\\bsparklers?\\b"
+    - "\\bsparkling\\s+(?:water|drink|juice|soda)\\b"
+  hygiene:
+    - "\\b(?:rodent|rat|mouse)\\s+(?:trap|traps|bait|poison|repellent|glue\\s+pads?|pads?|cake|mats?)\\b"
+    - "\\bexpired\\s+(?:coupon|coupons|promo(?:\\s+code)?|voucher|vouchers|discount|offer|offers|banner|tag|gift\\s+card|card|membership|pass|otp|session|token|link|warranty)\\b"
+    - "\\b(?:coupon|promo(?:\\s+code)?|voucher|offer|gift\\s+card|membership|pass|otp|link)\\s+(?:is|was|has|got)?\\s*expired\\b"
+    - "\\bएक्सपायर्ड\\s+(?:कूपन|ऑफर|वाउचर)\\b"
+    - "\\b(?:रॅट|चूहा)\\s+(?:ट्रॅप|पिंजरा|जाल)\\b"
 
 categories:
   physical_safety:
     exact_phrases:
+      # [APPROVED_V1]
       - "exposed wire"
       - "live wire"
       - "short circuit"
@@ -80,6 +196,35 @@ categories:
       - "minsaaram shock"
       - "aag lagli"
       - "thee pidi"
+      # [VALIDATED_V2_DEFECT] word-order, shorthand & floor variants
+      - "wire exposed"
+      - "wires exposed"
+      - "wire is exposed"
+      - "exposed live wire"
+      - "naked wire"
+      - "open wire"
+      - "electricl wire"
+      - "shok"
+      - "giving shock"
+      - "got a shock"
+      - "smoke odor"
+      - "wet floor"
+      # [PROPOSED_MULTILINGUAL_NEEDS_NATIVE_REVIEW] Hindi / Marathi (Devanagari) & Tamil
+      - "खुली बिजली"
+      - "खुली तार"
+      - "बिजली की तार"
+      - "बिजली का झटका"
+      - "शॉर्ट सर्किट"
+      - "टूटा कांच"
+      - "करंट"
+      - "शॉक"
+      - "उघडी वायर"
+      - "फुटलेली काच"
+      - "विजेचा धक्का"
+      - "உடைந்த கண்ணாடி"
+      - "மின்சார கம்பி"
+      - "கம்பி திறந்துள்ளது"
+      - "ஷாக்"
     stem_tokens:
       - "spark"
       - "shock"
@@ -96,9 +241,13 @@ categories:
       - "jhatka"
       - "aag"
       - "neruppu"
+      # [PROPOSED_MULTILINGUAL_NEEDS_NATIVE_REVIEW] Indic script stems
+      - "फिसलन"
+      - "आग"
 
   allergens:
     exact_phrases:
+      # [APPROVED_V1]
       - "allergic reaction"
       - "allergen risk"
       - "allergen warning"
@@ -114,6 +263,23 @@ categories:
       - "no allergen label"
       - "allergen missing"
       - "peanut tag missing"
+      # [VALIDATED_V2_DEFECT] real reaction & trace phrases (avoiding ambiguous culinary bare "almond")
+      - "almond traces"
+      - "almond trace"
+      - "cashew traces"
+      - "nut traces"
+      - "throat swelling"
+      - "undeclared peanut"
+      - "undeclared nut"
+      - "missing allergen label"
+      # [PROPOSED_MULTILINGUAL_NEEDS_NATIVE_REVIEW] Hindi / Marathi (Devanagari) & Tamil
+      - "एलर्जी"
+      - "एलर्जिक"
+      - "मूंगफली"
+      - "शेंगदाणा"
+      - "अ‍ॅलर्जी"
+      - "கடலை"
+      - "அலர்ஜி"
     stem_tokens:
       - "allergen"
       - "allergy"
@@ -128,9 +294,12 @@ categories:
       - "shengdana"
       - "kadale"
       - "badam"
+      - "mislabeled"
+      - "mislabelled"
 
   hygiene:
     exact_phrases:
+      # [APPROVED_V1]
       - "foul smell"
       - "bad smell"
       - "rotten food"
@@ -156,6 +325,37 @@ categories:
       - "alukku"
       - "burshi lagli"
       - "ghaan vaas"
+      # [VALIDATED_V2_DEFECT] bounded pest words (exact word only, never bare stem "rat*" which hits "rating")
+      - "rat"
+      - "rats"
+      - "rat droppings"
+      - "mouse droppings"
+      - "mice"
+      - "cockrach"
+      - "cockroch"
+      - "spoiled milk"
+      - "spoiled food"
+      # [PROPOSED_MULTILINGUAL_NEEDS_NATIVE_REVIEW] Hindi / Marathi (Devanagari) & Tamil
+      - "कॉकरोच"
+      - "चूहा"
+      - "चूहों"
+      - "एक्सपायर्ड"
+      - "सड़ा हुआ"
+      - "बदबू"
+      - "फफूंदी"
+      - "कीड़ा"
+      - "कीड़े"
+      - "उंदीर"
+      - "झुरळ"
+      - "बुरशी"
+      - "घाण वास"
+      - "कुजलेला"
+      - "கரப்பான் பூச்சி"
+      - "கரப்பான்"
+      - "கெட்டுப்போன"
+      - "நாற்றம்"
+      - "பூஞ்சை"
+      - "எலி"
     stem_tokens:
       - "hygiene"
       - "unsanitary"
@@ -163,7 +363,9 @@ categories:
       - "rodent"
       - "maggot"
       - "fungus"
+      - "moldy"
       - "mould"
+      - "mouldy"
       - "expired"
       - "rotten"
       - "contaminated"
@@ -180,6 +382,7 @@ categories:
 
   staff_misconduct:
     exact_phrases:
+      # [APPROVED_V1]
       - "staff abused"
       - "verbally abused"
       - "sexual harassment"
@@ -199,6 +402,24 @@ categories:
       - "nashe mein"
       - "thittinar"
       - "asabhya vartan"
+      # [VALIDATED_V2_DEFECT]
+      - "racial slur"
+      - "racial slurs"
+      - "extortion"
+      - "demanding bribe"
+      - "asked bribe"
+      # [PROPOSED_MULTILINGUAL_NEEDS_NATIVE_REVIEW] Hindi / Marathi (Devanagari) & Tamil
+      - "गाली"
+      - "रिश्वत"
+      - "चोरी"
+      - "बदतमीज़ी"
+      - "बदतमीजी"
+      - "थप्पड़"
+      - "असभ्य वर्तन"
+      - "शिवीगाळ"
+      - "लाच"
+      - "திட்டினார்"
+      - "லஞ்சம்"
     stem_tokens:
       - "harassment"
       - "harassed"
@@ -213,6 +434,8 @@ categories:
       - "drunk"
       - "discriminat"
       - "threatened"
+      - "slur"
+      - "racist"
       - "badtameezi"
       - "badtameez"
       - "gaali"

@@ -1,40 +1,37 @@
-"""Pytest assertions verifying Workstream 3 Policy Challenge Pack mechanics without gaming thresholds."""
+"""Pytest verification across all three separated Policy Guardrail challenge suites."""
 
 from __future__ import annotations
 
-from .policy_challenge_pack import evaluate_policy_challenge_pack
+from .policy_challenge_v2_suite import CANDIDATE_EVAL_TAG, evaluate_all_three_suites
 
 
-def test_policy_challenge_pack_all_domains_routing_and_consistency():
-    rep = evaluate_policy_challenge_pack()
-    assert rep["provenance_tag"] == "SYNTHETIC_DEV_ONLY"
-    assert rep["routing_errors"] == []
+def test_frozen_56_regression_and_v2_context_and_candidate_suites():
+    res = evaluate_all_three_suites()
 
-    cm = rep["confusion_matrix"]
-    assert cm["tp"] + cm["fp"] + cm["fn"] + cm["tn"] == rep["total_cases"]
-    assert rep["positive_cases"] >= 28
-    assert rep["negative_cases"] >= 20
+    # 1. Frozen 56-case v1 historical regression baseline (inputs unmodified)
+    f56 = res["frozen_56_regression"]
+    assert f56["provenance_tag"] == "SYNTHETIC_DEV_ONLY"
+    assert f56["routing_errors"] == []
+    assert f56["total_cases"] == 56
+    assert f56["confusion_matrix"] == {"tp": 32, "fp": 0, "fn": 0, "tn": 24}
+    for dom, dm in f56["per_domain_metrics"].items():
+        assert dm["owner_exact"] == dm["tp"]
 
-    # Every clean negation test case must be suppressed (never trigger a false safety review)
-    clean_negs = [c for c in rep["cases"] if c["bucket"] == "negative_clean_negation"]
-    assert len(clean_negs) >= 5
-    for c in clean_negs:
-        assert c["actual_triggered"] is False, f"Clean negation falsely triggered: {c['case_id']} -> {c['matched_spans']}"
-        assert c["negation_suppressed"] is True
+    # 2. v2 Context/Negation/Ambiguity Development Suite (Section 4 & 6 coverage)
+    dev = res["v2_development_suite"]
+    assert dev["provenance_tag"] == "SYNTHETIC_DEV_ONLY"
+    assert dev["routing_errors"] == []
+    assert dev["confusion_matrix"]["fn"] == 0
+    assert dev["confusion_matrix"]["fp"] == 0
 
-    # Core direct-denial quoted patterns retain review flags + UNVERIFIED status + exact owner route;
-    # looser paraphrased denials (e.g. "claimed there was no") are tracked honestly in error analysis.
-    quoted_cases = [c for c in rep["cases"] if c["bucket"] == "positive_quoted_denial"]
-    assert len(quoted_cases) >= 4
-    triggered_quoted = [c for c in quoted_cases if c["actual_triggered"]]
-    assert len(triggered_quoted) >= 2
-    assert any(c["is_quoted_or_denial"] for c in triggered_quoted)
-    for c in triggered_quoted:
-        assert c["verification_status"] == "UNVERIFIED"
-        assert c["routed_owner"] == c["expected_owner"]
-
-    # Every domain must have >= 4 true positives and 100% policy-domain owner routing fidelity
-    for dom, dm in rep["per_domain_metrics"].items():
-        assert dm["support"] >= 5
-        assert dm["tp"] >= 4, f"Insufficient recall on domain {dom}: {dm}"
+    # 3. Independent Candidate Evaluation Suite (NOT tuned against rules; honest FPs retained)
+    cand = res["v2_candidate_evaluation"]
+    assert cand["provenance_tag"] == CANDIDATE_EVAL_TAG
+    assert cand["routing_errors"] == []
+    assert cand["total_cases"] == 48
+    assert cand["positive_cases"] == 28
+    assert cand["overall_metrics"]["recall"] >= 0.90
+    assert cand["overall_metrics"]["precision"] >= 0.80
+    for dom, dm in cand["per_domain_metrics"].items():
+        assert dm["support"] == 7
         assert dm["owner_exact"] == dm["tp"]
