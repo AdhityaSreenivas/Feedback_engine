@@ -9,6 +9,7 @@ from .baseline import (
     estimate_weekday_factors,
     expected_daily_rate,
     prepare_heldout_warmup_counts,
+    resolve_exposure_weights_with_provenance,
     validate_historical_baseline,
 )
 from .detectors import (
@@ -45,6 +46,7 @@ __all__ = [
     "negbin_posterior_predictive_params",
     "plugin_poisson_burst_p_value_approximate",
     "prepare_heldout_warmup_counts",
+    "resolve_exposure_weights_with_provenance",
     "rolling_window_burst_series",
     "simulate_in_control_false_alarm_rate",
     "validate_historical_baseline",

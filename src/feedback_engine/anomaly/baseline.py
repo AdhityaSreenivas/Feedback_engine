@@ -40,22 +40,106 @@ class WarmupAuditRecord:
     is_heldout_store_warmup: bool
 
 
+_ALLOWED_EXPOSURE_FIELDS = frozenset({"store_size", "transaction_count", "footfall_count", "exposure_weight"})
+
+
+def resolve_exposure_weights_with_provenance(
+    stores: list[StoreMasterRecord],
+    exposure_cfg: dict[str, Any],
+) -> tuple[dict[str, float], dict[str, Any]]:
+    """Compute relative exposure weights w_s and return explicit exposure provenance.
+
+    Rules enforcing operational rigor:
+    - Never silently mix `exposure_weight` and raw proxy/metric fields across subsets of stores.
+    - Never substitute missing or invalid values on one store with a different exposure metric
+      without an explicit documented conversion.
+    """
+    if not stores:
+        raise ValueError("store_master cannot be empty when computing exposure weights.")
+
+    configured_field = str(exposure_cfg.get("exposure_field", "store_size") or "store_size").strip()
+    if configured_field not in _ALLOWED_EXPOSURE_FIELDS:
+        raise ValueError(
+            f"Unsupported configured exposure_field {configured_field!r}. "
+            f"Expected one of {sorted(_ALLOWED_EXPOSURE_FIELDS)}."
+        )
+
+    explicit_flags = [s.exposure_weight is not None for s in stores]
+    if any(explicit_flags) and not all(explicit_flags):
+        missing_exp = [s.store_id for s in stores if s.exposure_weight is None]
+        raise ValueError(
+            f"Inconsistent exposure_weight across store_master: missing on store(s) {missing_exp[:10]}. "
+            "Refusing to mix direct exposure_weight with another exposure measure without explicit conversion."
+        )
+
+    if all(explicit_flags) or configured_field == "exposure_weight":
+        raw_vals = [float(s.exposure_weight) if s.exposure_weight is not None else 0.0 for s in stores]
+        if any(v <= 0.0 for v in raw_vals):
+            raise ValueError("All exposure_weight values must be positive.")
+        weights = {s.store_id: float(s.exposure_weight) for s in stores if s.exposure_weight is not None}
+        w_vals = np.asarray(list(weights.values()), dtype=np.float64)
+        provenance = {
+            "exposure_variable_used": "exposure_weight",
+            "configured_exposure_field": configured_field,
+            "is_proxy": False,
+            "exposure_units": str(exposure_cfg.get("exposure_units", "explicit_exposure_weight")),
+            "normalization": "direct_supplied_weight",
+            "store_count": len(stores),
+            "min_raw_value": float(np.min(w_vals)),
+            "max_raw_value": float(np.max(w_vals)),
+            "min_weight": float(np.min(w_vals)),
+            "max_weight": float(np.max(w_vals)),
+            "mean_weight": float(np.mean(w_vals)),
+        }
+        return weights, provenance
+
+    missing_or_invalid = [
+        s.store_id
+        for s in stores
+        if getattr(s, configured_field, None) is None or float(getattr(s, configured_field)) <= 0.0
+    ]
+    if missing_or_invalid:
+        raise ValueError(
+            f"Configured exposure_field {configured_field!r} is missing or non-positive on store(s) "
+            f"{missing_or_invalid[:10]}. Refusing to combine incomparable exposure fields."
+        )
+
+    raw_vals = np.asarray([float(getattr(s, configured_field)) for s in stores], dtype=np.float64)
+    mean_val = float(np.mean(raw_vals))
+    if mean_val <= 0.0:
+        raise ValueError(f"Mean {configured_field!r} exposure value must be positive.")
+
+    weights = {s.store_id: float(getattr(s, configured_field)) / mean_val for s in stores}
+    w_vals = np.asarray(list(weights.values()), dtype=np.float64)
+    is_proxy = bool(exposure_cfg.get("is_proxy", configured_field == "store_size")) if configured_field == "store_size" else bool(exposure_cfg.get("is_proxy", False))
+    provenance = {
+        "exposure_variable_used": configured_field,
+        "configured_exposure_field": configured_field,
+        "is_proxy": is_proxy,
+        "exposure_units": str(
+            exposure_cfg.get(
+                "exposure_units",
+                "relative_size_proxy" if configured_field == "store_size" else f"relative_{configured_field}",
+            )
+        ),
+        "normalization": "relative_to_cohort_mean",
+        "store_count": len(stores),
+        "min_raw_value": float(np.min(raw_vals)),
+        "max_raw_value": float(np.max(raw_vals)),
+        "min_weight": float(np.min(w_vals)),
+        "max_weight": float(np.max(w_vals)),
+        "mean_weight": float(np.mean(w_vals)),
+    }
+    return weights, provenance
+
+
 def compute_store_exposure_weights(
     stores: list[StoreMasterRecord],
     exposure_cfg: dict[str, Any],
 ) -> dict[str, float]:
-    """Compute normalized exposure proxy weight w_s = E_s / mean(E) from store_master."""
-    if not stores:
-        raise ValueError("store_master cannot be empty when computing exposure weights.")
-    field = exposure_cfg.get("exposure_field", "store_size")
-    raw_vals = [float(getattr(s, field)) for s in stores]
-    mean_val = float(np.mean(raw_vals))
-    if mean_val <= 0.0:
-        raise ValueError("Mean store exposure proxy must be positive.")
-    return {
-        s.store_id: (s.exposure_weight if s.exposure_weight is not None else float(getattr(s, field)) / mean_val)
-        for s in stores
-    }
+    """Compute normalized exposure weight w_s = E_s / mean(E) from store_master."""
+    weights, _ = resolve_exposure_weights_with_provenance(stores, exposure_cfg)
+    return weights
 
 
 def estimate_weekday_factors(

@@ -20,6 +20,7 @@ import polars as pl
 from polars.exceptions import PolarsError
 from pydantic import ValidationError
 
+from feedback_engine.anomaly.baseline import resolve_exposure_weights_with_provenance
 from feedback_engine.annotation.workflow import validate_not_sentiment_label
 from feedback_engine.config import EngineConfig
 from feedback_engine.contracts import RawRecord, SourceChannel, StoreMasterRecord
@@ -48,8 +49,16 @@ OPTIONAL_FEEDBACK_COLUMNS = (
     "issue_type",
 )
 
-REQUIRED_STORE_COLUMNS = ("store_id", "region", "store_size")
-OPTIONAL_STORE_COLUMNS = ("store_format", "city_tier", "exposure_weight")
+REQUIRED_STORE_COLUMNS = ("store_id", "region")
+EXPOSURE_STORE_COLUMNS = ("store_size", "transaction_count", "footfall_count", "exposure_weight")
+OPTIONAL_STORE_COLUMNS = (
+    "store_size",
+    "store_format",
+    "city_tier",
+    "exposure_weight",
+    "transaction_count",
+    "footfall_count",
+)
 
 
 def is_synthetic_provenance(provenance_tag: Optional[str]) -> bool:
@@ -250,6 +259,8 @@ def validate_round2_dataset(
     seen_stores: set[str] = set()
 
     store_missing_req = [c for c in REQUIRED_STORE_COLUMNS if c not in store_schema]
+    if store_rows and not any(c in store_schema for c in EXPOSURE_STORE_COLUMNS):
+        store_missing_req.append("exposure(store_size|transaction_count|footfall_count|exposure_weight)")
     store_present_opt = [c for c in OPTIONAL_STORE_COLUMNS if c in store_schema]
 
     if not store_rows:
@@ -273,6 +284,17 @@ def validate_round2_dataset(
                     ValidationFinding(idx, "rejected", "INVALID_STORE_ROW", raw_sid or None, "store_master", str(exc).splitlines()[0])
                 )
 
+    exposure_provenance: dict[str, Any] = {}
+    if valid_stores:
+        try:
+            _, exposure_provenance = resolve_exposure_weights_with_provenance(
+                valid_stores, cfg.exposure if cfg is not None else {}
+            )
+        except ValueError as exc:
+            store_findings.append(
+                ValidationFinding(-1, "rejected", "INCONSISTENT_EXPOSURE_MEASURE", None, "exposure", str(exc))
+            )
+
     fb_missing_req = [c for c in REQUIRED_FEEDBACK_COLUMNS if c not in fb_schema]
     fb_present_opt = [c for c in OPTIONAL_FEEDBACK_COLUMNS if c in fb_schema]
     fb_known_cols = set(REQUIRED_FEEDBACK_COLUMNS) | set(OPTIONAL_FEEDBACK_COLUMNS)
@@ -294,6 +316,30 @@ def validate_round2_dataset(
             ValidationFinding(-1, "recoverable", "APPLIED_COLUMN_ALIAS", None, dst_c, f"Mapped column {src_c!r} -> {dst_c!r}.")
         )
     warning_count = 0
+    if store_extra_cols:
+        warning_count += 1
+        store_findings.append(
+            ValidationFinding(
+                -1,
+                "warning",
+                "UNMAPPED_EXTRA_COLUMNS",
+                None,
+                "store_master",
+                f"Unmapped store_master columns retained as unparsed extras (no silent inference): {store_extra_cols}",
+            )
+        )
+    if fb_extra_cols:
+        warning_count += 1
+        fb_findings.append(
+            ValidationFinding(
+                -1,
+                "warning",
+                "UNMAPPED_EXTRA_COLUMNS",
+                None,
+                "feedback",
+                f"Unmapped feedback columns retained as unparsed extras (no silent inference): {fb_extra_cols}",
+            )
+        )
     rejected_row_indices: set[int] = set()
     raw_language_vals: Counter[str] = Counter()
     all_provenances: list[str] = []
@@ -591,7 +637,10 @@ def validate_round2_dataset(
             "error": provenance_error,
             **provenance_status,
         },
-        "data_quality": quality_summary,
+        "data_quality": {
+            **quality_summary,
+            "exposure_provenance": exposure_provenance,
+        },
         "findings_sample": [f.to_dict() for f in findings_all],
         "findings_truncated": (len(store_findings) + len(fb_findings)) > max_findings_logged,
     }

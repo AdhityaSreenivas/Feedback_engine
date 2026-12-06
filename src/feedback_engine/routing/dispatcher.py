@@ -85,6 +85,7 @@ def resolve_policy_domain_route(
 def validate_routing_configuration(
     routing_cfg: dict[str, Any],
     safety_cfg: dict[str, Any] | None = None,
+    taxonomy_cfg: dict[str, Any] | None = None,
 ) -> list[str]:
     """Return explicit configuration error messages for missing or invalid policy/issue routes."""
     errors: list[str] = []
@@ -92,18 +93,33 @@ def validate_routing_configuration(
     policy_routing = routing_cfg.get("policy_domain_routing")
     if not isinstance(policy_routing, dict) or not policy_routing:
         errors.append("Missing or empty 'policy_domain_routing' in department_routing.yaml.")
-        return errors
+    else:
+        expected_domains = (
+            list((safety_cfg or {}).get("categories", {}).keys())
+            or list(policy_routing.keys())
+        )
+        for dom in expected_domains:
+            owner = policy_routing.get(dom)
+            if not owner or (valid_owners and owner not in valid_owners):
+                errors.append(
+                    f"Policy domain {dom!r} lacks a valid owner in department_routing.yaml 'policy_domain_routing' (got {owner!r})."
+                )
 
-    expected_domains = (
-        list((safety_cfg or {}).get("categories", {}).keys())
-        or list(policy_routing.keys())
-    )
-    for dom in expected_domains:
-        owner = policy_routing.get(dom)
-        if not owner or (valid_owners and owner not in valid_owners):
-            errors.append(
-                f"Policy domain {dom!r} lacks a valid owner in department_routing.yaml 'policy_domain_routing' (got {owner!r})."
-            )
+    if taxonomy_cfg is not None:
+        issue_to_owner = routing_cfg.get("issue_to_owner")
+        if not isinstance(issue_to_owner, dict):
+            errors.append("Missing 'issue_to_owner' mapping in department_routing.yaml.")
+        else:
+            for item in taxonomy_cfg.get("issue_types", []):
+                iss_id = str(item.get("id", "")).strip()
+                if not iss_id:
+                    errors.append("Taxonomy entry in taxonomy.yaml has blank/missing 'id'.")
+                    continue
+                owner = issue_to_owner.get(iss_id)
+                if not owner or (valid_owners and owner not in valid_owners):
+                    errors.append(
+                        f"Taxonomy issue category {iss_id!r} lacks a valid owner in department_routing.yaml 'issue_to_owner' (got {owner!r})."
+                    )
     return errors
 
 

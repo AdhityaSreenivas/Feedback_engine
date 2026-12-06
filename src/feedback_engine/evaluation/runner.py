@@ -19,6 +19,7 @@ from feedback_engine.anomaly import (
     estimate_weekday_factors,
     expected_daily_rate,
     prepare_heldout_warmup_counts,
+    resolve_exposure_weights_with_provenance,
     rolling_window_burst_series,
     validate_historical_baseline,
 )
@@ -116,7 +117,7 @@ def run_level1_pipeline(
     fdr_alpha = float(cfg.stats.get("multiple_testing", {}).get("fdr_alpha", 0.05))
 
     # Stage 5: Gamma-Poisson baseline, NegBin burst, max-CUSUM, BY FDR over fixed horizon
-    exposure_weights = compute_store_exposure_weights(stores, cfg.exposure)
+    exposure_weights, exposure_provenance = resolve_exposure_weights_with_provenance(stores, cfg.exposure)
     eligible_events, warmup_audit = prepare_heldout_warmup_counts(
         records=raw_records,
         predictions=predictions,
@@ -365,6 +366,7 @@ def run_level1_pipeline(
         "n_anomaly_hypotheses": len(anomaly_signals),
         "n_escalations": len(escalations),
         "baseline_validation": validate_historical_baseline(baseline_val_obs),
+        "exposure_provenance": exposure_provenance,
         "inference_telemetry": infer_telemetry,
         "total_runtime_seconds": float(total_runtime),
         "brief_paths": {k: str(v) for k, v in brief_paths.items()},

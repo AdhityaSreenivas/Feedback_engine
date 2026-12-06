@@ -41,10 +41,20 @@ CHANNEL_ALIASES: dict[str, SourceChannel] = {
 }
 
 
-def _coerce_channel(value: str | SourceChannel) -> SourceChannel:
+def _coerce_channel(
+    value: str | SourceChannel,
+    custom_aliases: Optional[dict[str, str]] = None,
+) -> SourceChannel:
     if isinstance(value, SourceChannel):
         return value
     key = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+    if custom_aliases:
+        norm_custom = {
+            str(k).strip().lower().replace("-", "_").replace(" ", "_"): SourceChannel(str(v).strip().lower())
+            for k, v in custom_aliases.items()
+        }
+        if key in norm_custom:
+            return norm_custom[key]
     if key not in CHANNEL_ALIASES:
         raise ValueError(f"Unsupported source_channel: {value!r}")
     return CHANNEL_ALIASES[key]
@@ -59,13 +69,17 @@ def _make_immutable_record_id(row: dict, row_index: int) -> str:
     return "REC-" + hashlib.sha256(raw_seed.encode("utf-8")).hexdigest()[:16]
 
 
-def validate_raw_records(rows: Iterable[dict]) -> list[RawRecord]:
+def validate_raw_records(
+    rows: Iterable[dict],
+    *,
+    custom_channel_aliases: Optional[dict[str, str]] = None,
+) -> list[RawRecord]:
     """Validate incoming dicts into immutable RawRecord models, preserving raw_text byte-for-byte."""
     records: list[RawRecord] = []
     seen_ids: set[str] = set()
     for idx, row in enumerate(rows):
         payload = dict(row)
-        payload["source_channel"] = _coerce_channel(payload["source_channel"])
+        payload["source_channel"] = _coerce_channel(payload["source_channel"], custom_aliases=custom_channel_aliases)
         if not payload.get("record_id"):
             payload["record_id"] = _make_immutable_record_id(payload, idx)
         rec = RawRecord.model_validate(payload)
@@ -114,7 +128,12 @@ def read_tabular_file(
     suffix = fpath.suffix.lower()
     try:
         if suffix == ".csv":
-            df = pl.read_csv(fpath, try_parse_dates=False, n_rows=(max_rows + 1) if max_rows is not None else None)
+            df = pl.read_csv(
+                fpath,
+                try_parse_dates=False,
+                infer_schema_length=None,
+                n_rows=(max_rows + 1) if max_rows is not None else None,
+            )
         elif suffix == ".parquet":
             lf = pl.scan_parquet(fpath)
             row_cnt = int(lf.select(pl.len()).collect().item())
@@ -189,6 +208,8 @@ def persist_raw_artifacts(
         "store_format": pl.String,
         "city_tier": pl.String,
         "exposure_weight": pl.Float64,
+        "transaction_count": pl.Float64,
+        "footfall_count": pl.Float64,
     }
 
     rec_df = pl.DataFrame(rec_rows, schema=rec_schema)

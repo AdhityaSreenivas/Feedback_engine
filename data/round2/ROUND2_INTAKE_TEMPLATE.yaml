@@ -1,0 +1,99 @@
+# Organiser Round 2 Release Intake Manifest Template (RT-05)
+# IMPORTANT: All artifact paths, schema expectations, and release metadata below are
+# tentative placeholders ONLY. The official 40,000-record dataset, authoritative store
+# master, final taxonomy, human labels, and official evaluation script have NOT been
+# supplied yet. Never commit real organiser data files to Git (`data/round2/*` ignored).
+
+manifest_version: "round2-intake-template-v1"
+release_status: "AWAITING_ORGANISER_RELEASE"
+
+allowed_statuses:
+  - "Missing"
+  - "Received"
+  - "Validated"
+  - "Integrated"
+  - "Evaluated"
+
+governance:
+  do_not_commit_real_data_to_git: true
+  preserve_source_files_read_only: true
+  reject_synthetic_mixing_on_real_cutover: true
+
+release_metadata:
+  dataset_release_version: "TO_BE_SUPPLIED_BY_ORGANISER"
+  received_date_utc: null
+  source_checksum_sha256: null
+  licensing_and_usage_instructions: "TO_BE_SUPPLIED_BY_ORGANISER (confirm data handling, PII retention, and distribution limits before ingestion)"
+
+artifacts:
+  feedback_dataset:
+    status: "Missing"
+    required: true
+    path: "data/raw/TO_BE_SUPPLIED_feedback_dataset.parquet"
+    accepted_formats: [".parquet", ".csv", ".jsonl", ".ndjson"]
+    expected_role: "Multichannel, multilingual store feedback batch (~40,000 records expected, not guaranteed)"
+    config_targets: ["configs/eval.yaml:schema_mapping.feedback", "configs/eval.yaml:channel_aliases"]
+    notes: "Placeholder path only; preserve raw_text byte-for-byte without modifying source file."
+
+  store_master:
+    status: "Missing"
+    required: true
+    path: "data/raw/TO_BE_SUPPLIED_store_master.csv"
+    accepted_formats: [".csv", ".parquet", ".jsonl", ".ndjson"]
+    expected_role: "Authoritative store directory with region, format, size and/or direct exposure metrics"
+    config_targets: ["configs/eval.yaml:schema_mapping.store_master", "configs/exposure.yaml"]
+    notes: "Must cover every store_id appearing in feedback_dataset cleanly with zero duplicates."
+
+  issue_taxonomy:
+    status: "Missing"
+    required: true
+    path: "configs/taxonomy.yaml"
+    accepted_formats: [".yaml", ".yml", ".json"]
+    expected_role: "Final ~30-class operational issue list, descriptions, severity codes, and priors"
+    config_targets: ["configs/taxonomy.yaml"]
+    notes: "Currently holds 10-class dev placeholder schema (`PLACEHOLDER_DEV_SCHEMA_REPLACE_ON_ROUND2`)."
+
+  department_ownership_mapping:
+    status: "Missing"
+    required: true
+    path: "configs/department_routing.yaml"
+    accepted_formats: [".yaml", ".yml"]
+    expected_role: "Authoritative mapping from every official taxonomy issue category and safety policy domain to owning functions + approved SLA text"
+    config_targets: ["configs/department_routing.yaml"]
+    notes: "Editable non-hardcoded defaults exist for 10 dev categories + 4 safety domains."
+
+  exposure_footfall_or_transactions:
+    status: "Missing"
+    required: false
+    path: "data/raw/TO_BE_SUPPLIED_store_exposure_or_in_store_master"
+    accepted_formats: [".csv", ".parquet"]
+    expected_role: "True store exposure denominator (transaction_count, footfall_count, or pre-computed exposure_weight)"
+    config_targets: ["configs/exposure.yaml"]
+    notes: "Until supplied, `store_size` acts explicitly as a relative size proxy (`is_proxy: true`). Never mix incomparable exposure metrics."
+
+  human_reviewed_annotations:
+    status: "Missing"
+    required: false
+    path: "data/annotations/TO_BE_SUPPLIED_adjudicated_rt05.csv"
+    accepted_formats: [".csv", ".parquet"]
+    expected_role: "Dual-reviewed, adjudicated human RT-05 issue/severity/actionability ground truth"
+    config_targets: ["configs/eval.yaml"]
+    notes: "Required before `scripts/evaluate_model_candidates.py --mode evaluate` can claim real ML accuracy (`NOT EVALUATED — NO VALID RT-05 LABELS`)."
+
+  official_evaluation_script:
+    status: "Missing"
+    required: false
+    path: null
+    accepted_formats: [".py"]
+    expected_role: "Organiser scoring harness (`evaluate.py`) and prediction CLI/schema specification"
+    config_targets: ["configs/eval.yaml:official_evaluator"]
+    notes: "Configure `configs/eval.yaml:official_evaluator.evaluate_py_path` only after reading official script CLI & label schema."
+
+  data_dictionary:
+    status: "Missing"
+    required: false
+    path: "data/round2/TO_BE_SUPPLIED_data_dictionary.md"
+    accepted_formats: [".md", ".txt", ".pdf", ".json"]
+    expected_role: "Authoritative organiser field definitions, missingness rules, channel strings, and timestamp semantics"
+    config_targets: ["configs/eval.yaml:schema_mapping"]
+    notes: "Inspect before adding aliases to `configs/eval.yaml`; do not guess semantics of unknown columns."

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 from typing import Any, Optional
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class SourceChannel(str, Enum):
@@ -45,10 +45,12 @@ class DedupStatus(str, Enum):
 class StoreMasterRecord(BaseModel):
     store_id: str = Field(..., min_length=1)
     region: str = Field(..., min_length=1)
-    store_size: float = Field(..., gt=0.0)
+    store_size: Optional[float] = Field(default=None, gt=0.0)
     store_format: str = Field(default="standard")
     city_tier: str = Field(default="tier_2")
     exposure_weight: Optional[float] = Field(default=None, gt=0.0)
+    transaction_count: Optional[float] = Field(default=None, gt=0.0)
+    footfall_count: Optional[float] = Field(default=None, gt=0.0)
 
     @field_validator("store_format", mode="before")
     @classmethod
@@ -62,12 +64,26 @@ class StoreMasterRecord(BaseModel):
         s = str(v).strip() if v is not None else ""
         return s or "tier_2"
 
-    @field_validator("exposure_weight", mode="before")
+    @field_validator("store_size", "exposure_weight", "transaction_count", "footfall_count", mode="before")
     @classmethod
     def blank_exposure_to_none(cls, v: Any) -> Any:
         if v is None or (isinstance(v, str) and not v.strip()):
             return None
         return v
+
+    @model_validator(mode="after")
+    def require_at_least_one_exposure_field(self) -> "StoreMasterRecord":
+        if (
+            self.store_size is None
+            and self.exposure_weight is None
+            and self.transaction_count is None
+            and self.footfall_count is None
+        ):
+            raise ValueError(
+                "StoreMasterRecord requires at least one positive exposure field "
+                "('store_size', 'transaction_count', 'footfall_count', or 'exposure_weight')."
+            )
+        return self
 
 
 class RawRecord(BaseModel):

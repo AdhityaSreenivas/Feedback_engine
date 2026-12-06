@@ -15,6 +15,7 @@ from feedback_engine.ingestion import (
     persist_raw_artifacts,
     read_tabular_file,
     validate_raw_records,
+    validate_round2_dataset,
     validate_store_master,
 )
 from feedback_engine.logging_utils import get_logger
@@ -90,10 +91,25 @@ def main() -> int:
             raise SystemExit(
                 "Error: --mode dataset requires both --feedback-file and --store-master paths."
             )
-        raw_rows = read_tabular_file(args.feedback_file)
-        store_rows = read_tabular_file(args.store_master)
-        raw_records = validate_raw_records(raw_rows)
-        stores = validate_store_master(store_rows)
+        has_aliases = bool(cfg.eval.get("schema_mapping") or cfg.eval.get("channel_aliases"))
+        if has_aliases:
+            val_res = validate_round2_dataset(
+                feedback_path=args.feedback_file,
+                store_master_path=args.store_master,
+                cfg=cfg,
+                allow_synthetic=True,
+            )
+            if val_res.report["readiness_status"] != "READY_FOR_PIPELINE":
+                raise SystemExit(
+                    f"Dataset validation failed: {json.dumps(val_res.report['schema_validation'], indent=2)}"
+                )
+            raw_records = val_res.valid_records
+            stores = val_res.valid_stores
+        else:
+            raw_rows = read_tabular_file(args.feedback_file)
+            store_rows = read_tabular_file(args.store_master)
+            raw_records = validate_raw_records(raw_rows)
+            stores = validate_store_master(store_rows)
         persist_raw_artifacts(
             raw_records,
             stores,
