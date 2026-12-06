@@ -185,3 +185,221 @@ def test_adaptive_mc_and_burst_tail_enable_by_detection_across_50_hypotheses():
     p_comb = combine_dependent_pvalues(p_c, p_b)
     q_vals = apply_by_fdr([p_comb] + [0.6] * 49)
     assert q_vals[0] <= 0.05
+
+
+def test_eb_priors_no_stratum_shadowing_and_mean_preserving_bounds():
+    """Verify fixed EB moments never shadow hierarchy with defaults or truncate high-rate means."""
+    stores = [
+        # 5 standard stores in West with high uniform rate ~1.5/day (would previously clip alpha=25, beta=50 -> 0.50!)
+        StoreMasterRecord(store_id=f"STD-{i}", region="West", store_size=3000.0, store_format="standard")
+        for i in range(5)
+    ] + [
+        # Single express store in South (undersized rf:South:express must NOT poison fallback with (0.5, 5.0))
+        StoreMasterRecord(store_id="EXP-SOLO", region="South", store_size=500.0, store_format="express")
+    ]
+    stores_by_id = {s.store_id: s for s in stores}
+    hist_stats = {
+        (f"STD-{i}", "Billing_POS_Failure"): (30.0, 20.0)  # rate = 1.50/day each, zero between-store variance
+        for i in range(5)
+    }
+    hist_stats[("EXP-SOLO", "Billing_POS_Failure")] = (3.0, 2.0)  # rate = 1.50/day
+
+    priors = estimate_empirical_bayes_priors(hist_stats, stores_by_id, default_alpha=0.5, default_beta=5.0)
+
+    # Single-store rf stratum must be omitted so fallback reaches global, never dummy (0.5, 5.0)
+    assert ("rf:South:express", "Billing_POS_Failure") not in priors
+    # Standard stratum (5 stores) and global (6 stores) preserve true mean_r = 1.50 without halving to 0.50
+    for key in [("rf:West:standard", "Billing_POS_Failure"), ("global", "Billing_POS_Failure")]:
+        a0, b0 = priors[key]
+        assert math.isclose(a0 / b0, 1.50, rel_tol=1e-6)
+        assert b0 <= 10.0 or math.isclose(a0, 25.0)
+
+    # Cold-start solo express store inherits global prior (~1.50/day), NOT default dummy 0.10/day
+    cfg = load_configs("configs")
+    weights = compute_store_exposure_weights(stores, cfg.exposure)
+    wf = {d: 1.0 for d in range(7)}
+    base_d = datetime(2026, 11, 1)
+    cold_post = build_gamma_posterior(
+        store=stores[-1],
+        issue_type="Billing_POS_Failure",
+        history_start=base_d + timedelta(days=19),
+        history_end_exclusive=base_d + timedelta(days=21),  # 2 days < min_history_days=7
+        daily_counts={},
+        exposure_weights=weights,
+        weekday_factors=wf,
+        priors=priors,
+        exposure_cfg=cfg.exposure,
+        stats_cfg=cfg.stats,
+    )
+    assert cold_post.cold_start_status is True
+    assert cold_post.baseline_source == "prior_global_scaled"
+    assert math.isclose(cold_post.alpha / cold_post.beta, 1.5 * cold_post.beta / (cold_post.beta + 0.0), rel_tol=0.15)
+    assert (cold_post.alpha / cold_post.beta) > 1.0
+
+
+def test_guard_band_and_horizon_excluded_from_baseline_and_weekday_estimates(tmp_path):
+    """Spikes on guard-band days (including sub-day timestamps) and horizon never alter baselines."""
+    from types import SimpleNamespace
+    from feedback_engine.config import EngineConfig
+    from feedback_engine.contracts import PredictionOutput, RawRecord, SeverityLevel, SourceChannel
+    from feedback_engine.evaluation import run_level1_pipeline
+
+    base_cfg = load_configs("configs")
+    tax_2 = {
+        **base_cfg.taxonomy,
+        "issue_types": [
+            {"id": "Cold_Chain_Failure", "description": "Cold chain", "default_severity_prior": "HIGH"},
+            {"id": "Billing_POS_Failure", "description": "Billing", "default_severity_prior": "MEDIUM"},
+        ],
+    }
+    stats_fast = {
+        **base_cfg.stats,
+        "multiple_testing": {**base_cfg.stats["multiple_testing"], "monte_carlo_null_simulations": 40},
+    }
+    cfg = EngineConfig(
+        root_dir=base_cfg.root_dir,
+        taxonomy=tax_2,
+        department_routing=base_cfg.department_routing,
+        safety_lexicons=base_cfg.safety_lexicons,
+        exposure=base_cfg.exposure,
+        model=base_cfg.model,
+        stats=stats_fast,
+        eval=base_cfg.eval,
+    )
+
+    class _MetaStub:
+        issue_head = SimpleNamespace(classes_=["Cold_Chain_Failure", "Billing_POS_Failure"])
+
+        def predict(self, norm_records, raw_records, actionability_threshold=0.65, heldout_store_ids=None):
+            return [
+                PredictionOutput(
+                    record_id=r.record_id,
+                    pred_issue=r.metadata["issue"],
+                    issue_confidence=0.95,
+                    pred_severity=SeverityLevel.MEDIUM,
+                    severity_confidence=0.90,
+                    actionability_prob=0.92,
+                    pred_actionable=True,
+                    model_version="stub-v1",
+                )
+                for r in raw_records
+            ]
+
+    stores = [
+        StoreMasterRecord(store_id=f"GB-{i}", region="West", store_size=2000.0 + i * 500.0, store_format="standard")
+        for i in range(4)
+    ]
+    t0 = datetime(2026, 11, 1, 18, 0)  # End-of-day hour so guard day start 08:00 < t_end_excl hour
+    hist_recs = [
+        RawRecord(
+            record_id=f"HIST-{d}-{i}",
+            source_channel=SourceChannel.APP_RATING,
+            store_id=f"GB-{i}",
+            timestamp=t0 + timedelta(days=d),
+            raw_text="steady billing issue",
+            metadata={"issue": "Billing_POS_Failure"},
+        )
+        for d in range(11)  # Nov 1..Nov 11; max_ts = Nov 28 18:00 -> horizon Nov 15..28, guard Nov 12..14
+        for i in range(4)
+    ]
+    hor_tail = [
+        RawRecord(
+            record_id="HOR-END",
+            source_channel=SourceChannel.APP_RATING,
+            store_id="GB-0",
+            timestamp=datetime(2026, 11, 28, 18, 0),
+            raw_text="end of horizon anchor",
+            metadata={"issue": "Cold_Chain_Failure"},
+        )
+    ]
+    guard_and_horizon_spikes = [
+        RawRecord(
+            record_id=f"GUARD-{k}",
+            source_channel=SourceChannel.ONLINE_REVIEW,
+            store_id="GB-1",
+            timestamp=datetime(2026, 11, 12 + (k % 3), 8, 0),  # guard band days 12, 13, 14 (08:00 < 18:00!)
+            raw_text="guard band spike must not leak into history",
+            metadata={"issue": "Billing_POS_Failure"},
+        )
+        for k in range(30)
+    ] + [
+        RawRecord(
+            record_id=f"HOR-SPIKE-{k}",
+            source_channel=SourceChannel.ONLINE_REVIEW,
+            store_id="GB-1",
+            timestamp=datetime(2026, 11, 26, 10, 0),
+            raw_text="horizon outbreak must not leak into baseline",
+            metadata={"issue": "Cold_Chain_Failure"},
+        )
+        for k in range(25)
+    ]
+
+    res_clean = run_level1_pipeline(
+        hist_recs + hor_tail, stores, cfg, model_bundle=_MetaStub(), output_dir=tmp_path / "clean"
+    )
+    res_spiked = run_level1_pipeline(
+        hist_recs + hor_tail + guard_and_horizon_spikes, stores, cfg, model_bundle=_MetaStub(), output_dir=tmp_path / "spiked"
+    )
+
+    clean_rates = {(a.store_id, a.issue_type): a.expected_rate_daily for a in res_clean["anomaly_signals"]}
+    spiked_rates = {(a.store_id, a.issue_type): a.expected_rate_daily for a in res_spiked["anomaly_signals"]}
+    assert clean_rates == spiked_rates
+
+
+def test_validation_v2_estimands_distinctness_and_reproducibility():
+    """Verify Validation v2 runner preserves estimand definitions, global-null equality, and determinism."""
+    import importlib.util
+    from pathlib import Path
+
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "run_statistical_validation_v2.py"
+    spec = importlib.util.spec_from_file_location("run_statistical_validation_v2_test", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    import sys
+    sys.modules["run_statistical_validation_v2_test"] = mod
+    spec.loader.exec_module(mod)
+
+    cfg = load_configs("configs")
+    stats_fast = {
+        **cfg.stats,
+        "multiple_testing": {**cfg.stats["multiple_testing"], "monte_carlo_null_simulations": 100},
+    }
+
+    gn_spec = mod.ScenarioSpec(
+        scenario_id="UNIT-GN",
+        suite="global_null",
+        description="Unit global-null determinism & identity check",
+        n_stores=6,
+        n_categories=5,
+        n_datasets=8,
+        gamma_shape=6.0,
+        gamma_rate=6.0,
+        base_seed=91001,
+        compute_delay=False,
+    )
+    res_a = mod.run_scenario(gn_spec, stats_fast, workers=1)
+    res_b = mod.run_scenario(gn_spec, stats_fast, workers=1)
+    assert res_a["thresholds"]["0.05"] == res_b["thresholds"]["0.05"]
+    t05_gn = res_a["thresholds"]["0.05"]
+    # Under global null, V == R so empirical FDR strictly equals FWER and >= per-hypothesis FAR
+    assert math.isclose(t05_gn["empirical_fdr"], t05_gn["empirical_fwer"], rel_tol=1e-12)
+    assert t05_gn["per_hypothesis_false_alert_rate"] <= t05_gn["empirical_fdr"] + 1e-12
+
+    mx_spec = mod.ScenarioSpec(
+        scenario_id="UNIT-MX",
+        suite="mixed",
+        description="Unit mixed-alternative check",
+        n_stores=6,
+        n_categories=5,
+        n_datasets=6,
+        n_strong_burst=2,
+        n_strong_gradual=2,
+        base_seed=91002,
+        compute_delay=True,
+    )
+    res_mx = mod.run_scenario(mx_spec, stats_fast, workers=1)
+    t05_mx = res_mx["thresholds"]["0.05"]
+    assert t05_mx["TP"] + t05_mx["FN"] == 6 * 4
+    assert t05_mx["FP"] + t05_mx["TN"] == 6 * 26
+    assert 0.0 <= t05_mx["empirical_fdr"] <= 0.15
+    assert t05_mx["recall"] >= 0.50

@@ -92,13 +92,18 @@ def estimate_empirical_bayes_priors(
     stores_by_id: dict[str, StoreMasterRecord],
     default_alpha: float = 0.5,
     default_beta: float = 5.0,
+    min_stratum_stores: int = 5,
 ) -> dict[tuple[str, str], tuple[float, float]]:
-    """Estimate Gamma(alpha_0, beta_0) priors per (stratum, issue_type) via method-of-moments.
+    """Estimate Gamma(alpha_0, beta_0) priors per (stratum, issue_type) via exposure-weighted moments.
 
     Strata hierarchy:
       1. (region_format, issue_type)
       2. (store_format, issue_type)
       3. (global, issue_type)
+
+    Undersized finer strata (`< min_stratum_stores` positive-exposure cells) are omitted so
+    `build_gamma_posterior` falls back cleanly through `store_format -> global` rather than
+    being shadowed by `(default_alpha, default_beta)`. Both moment bounds preserve `alpha_0 / beta_0`.
     """
     grouped: dict[tuple[str, str], list[tuple[float, float]]] = {}
     for (store_id, issue_type), (y_sum, exp_sum) in historical_store_issue_stats.items():
@@ -112,23 +117,45 @@ def estimate_empirical_bayes_priors(
 
     priors: dict[tuple[str, str], tuple[float, float]] = {}
     for key, pairs in grouped.items():
-        rates = np.array([y / e for y, e in pairs if e > 0.0], dtype=np.float64)
-        if len(rates) < 2:
-            priors[key] = (default_alpha, default_beta)
+        level = key[0]
+        min_req = 2 if level == "global" else max(2, int(min_stratum_stores))
+        if len(pairs) < min_req:
+            if level == "global":
+                priors[key] = (default_alpha, default_beta)
             continue
-        mean_r = float(np.mean(rates))
-        var_r = float(np.var(rates, ddof=1))
+
+        ys = np.array([float(y) for y, _ in pairs], dtype=np.float64)
+        es = np.array([float(e) for _, e in pairs], dtype=np.float64)
+        e_tot = float(np.sum(es))
+        mean_r = float(np.sum(ys) / e_tot)
         if mean_r <= 0.0:
-            priors[key] = (default_alpha, default_beta)
+            if level == "global":
+                priors[key] = (default_alpha, default_beta)
             continue
-        if var_r <= 1e-9:
-            # Low variance -> moderately informative prior centered at mean_r
-            beta_0 = max(default_beta, 1.0 / max(mean_r, 0.05))
-            alpha_0 = max(mean_r * beta_0, 0.1)
+
+        # Exposure-weighted between-cell rate variance subtracting expected Poisson sampling noise
+        s2_w = float(np.sum(((ys - es * mean_r) ** 2) / es))
+        denom = e_tot - float(np.sum(es ** 2)) / e_tot
+        var_between = max(0.0, (s2_w - (len(pairs) - 1) * mean_r) / denom) if denom > 1e-12 else 0.0
+
+        # Keep estimated prior effective exposure bounded so finite-sample zero-variance noise
+        # never assigns 25-50 days of false certainty to cold-start or skewed baselines.
+        max_beta = max(float(default_beta), 10.0)
+        if var_between <= 1e-9:
+            beta_0 = float(default_beta)
         else:
-            beta_0 = float(np.clip(mean_r / var_r, 0.5, 50.0))
-            alpha_0 = float(np.clip(mean_r * beta_0, 0.1, 25.0))
-        priors[key] = (alpha_0, beta_0)
+            beta_0 = float(np.clip(mean_r / var_between, 0.5, max_beta))
+
+        # Mean-preserving bounds: never truncate alpha_0 independently of beta_0
+        alpha_0 = mean_r * beta_0
+        if alpha_0 > 25.0:
+            alpha_0 = 25.0
+            beta_0 = 25.0 / mean_r
+        elif alpha_0 < 0.05 and level == "global":
+            alpha_0 = 0.05
+            beta_0 = min(100.0, max(beta_0, 0.05 / mean_r))
+
+        priors[key] = (float(alpha_0), float(beta_0))
     return priors
 
 

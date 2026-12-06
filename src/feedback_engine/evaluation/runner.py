@@ -137,7 +137,7 @@ def run_level1_pipeline(
     daily_total_hist: list[tuple[datetime, float]] = []
     for rec, pred in eligible_events:
         daily_store_issue[(rec.store_id, pred.pred_issue)][rec.timestamp.date()] += 1
-        if rec.timestamp < history_end_excl:
+        if rec.timestamp.date() < history_end_excl.date():
             daily_total_hist.append((rec.timestamp, 1.0))
 
     weekday_factors = estimate_weekday_factors(
