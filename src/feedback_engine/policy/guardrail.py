@@ -72,6 +72,32 @@ _SUBCLAUSE_BARRIERS = frozenset(
 _WORD_SPAN_RE = re.compile(r"[0-9A-Za-z_\u0900-\u0DFF]+")
 _ASCII_TOKEN_RE = re.compile(r"[a-z0-9]+")
 _INDIC_OR_NON_ASCII_RE = re.compile(r"[^\x00-\x7F]")
+_MISSING = object()
+
+
+def _compile_union_prefilter(patterns: tuple[re.Pattern[str], ...]) -> re.Pattern[str] | None:
+    """Compile a single safe alternation prefilter when all patterns share flags cleanly."""
+    if not patterns:
+        return None
+    flags = patterns[0].flags
+    if any(p.flags != flags for p in patterns):
+        return None
+    for p in patterns:
+        if re.search(r"\\[1-9]|\(\?P=|\(\?[aiLmsux]+\)", p.pattern):
+            return None
+    try:
+        return re.compile("|".join(f"(?:{p.pattern})" for p in patterns), flags)
+    except re.error:
+        return None
+
+
+def _split_and_compile_prefilters(
+    patterns: tuple[re.Pattern[str], ...],
+) -> tuple[re.Pattern[str] | None, re.Pattern[str] | None]:
+    """Build (ascii_icase_union, non_ascii_union) prefilters from compiled term patterns."""
+    ascii_pats = tuple(p for p in patterns if p.flags & re.IGNORECASE)
+    non_ascii_pats = tuple(p for p in patterns if not (p.flags & re.IGNORECASE))
+    return _compile_union_prefilter(ascii_pats), _compile_union_prefilter(non_ascii_pats)
 
 
 def _compile_term_pattern(term: str, *, is_stem: bool) -> re.Pattern[str]:
@@ -84,14 +110,19 @@ def _compile_term_pattern(term: str, *, is_stem: bool) -> re.Pattern[str]:
     return re.compile(rf"\b{re.escape(low)}{suffix}\b", re.IGNORECASE)
 
 
-@dataclass(frozen=True)
+@dataclass
 class _CompiledCategory:
     name: str
     exact_patterns: tuple[re.Pattern[str], ...]
     stem_patterns: tuple[re.Pattern[str], ...]
+    exact_ascii_union: re.Pattern[str] | None
+    exact_non_ascii_union: re.Pattern[str] | None
+    stem_ascii_union: re.Pattern[str] | None
+    stem_non_ascii_union: re.Pattern[str] | None
     eligible_fuzzy_stems: tuple[str, ...]
     fuzzy_stem_set: frozenset[str]
     benign_exclusion_patterns: tuple[re.Pattern[str], ...]
+    fuzzy_cache: dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -99,6 +130,8 @@ class _CompiledPolicyRules:
     clause_splitter: re.Pattern[str]
     pre_neg_cues: tuple[str, ...]
     post_neg_cues: tuple[str, ...]
+    pre_neg_set: frozenset[str]
+    post_neg_set: frozenset[str]
     pre_neg_patterns: tuple[re.Pattern[str], ...]
     post_neg_patterns: tuple[re.Pattern[str], ...]
     remediation_verbs: frozenset[str]
@@ -108,6 +141,15 @@ class _CompiledPolicyRules:
     hypo_cue_patterns: tuple[re.Pattern[str], ...]
     benign_inquiry_patterns: tuple[re.Pattern[str], ...]
     question_defect_patterns: tuple[re.Pattern[str], ...]
+    quote_union_ascii: re.Pattern[str] | None
+    quote_union_non_ascii: re.Pattern[str] | None
+    clearance_union_ascii: re.Pattern[str] | None
+    clearance_union_non_ascii: re.Pattern[str] | None
+    hypo_union_ascii: re.Pattern[str] | None
+    hypo_union_non_ascii: re.Pattern[str] | None
+    inquiry_union: re.Pattern[str] | None
+    q_defect_union_ascii: re.Pattern[str] | None
+    q_defect_union_non_ascii: re.Pattern[str] | None
     fuzzy_enabled: bool
     min_tok_len: int
     fuzzy_thresh: int
@@ -167,30 +209,61 @@ def _compile_policy_rules(safety_config: dict[str, Any]) -> _CompiledPolicyRules
             s.lower() for s in stems_raw if len(s) >= min_tok_len and not _INDIC_OR_NON_ASCII_RE.search(s)
         )
         cat_excl = tuple(re.compile(str(p), re.IGNORECASE) for p in exclusions_cfg.get(cat_name, []))
+        exact_ascii_u, exact_non_ascii_u = _split_and_compile_prefilters(exact_pats)
+        stem_ascii_u, stem_non_ascii_u = _split_and_compile_prefilters(stem_pats)
         compiled_cats.append(
             _CompiledCategory(
                 name=cat_name,
                 exact_patterns=exact_pats,
                 stem_patterns=stem_pats,
+                exact_ascii_union=exact_ascii_u,
+                exact_non_ascii_union=exact_non_ascii_u,
+                stem_ascii_union=stem_ascii_u,
+                stem_non_ascii_union=stem_non_ascii_u,
                 eligible_fuzzy_stems=eligible_fuzzy,
                 fuzzy_stem_set=frozenset(eligible_fuzzy),
                 benign_exclusion_patterns=cat_excl,
+                fuzzy_cache={},
             )
         )
+
+    quote_cue_pats = tuple(_compile_term_pattern(c, is_stem=False) for c in quote_cues)
+    quote_frame_pats = tuple(re.compile(p, re.IGNORECASE) for p in quote_frames)
+    clearance_pats = tuple(_compile_term_pattern(c, is_stem=False) for c in clearance_cues)
+    hypo_pats = tuple(_compile_term_pattern(c, is_stem=False) for c in hypo_cues)
+    inquiry_pat_objs = tuple(re.compile(p, re.IGNORECASE) for p in inquiry_pats)
+    q_defect_pats = tuple(_compile_term_pattern(c, is_stem=False) for c in q_defect_cues)
+
+    q_a, q_na = _split_and_compile_prefilters(quote_cue_pats + quote_frame_pats)
+    c_a, c_na = _split_and_compile_prefilters(clearance_pats)
+    h_a, h_na = _split_and_compile_prefilters(hypo_pats)
+    inq_u = _compile_union_prefilter(inquiry_pat_objs)
+    qd_a, qd_na = _split_and_compile_prefilters(q_defect_pats)
 
     compiled = _CompiledPolicyRules(
         clause_splitter=splitter,
         pre_neg_cues=tuple(pre_cues),
         post_neg_cues=tuple(post_cues),
+        pre_neg_set=frozenset(pre_cues),
+        post_neg_set=frozenset(post_cues),
         pre_neg_patterns=tuple(_compile_term_pattern(c, is_stem=False) for c in pre_cues),
         post_neg_patterns=tuple(_compile_term_pattern(c, is_stem=False) for c in post_cues),
         remediation_verbs=remed_verbs,
-        quote_cue_patterns=tuple(_compile_term_pattern(c, is_stem=False) for c in quote_cues),
-        quote_frame_patterns=tuple(re.compile(p, re.IGNORECASE) for p in quote_frames),
-        clearance_patterns=tuple(_compile_term_pattern(c, is_stem=False) for c in clearance_cues),
-        hypo_cue_patterns=tuple(_compile_term_pattern(c, is_stem=False) for c in hypo_cues),
-        benign_inquiry_patterns=tuple(re.compile(p, re.IGNORECASE) for p in inquiry_pats),
-        question_defect_patterns=tuple(_compile_term_pattern(c, is_stem=False) for c in q_defect_cues),
+        quote_cue_patterns=quote_cue_pats,
+        quote_frame_patterns=quote_frame_pats,
+        clearance_patterns=clearance_pats,
+        hypo_cue_patterns=hypo_pats,
+        benign_inquiry_patterns=inquiry_pat_objs,
+        question_defect_patterns=q_defect_pats,
+        quote_union_ascii=q_a,
+        quote_union_non_ascii=q_na,
+        clearance_union_ascii=c_a,
+        clearance_union_non_ascii=c_na,
+        hypo_union_ascii=h_a,
+        hypo_union_non_ascii=h_na,
+        inquiry_union=inq_u,
+        q_defect_union_ascii=qd_a,
+        q_defect_union_non_ascii=qd_na,
         fuzzy_enabled=fuzzy_enabled,
         min_tok_len=min_tok_len,
         fuzzy_thresh=fuzzy_thresh,
@@ -205,6 +278,24 @@ def _compile_policy_rules(safety_config: dict[str, Any]) -> _CompiledPolicyRules
 
 def _any_match(text_lower: str, patterns: tuple[re.Pattern[str], ...]) -> bool:
     return any(p.search(text_lower) is not None for p in patterns)
+
+
+def _any_match_prefiltered(
+    text_lower: str,
+    patterns: tuple[re.Pattern[str], ...],
+    union_ascii: re.Pattern[str] | None,
+    union_non_ascii: re.Pattern[str] | None,
+    has_non_ascii: bool,
+) -> bool:
+    if not patterns:
+        return False
+    if union_ascii is not None and union_ascii.search(text_lower) is not None:
+        return True
+    if has_non_ascii and union_non_ascii is not None and union_non_ascii.search(text_lower) is not None:
+        return True
+    if union_ascii is None and union_non_ascii is None:
+        return _any_match(text_lower, patterns)
+    return False
 
 
 def _overlaps_benign_exclusion(
@@ -250,8 +341,7 @@ def _is_span_locally_negated(
         return False
 
     # 1. Backward pre-negator scan (<= 4 tokens) bounded by barriers & remediation verbs
-    pre_toks = list(rules.pre_neg_cues)
-    pre_set = frozenset(pre_toks)
+    pre_set = rules.pre_neg_set
     left_limit = max(0, t_start - 4)
     # Stop if there is punctuation inside the char gap before the hazard
     for idx in range(t_start - 1, left_limit - 1, -1):
@@ -276,7 +366,7 @@ def _is_span_locally_negated(
     # 2. Forward post-negator scan (1..3 tokens AFTER span) for Hinglish/TA/MR SOV & "-free"
     # Wait: also allow remediation-verb check when "not repaired" follows span (never negates prior hazard!)
     right_limit = min(len(tokens), t_end + 4)
-    post_set = frozenset(rules.post_neg_cues)
+    post_set = rules.post_neg_set
     for idx in range(t_end + 1, right_limit):
         tok_low, ts, _ = tokens[idx]
         prev_te = tokens[idx - 1][2]
@@ -291,9 +381,69 @@ def _is_span_locally_negated(
     return False
 
 
+def _collect_pattern_hits(
+    pats: tuple[re.Pattern[str], ...],
+    union_ascii: re.Pattern[str] | None,
+    union_non_ascii: re.Pattern[str] | None,
+    clause_raw: str,
+    clause_norm: str,
+    raw_has_non_ascii: bool,
+    norm_has_non_ascii: bool,
+    norm_differs: bool,
+    norm_differs_ascii: bool,
+    exclusion_pats: tuple[re.Pattern[str], ...],
+    excluded_tokens: frozenset[str] | None,
+    candidate_hits: list[tuple[str, str, int, int, str]],
+) -> None:
+    """Prefiltered exact/stem matcher preserving exact raw-over-norm span priority."""
+    if not pats:
+        return
+    raw_may_hit = (union_ascii is not None and union_ascii.search(clause_raw) is not None) or (
+        raw_has_non_ascii and union_non_ascii is not None and union_non_ascii.search(clause_raw) is not None
+    )
+    if union_ascii is None and union_non_ascii is None:
+        raw_may_hit = True
+
+    matched_raw_indices: set[int] = set()
+    if raw_may_hit:
+        for idx, pat in enumerate(pats):
+            for m in pat.finditer(clause_raw):
+                matched_raw_indices.add(idx)
+                if excluded_tokens is not None and m.group(0).lower() in excluded_tokens:
+                    continue
+                if not _overlaps_benign_exclusion(clause_raw, m.start(), m.end(), exclusion_pats):
+                    candidate_hits.append((m.group(0), clause_raw, m.start(), m.end(), "raw"))
+
+    if not norm_differs:
+        return
+
+    norm_may_hit = False
+    if norm_differs_ascii and union_ascii is not None and union_ascii.search(clause_norm) is not None:
+        norm_may_hit = True
+    elif norm_has_non_ascii and union_non_ascii is not None and union_non_ascii.search(clause_norm) is not None:
+        norm_may_hit = True
+    elif union_ascii is None and union_non_ascii is None:
+        norm_may_hit = True
+
+    if not norm_may_hit:
+        return
+
+    for idx, pat in enumerate(pats):
+        if idx in matched_raw_indices:
+            continue
+        for m in pat.finditer(clause_norm):
+            if excluded_tokens is not None and m.group(0).lower() in excluded_tokens:
+                continue
+            if not _overlaps_benign_exclusion(clause_norm, m.start(), m.end(), exclusion_pats):
+                candidate_hits.append((m.group(0), clause_norm, m.start(), m.end(), "norm"))
+
+
 def _match_clause_hazards_v2(
     clause_raw: str,
     clause_norm: str,
+    clause_norm_lower: str,
+    raw_has_non_ascii: bool,
+    norm_has_non_ascii: bool,
     rules: _CompiledPolicyRules,
     *,
     is_quoted: bool,
@@ -311,71 +461,97 @@ def _match_clause_hazards_v2(
     if is_benign_inquiry:
         return [], [], False
 
-    raw_tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_raw)]
-    norm_tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_norm)]
+    norm_differs = clause_norm != clause_raw
+    norm_differs_ascii = norm_differs and (clause_norm_lower != clause_raw.lower())
+
+    raw_tokens: list[tuple[str, int, int]] | None = None
+    norm_tokens: list[tuple[str, int, int]] | None = None
+    fuzzy_tokens: list[tuple[str, int, int]] | None = None
+    if rules.fuzzy_enabled:
+        fuzzy_tokens = [
+            (m_tok.group(0), m_tok.start(), m_tok.end())
+            for m_tok in _ASCII_TOKEN_RE.finditer(clause_norm_lower)
+            if len(m_tok.group(0)) >= rules.min_tok_len and m_tok.group(0) not in rules.fuzzy_excluded_tokens
+        ]
 
     for cat in rules.categories:
         cat_active = False
 
         # Candidate spans collected per source layer (raw preferred over norm to preserve exact evidence casing)
-        candidate_hits: list[tuple[str, str, int, int, list[tuple[str, int, int]]]] = []
+        candidate_hits: list[tuple[str, str, int, int, str]] = []
 
-        for pat in cat.exact_patterns:
-            matched_on_raw = False
-            for m in pat.finditer(clause_raw):
-                matched_on_raw = True
-                if not _overlaps_benign_exclusion(clause_raw, m.start(), m.end(), cat.benign_exclusion_patterns):
-                    candidate_hits.append((m.group(0), clause_raw, m.start(), m.end(), raw_tokens))
-            if not matched_on_raw:
-                for m in pat.finditer(clause_norm):
-                    if not _overlaps_benign_exclusion(clause_norm, m.start(), m.end(), cat.benign_exclusion_patterns):
-                        candidate_hits.append((m.group(0), clause_norm, m.start(), m.end(), norm_tokens))
+        _collect_pattern_hits(
+            cat.exact_patterns,
+            cat.exact_ascii_union,
+            cat.exact_non_ascii_union,
+            clause_raw,
+            clause_norm,
+            raw_has_non_ascii,
+            norm_has_non_ascii,
+            norm_differs,
+            norm_differs_ascii,
+            cat.benign_exclusion_patterns,
+            None,
+            candidate_hits,
+        )
+        _collect_pattern_hits(
+            cat.stem_patterns,
+            cat.stem_ascii_union,
+            cat.stem_non_ascii_union,
+            clause_raw,
+            clause_norm,
+            raw_has_non_ascii,
+            norm_has_non_ascii,
+            norm_differs,
+            norm_differs_ascii,
+            cat.benign_exclusion_patterns,
+            rules.fuzzy_excluded_tokens,
+            candidate_hits,
+        )
 
-        for pat in cat.stem_patterns:
-            matched_on_raw = False
-            for m in pat.finditer(clause_raw):
-                matched_on_raw = True
-                tok_low = m.group(0).lower()
-                if tok_low in rules.fuzzy_excluded_tokens:
+        if fuzzy_tokens and cat.eligible_fuzzy_stems:
+            cache = cat.fuzzy_cache
+            for tok, ts, te in fuzzy_tokens:
+                if tok in cat.fuzzy_stem_set:
                     continue
-                if not _overlaps_benign_exclusion(clause_raw, m.start(), m.end(), cat.benign_exclusion_patterns):
-                    candidate_hits.append((m.group(0), clause_raw, m.start(), m.end(), raw_tokens))
-            if not matched_on_raw:
-                for m in pat.finditer(clause_norm):
-                    tok_low = m.group(0).lower()
-                    if tok_low in rules.fuzzy_excluded_tokens:
-                        continue
-                    if not _overlaps_benign_exclusion(clause_norm, m.start(), m.end(), cat.benign_exclusion_patterns):
-                        candidate_hits.append((m.group(0), clause_norm, m.start(), m.end(), norm_tokens))
+                best_stem = cache.get(tok, _MISSING)
+                if best_stem is _MISSING:
+                    best = process.extractOne(
+                        tok,
+                        cat.eligible_fuzzy_stems,
+                        scorer=fuzz.ratio,
+                        score_cutoff=rules.fuzzy_thresh,
+                    )
+                    best_stem = best[0] if (best is not None and best[0] != tok) else None
+                    if len(cache) >= 50_000:
+                        cache.clear()
+                    cache[tok] = best_stem
+                if best_stem is not None:
+                    if not _overlaps_benign_exclusion(clause_norm, ts, te, cat.benign_exclusion_patterns):
+                        candidate_hits.append((f"{tok}~{best_stem}", clause_norm, ts, te, "norm"))
 
-        if rules.fuzzy_enabled and cat.eligible_fuzzy_stems:
-            for m_tok in _ASCII_TOKEN_RE.finditer(clause_norm.lower()):
-                tok = m_tok.group(0)
-                if (
-                    len(tok) < rules.min_tok_len
-                    or tok in cat.fuzzy_stem_set
-                    or tok in rules.fuzzy_excluded_tokens
-                ):
+        if candidate_hits:
+            for span_label, src_text, s_char, e_char, layer in candidate_hits:
+                if layer == "raw":
+                    if raw_tokens is None:
+                        raw_tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_raw)]
+                    tok_list = raw_tokens
+                else:
+                    if not norm_differs:
+                        if raw_tokens is None:
+                            raw_tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_raw)]
+                        tok_list = raw_tokens
+                    else:
+                        if norm_tokens is None:
+                            norm_tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_norm)]
+                        tok_list = norm_tokens
+                locally_negated = _is_span_locally_negated(src_text, tok_list, s_char, e_char, rules)
+                # Only self-serving store/staff denials without independent clearance bypass local negation
+                if locally_negated and (not is_quoted or is_clearance):
+                    neg_suppressed_here = True
                     continue
-                if _overlaps_benign_exclusion(clause_norm, m_tok.start(), m_tok.end(), cat.benign_exclusion_patterns):
-                    continue
-                best = process.extractOne(
-                    tok,
-                    cat.eligible_fuzzy_stems,
-                    scorer=fuzz.ratio,
-                    score_cutoff=rules.fuzzy_thresh,
-                )
-                if best is not None and best[0] != tok:
-                    candidate_hits.append((f"{tok}~{best[0]}", clause_norm, m_tok.start(), m_tok.end(), norm_tokens))
-
-        for span_label, src_text, s_char, e_char, tok_list in candidate_hits:
-            locally_negated = _is_span_locally_negated(src_text, tok_list, s_char, e_char, rules)
-            # Only self-serving store/staff denials without independent clearance bypass local negation
-            if locally_negated and (not is_quoted or is_clearance):
-                neg_suppressed_here = True
-                continue
-            cat_active = True
-            active_spans.append(span_label)
+                cat_active = True
+                active_spans.append(span_label)
 
         if cat_active:
             active_cats.append(cat.name)
@@ -383,13 +559,11 @@ def _match_clause_hazards_v2(
     return list(dict.fromkeys(active_cats)), list(dict.fromkeys(active_spans)), neg_suppressed_here
 
 
-def evaluate_policy_guardrail(
+def _evaluate_policy_guardrail_compiled(
     record: NormalizedRecord,
-    safety_config: dict[str, Any],
+    rules: _CompiledPolicyRules,
 ) -> PolicyAlert:
-    """Evaluate a single normalized record against deterministic safety policies."""
-    rules = _compile_policy_rules(safety_config)
-
+    """Evaluate a single normalized record using already-compiled policy rules."""
     raw_clauses = [c.strip() for c in rules.clause_splitter.split(record.raw_text) if c and c.strip()] or [
         record.raw_text
     ]
@@ -403,7 +577,15 @@ def evaluate_policy_guardrail(
         else [(c, c) for c in norm_clauses]
     )
 
-    record_has_defect_cue = _any_match(record.norm_text.lower(), rules.question_defect_patterns)
+    norm_text_lower = record.norm_text.lower()
+    text_has_non_ascii = _INDIC_OR_NON_ASCII_RE.search(record.norm_text) is not None
+    record_has_defect_cue = _any_match_prefiltered(
+        norm_text_lower,
+        rules.question_defect_patterns,
+        rules.q_defect_union_ascii,
+        rules.q_defect_union_non_ascii,
+        text_has_non_ascii,
+    )
 
     active_cats: list[str] = []
     active_spans: list[str] = []
@@ -413,16 +595,50 @@ def evaluate_policy_guardrail(
 
     for c_raw, c_norm in pairs:
         c_lower = c_norm.lower()
-        is_clearance = _any_match(c_lower, rules.clearance_patterns)
+        c_norm_non_ascii = text_has_non_ascii and (_INDIC_OR_NON_ASCII_RE.search(c_norm) is not None)
+        c_raw_non_ascii = c_norm_non_ascii or (_INDIC_OR_NON_ASCII_RE.search(c_raw) is not None)
+
+        is_clearance = _any_match_prefiltered(
+            c_lower,
+            rules.clearance_patterns,
+            rules.clearance_union_ascii,
+            rules.clearance_union_non_ascii,
+            c_norm_non_ascii,
+        )
         is_quoted = (
-            _any_match(c_lower, rules.quote_cue_patterns) or _any_match(c_lower, rules.quote_frame_patterns)
-        ) and not is_clearance
-        is_benign_inquiry = _any_match(c_lower, rules.benign_inquiry_patterns) and not record_has_defect_cue
-        is_hypo = _any_match(c_lower, rules.hypo_cue_patterns) or is_benign_inquiry
+            _any_match_prefiltered(
+                c_lower,
+                rules.quote_cue_patterns + rules.quote_frame_patterns,
+                rules.quote_union_ascii,
+                rules.quote_union_non_ascii,
+                c_norm_non_ascii,
+            )
+            and not is_clearance
+        )
+        if not rules.benign_inquiry_patterns or record_has_defect_cue:
+            is_benign_inquiry = False
+        elif rules.inquiry_union is not None:
+            is_benign_inquiry = rules.inquiry_union.search(c_lower) is not None
+        else:
+            is_benign_inquiry = _any_match(c_lower, rules.benign_inquiry_patterns)
+
+        is_hypo = (
+            _any_match_prefiltered(
+                c_lower,
+                rules.hypo_cue_patterns,
+                rules.hypo_union_ascii,
+                rules.hypo_union_non_ascii,
+                c_norm_non_ascii,
+            )
+            or is_benign_inquiry
+        )
 
         cats, spans, neg_supp = _match_clause_hazards_v2(
             c_raw,
             c_norm,
+            c_lower,
+            c_raw_non_ascii,
+            c_norm_non_ascii,
             rules,
             is_quoted=is_quoted,
             is_clearance=is_clearance,
@@ -472,9 +688,18 @@ def evaluate_policy_guardrail(
     )
 
 
+def evaluate_policy_guardrail(
+    record: NormalizedRecord,
+    safety_config: dict[str, Any],
+) -> PolicyAlert:
+    """Evaluate a single normalized record against deterministic safety policies."""
+    return _evaluate_policy_guardrail_compiled(record, _compile_policy_rules(safety_config))
+
+
 def evaluate_policy_batch(
     records: list[NormalizedRecord],
     safety_config: dict[str, Any],
 ) -> list[PolicyAlert]:
     """Run Stage 2 deterministic guardrail over a batch of NormalizedRecords."""
-    return [evaluate_policy_guardrail(r, safety_config) for r in records]
+    rules = _compile_policy_rules(safety_config)
+    return [_evaluate_policy_guardrail_compiled(r, rules) for r in records]

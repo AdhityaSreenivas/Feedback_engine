@@ -133,3 +133,46 @@ def test_benchmark_scale_trial_reports_all_stages_and_exact_hypothesis_family():
     assert trial["records_per_second_scoring"] > 0.0
     assert trial["peak_rss_mb"] > 0.0
     assert trial["python_traced_peak_mb"] > 0.0
+
+
+def test_uninstrumented_final_40k_harness_modes_and_hypothesis_invariance():
+    qg3 = _load_module("run_final_40k_benchmark_test", "scripts/run_final_40k_benchmark.py")
+
+    pure = qg3.execute_single_worker(
+        mode="pure_e2e",
+        n_records=220,
+        n_stores=10,
+        n_categories=10,
+        seed=42,
+        inject_incidents=False,
+    )
+    assert pure["provenance_tag"] == "SYNTHETIC_DEV_ONLY"
+    assert pure["stage_seconds"] == {}
+    assert pure["python_traced_peak_mib"] is None
+    assert pure["n_hypotheses"] == 100
+    assert pure["total_mc_draws"] > 0
+    assert pure["peak_rss_mib"] > 0.0
+
+    staged = qg3.execute_single_worker(
+        mode="stage_timed",
+        n_records=220,
+        n_stores=10,
+        n_categories=10,
+        seed=42,
+        inject_incidents=True,
+    )
+    assert set(staged["stage_seconds"].keys()) >= {
+        "ingestion",
+        "schema_validation",
+        "normalisation",
+        "deduplication",
+        "policy_checks",
+        "classification_train",
+        "classification",
+        "statistical_detection",
+        "routing",
+        "pdf_generation",
+        "dashboard_preparation",
+    }
+    assert staged["n_policy_alerts"] >= 4
+    assert staged["total_mc_draws"] > 0

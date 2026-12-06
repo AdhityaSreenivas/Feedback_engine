@@ -4,7 +4,7 @@ from datetime import datetime
 from feedback_engine.config import load_configs
 from feedback_engine.contracts import Disposition, RawRecord, SeverityLevel, SourceChannel, VerificationStatus
 from feedback_engine.normalisation import normalize_record
-from feedback_engine.policy import evaluate_policy_guardrail
+from feedback_engine.policy import evaluate_policy_batch, evaluate_policy_guardrail
 
 
 def _eval(text: str, channel: SourceChannel = SourceChannel.ONLINE_REVIEW):
@@ -243,3 +243,46 @@ def test_guardrail_v2_preserves_routing_ml_independence_and_volume_one_invariant
 
     assert ord_esc.disposition == Disposition.WATCHLIST
     assert ord_esc.owning_function == "Merchandising"
+
+
+def test_evaluate_policy_batch_matches_single_record_semantics_and_config_mutations():
+    """Verify batch rule compilation, prefilters, and fuzzy memoization preserve exact single-record behavior."""
+    import copy
+
+    cfg = load_configs("configs")
+    t0 = datetime(2026, 11, 12, 9, 0)
+    samples = [
+        "No injury, but there is an exposed wire near freezer",
+        "Freezer cooling unit is weak and delayed",
+        "cockrach in milk crate and sticker shock on counter",
+        "staff claimed there was no allergen issue, contains peanuts",
+        "Inspector confirmed no hazard found and wire transfer approved",
+        "कॉकरोच दिखा और बदबू आ रही थी, लेकिन स्टाफ ने गाली नहीं दी",
+        "கடலை அலர்ஜி இல்லை ஆனால் உடைந்த கண்ணாடி உள்ளது",
+        "severe anaphylaxs reaction after eating unmarked sweet",
+    ]
+    norms = [
+        normalize_record(
+            RawRecord(
+                record_id=f"PAR-{idx}",
+                source_channel=SourceChannel.ONLINE_REVIEW,
+                store_id="ST-PAR",
+                timestamp=t0,
+                raw_text=txt,
+            )
+        )
+        for idx, txt in enumerate(samples)
+    ]
+    batch_out = evaluate_policy_batch(norms, cfg.safety_lexicons)
+    single_out = [evaluate_policy_guardrail(n, cfg.safety_lexicons) for n in norms]
+    assert batch_out == single_out
+
+    # Custom config mutation must produce a separate cache key and never leak stale memoized results
+    custom_cfg = copy.deepcopy(cfg.safety_lexicons)
+    custom_cfg["fuzzy_matching"]["similarity_threshold"] = 99
+    strict_batch = evaluate_policy_batch(norms, custom_cfg)
+    strict_single = [evaluate_policy_guardrail(n, custom_cfg) for n in norms]
+    assert strict_batch == strict_single
+    # Tightening fuzzy threshold to 99 drops pure typo-based match ("anaphylaxs"~anaphylaxis) while keeping exact hits
+    assert strict_batch[-1].policy_flag is False
+    assert batch_out[-1].policy_flag is True
