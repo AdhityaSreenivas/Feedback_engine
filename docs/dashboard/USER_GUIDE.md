@@ -12,7 +12,7 @@ The Feedback Engine dashboard provides an operational control room over the froz
 - **Dependencies:** Core Level 1 packages (`polars`, `duckdb`, `pyarrow`, `scikit-learn`, `lightgbm`, `scipy`, `pydantic`, `rapidfuzz`, `reportlab`) plus Level 2 UI dependency (`streamlit >= 1.35.0`).
 
 ```bash
-cd /Users/sas/Developer/zenith/Feedback_engine
+cd Feedback_engine
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"

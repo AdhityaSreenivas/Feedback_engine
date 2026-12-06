@@ -38,7 +38,7 @@ The repository is currently code-ready and tested on `SYNTHETIC_DEV_ONLY` fixtur
 
 ### 1. Environment Setup
 ```bash
-cd /Users/sas/Developer/zenith/Feedback_engine
+cd Feedback_engine
 python3.11 -m venv .venv
 source .venv/bin/activate
 

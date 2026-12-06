@@ -5,9 +5,28 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "feedback-engine"
 version = "0.1.0"
-description = "ZENITH'26 RT-05 Voice-of-Store Engine — Level 1 Core Pipeline"
+description = "Feedback Engine — Voice-of-Store Intelligence Platform for multilingual retail feedback classification, safety guardrails, and statistical anomaly detection."
 readme = "README.md"
 requires-python = ">=3.11"
+keywords = [
+    "voice-of-customer",
+    "retail-analytics",
+    "multilingual-nlp",
+    "anomaly-detection",
+    "statistical-monitoring",
+    "text-classification",
+    "streamlit",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Linguistic",
+]
 dependencies = [
     "polars>=1.0.0",
     "duckdb>=1.0.0",
@@ -38,6 +57,12 @@ dev = [
     "pytest>=8.0.0",
     "pytest-cov>=5.0.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/AdhityaSreenivas/Feedback_engine"
+Repository = "https://github.com/AdhityaSreenivas/Feedback_engine"
+Documentation = "https://github.com/AdhityaSreenivas/Feedback_engine/tree/main/docs"
+Issues = "https://github.com/AdhityaSreenivas/Feedback_engine/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

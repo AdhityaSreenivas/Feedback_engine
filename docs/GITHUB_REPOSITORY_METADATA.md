@@ -1,0 +1,37 @@
+# GitHub Repository Metadata & Social Preview Guide
+
+> **Note:** GitHub repository About settings and Social Preview uploads are managed in GitHub Web UI / Settings and were **not** modified programmatically via API during this documentation release. Apply the verified metadata below in **Settings → General**.
+
+---
+
+## 1. Repository About Description
+
+Suggested GitHub **About → Description** (`156` characters, concise & factual):
+
+```text
+Voice-of-Store Intelligence Platform turning multilingual retail feedback into safety alerts, statistical anomaly signals, and operational action briefs.
+```
+
+---
+
+## 2. Recommended Repository Topics
+
+Select only topics verified directly in the implemented repository:
+
+- `voice-of-customer`
+- `retail-analytics`
+- `multilingual-nlp`
+- `anomaly-detection`
+- `machine-learning`
+- `streamlit`
+- `text-classification`
+- `python`
+- `operational-intelligence`
+
+---
+
+## 3. Social Preview Image
+
+- **Asset Path:** [`docs/assets/social_preview.png`](assets/social_preview.png) (`1280 × 640` px PNG, `78.8 KB`)
+- **Design Summary:** Original dark slate (`#0B1120`) and electric blue (`#2563EB`) vector/typographic banner highlighting *Feedback Engine — Voice-of-Store Intelligence Platform*, four-stage signal pipeline cards (`Normalise & Dedup`, `Parallel Policy Gate`, `Exposure & Anomalies`, `Control Room & Briefs`), 4-channel / multilingual scope (`EN · Hinglish · HI · MR · TA`), and core open-source stack—without fabricated metrics or copyrighted logos.
+- **Upload Steps:** In GitHub repository **Settings → General → Social preview → Edit → Upload an image...**, upload `docs/assets/social_preview.png`.

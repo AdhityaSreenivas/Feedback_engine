@@ -101,7 +101,7 @@ make dashboard
 
 5. **Five-Team Functional Queues & Regional PDF Briefs:**
    - Escalations route across all 5 teams (`Digital`, `HR`, `Merchandising`, `Store Ops`, `Supply Chain`).
-   - Regional brief downloads produce valid `%PDF-1.4` 1-page briefs for both `South` and `West`.
+   - Regional brief downloads produce valid `%PDF-1.4` 1-page briefs for both `South` (`4,547 B`) and `West` (`4,458 B`), carrying the explicit `SYNTHETIC_DEMO_ONLY` fixture banner (`21b4550`).
 
 ---
 
@@ -130,8 +130,11 @@ make validate-data FEEDBACK_FILE=path/to/feedback.parquet STORE_MASTER=path/to/s
 ```
 
 See also:
+- [docs/PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) — non-technical product narrative & user journey
+- [docs/architecture/SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) & [DATA_FLOW.md](architecture/DATA_FLOW.md) — engineering blueprint & schema flow
+- [docs/METHODOLOGY.md](METHODOLOGY.md) & [EVALUATION.md](EVALUATION.md) — ML/statistical formulation & verification records
 - [docs/dashboard/USER_GUIDE.md](dashboard/USER_GUIDE.md) — operational dashboard guide & schema contracts
 - [docs/data/ROUND2_DATA_READINESS.md](data/ROUND2_DATA_READINESS.md) — Round 2 ingestion, annotation export, and readiness audit workflow
 - [docs/LEVEL2_HANDOFF.md](LEVEL2_HANDOFF.md) — MuRIL candidate status and Level 2 gating decision criteria
 - [docs/SECURITY_PRIVACY.md](SECURITY_PRIVACY.md) — ingestion limits, path/upload hardening, and privacy safeguards
-- [docs/verification/LEVEL1_SIGNOFF.md](verification/LEVEL1_SIGNOFF.md) — frozen Level 1 statistical sign-off record
+- [docs/FINAL_SYSTEM_AUDIT.md](FINAL_SYSTEM_AUDIT.md) — post-promotion system audit & release verification
