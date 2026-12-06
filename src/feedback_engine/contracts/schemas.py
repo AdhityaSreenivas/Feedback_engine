@@ -50,6 +50,25 @@ class StoreMasterRecord(BaseModel):
     city_tier: str = Field(default="tier_2")
     exposure_weight: Optional[float] = Field(default=None, gt=0.0)
 
+    @field_validator("store_format", mode="before")
+    @classmethod
+    def default_store_format(cls, v: Any) -> str:
+        s = str(v).strip() if v is not None else ""
+        return s or "standard"
+
+    @field_validator("city_tier", mode="before")
+    @classmethod
+    def default_city_tier(cls, v: Any) -> str:
+        s = str(v).strip() if v is not None else ""
+        return s or "tier_2"
+
+    @field_validator("exposure_weight", mode="before")
+    @classmethod
+    def blank_exposure_to_none(cls, v: Any) -> Any:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        return v
+
 
 class RawRecord(BaseModel):
     """Immutable incoming feedback record preserving source text and provenance."""
@@ -67,6 +86,13 @@ class RawRecord(BaseModel):
     copy_provenance_id: Optional[str] = None
     provenance_tag: str = Field(default="PRODUCTION_OR_ORGANISER")
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("rating", mode="before")
+    @classmethod
+    def blank_rating_to_none(cls, v: Any) -> Any:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        return v
 
     @field_validator("raw_text")
     @classmethod
