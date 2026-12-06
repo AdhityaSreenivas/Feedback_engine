@@ -268,7 +268,14 @@ class Level1ClassifierBundle:
 
     @classmethod
     def load(cls, path: str | Path) -> "Level1ClassifierBundle":
-        fpath = Path(path)
+        from feedback_engine.security import resolve_trusted_model_artifact
+
+        fpath = resolve_trusted_model_artifact(path, enforce_trusted_root=False)
         if not fpath.exists():
             raise ModelNotTrainedError(f"Trained model artifact not found at: {fpath}")
-        return joblib.load(fpath)
+        loaded = joblib.load(fpath)
+        if not isinstance(loaded, cls):
+            raise ValueError(
+                f"Invalid artifact object type {type(loaded).__name__}; expected Level1ClassifierBundle."
+            )
+        return loaded

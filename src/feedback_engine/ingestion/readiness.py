@@ -17,6 +17,7 @@ from typing import Any, Mapping, Optional
 
 import numpy as np
 import polars as pl
+from polars.exceptions import PolarsError
 from pydantic import ValidationError
 
 from feedback_engine.annotation.workflow import validate_not_sentiment_label
@@ -26,6 +27,7 @@ from feedback_engine.dedup import deduplicate_exact
 from feedback_engine.ingestion.loader import CHANNEL_ALIASES, _make_immutable_record_id
 from feedback_engine.logging_utils import get_logger
 from feedback_engine.normalisation import normalize_batch
+from feedback_engine.security import DEFAULT_MAX_ROWS, DEFAULT_MAX_UPLOAD_BYTES, reject_remote_uri
 
 logger = get_logger(__name__)
 
@@ -84,19 +86,49 @@ def validate_provenance_separation(
     }
 
 
-def _read_tabular_with_schema(path: str | Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    fpath = Path(path)
-    if not fpath.exists():
+def _read_tabular_with_schema(
+    path: str | Path,
+    *,
+    max_bytes: Optional[int] = DEFAULT_MAX_UPLOAD_BYTES,
+    max_rows: Optional[int] = DEFAULT_MAX_ROWS,
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    fpath = reject_remote_uri(path)
+    if not fpath.exists() or not fpath.is_file():
         raise FileNotFoundError(f"Input file not found: {fpath}")
+    size_bytes = fpath.stat().st_size
+    if max_bytes is not None and size_bytes > max_bytes:
+        raise ValueError(
+            f"Input file size ({size_bytes:,} bytes) exceeds allowed limit ({max_bytes:,} bytes). "
+            "No records were silently dropped."
+        )
     suffix = fpath.suffix.lower()
-    if suffix == ".csv":
-        df = pl.read_csv(fpath, try_parse_dates=False, infer_schema_length=1000)
-    elif suffix == ".parquet":
-        df = pl.read_parquet(fpath)
-    elif suffix in {".jsonl", ".ndjson"}:
-        df = pl.read_ndjson(fpath)
-    else:
-        raise ValueError(f"Unsupported file format: {suffix}. Accepted: .csv, .parquet, .jsonl, .ndjson")
+    try:
+        if suffix == ".csv":
+            df = pl.read_csv(
+                fpath,
+                try_parse_dates=False,
+                infer_schema_length=1000,
+                n_rows=(max_rows + 1) if max_rows is not None else None,
+            )
+        elif suffix == ".parquet":
+            lf = pl.scan_parquet(fpath)
+            row_cnt = int(lf.select(pl.len()).collect().item())
+            if max_rows is not None and row_cnt > max_rows:
+                raise ValueError(
+                    f"Parquet row count ({row_cnt:,}) exceeds allowed limit ({max_rows:,} rows)."
+                )
+            df = lf.collect()
+        elif suffix in {".jsonl", ".ndjson"}:
+            df = pl.read_ndjson(fpath, n_rows=(max_rows + 1) if max_rows is not None else None)
+        else:
+            raise ValueError(f"Unsupported file format: {suffix}. Accepted: .csv, .parquet, .jsonl, .ndjson")
+    except (PolarsError, UnicodeDecodeError, OSError) as exc:
+        raise ValueError(f"Unable to parse {suffix} input file cleanly: {type(exc).__name__}") from exc
+
+    if max_rows is not None and df.height > max_rows:
+        raise ValueError(
+            f"Input file row count exceeds allowed limit of {max_rows:,} rows."
+        )
     schema = {name: str(dtype) for name, dtype in df.schema.items()}
     return df.to_dicts(), schema
 

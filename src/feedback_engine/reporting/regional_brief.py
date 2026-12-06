@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -22,6 +23,16 @@ from feedback_engine.contracts import (
     RawRecord,
     StoreMasterRecord,
 )
+from feedback_engine.security import mask_pii_for_display
+
+
+def _pdf_safe(text: Any, *, mask_pii: bool = False) -> str:
+    s = str(text or "")
+    if mask_pii:
+        s = mask_pii_for_display(s)
+    # Strip ASCII control characters other than space/tab/newline before XML escaping
+    s = "".join(ch if (ord(ch) >= 32 or ch in "\n\t") else " " for ch in s)
+    return xml_escape(s, entities={'"': "&quot;", "'": "&apos;"})
 
 
 def _trend_arrow(current_rate: float, previous_rate: float) -> str:
@@ -185,7 +196,7 @@ def export_regional_brief_pdf(
     elements = []
     elements.append(
         Paragraph(
-            f"Feedback Engine — Weekly Regional Intelligence Brief: {summary['region']} Region",
+            f"Feedback Engine — Weekly Regional Intelligence Brief: {_pdf_safe(summary['region'])} Region",
             title_style,
         )
     )
@@ -200,7 +211,7 @@ def export_regional_brief_pdf(
     counts = summary.get("disposition_counts", {})
     elements.append(
         Paragraph(
-            f"Horizon End: {summary['horizon_end'][:10]} | "
+            f"Horizon End: {_pdf_safe(str(summary['horizon_end'])[:10])} | "
             f"Safety Reviews: {counts.get('HIGH_SAFETY_REVIEW', 0)} | "
             f"Operational Escalations: {counts.get('OPERATIONAL_ESCALATION', 0)} | "
             f"Watchlist: {counts.get('WATCHLIST', 0)} | "
@@ -213,15 +224,15 @@ def export_regional_brief_pdf(
     elements.append(Paragraph("Top 5 Regional Issues (Exposure-Adjusted Ranking)", sec_style))
     top_data = [["Rank", "Issue Type", "Owner", "Severity / Status", "Trend (WoW)", "Stores", "Verbatim Evidence Quote"]]
     for idx, row in enumerate(summary.get("top5_issues", []), start=1):
-        quotes_txt = " / ".join(f'"{q[:90]}"' for q in row["quotes"][:1]) or "N/A"
+        quotes_txt = " / ".join(f'"{_pdf_safe(q[:90], mask_pii=True)}"' for q in row["quotes"][:1]) or "N/A"
         top_data.append(
             [
                 str(idx),
-                Paragraph(row["issue_type"], cell_style),
-                Paragraph(row["owner"], cell_style),
-                Paragraph(f"{row['severity']} ({row['verification']})", cell_style),
-                Paragraph(row["trend"], cell_style),
-                Paragraph(", ".join(row["affected_stores"][:4]), cell_style),
+                Paragraph(_pdf_safe(row["issue_type"]), cell_style),
+                Paragraph(_pdf_safe(row["owner"]), cell_style),
+                Paragraph(_pdf_safe(f"{row['severity']} ({row['verification']})"), cell_style),
+                Paragraph(_pdf_safe(row["trend"]), cell_style),
+                Paragraph(_pdf_safe(", ".join(row["affected_stores"][:4])), cell_style),
                 Paragraph(quotes_txt, cell_style),
             ]
         )
@@ -260,14 +271,14 @@ def export_regional_brief_pdf(
                 f"CUSUM M={se.get('cusum_max_stat', 0.0):.2f}, "
                 f"obs={se.get('observed_horizon_count', 0)}"
             )
-        q_txt = f'"{e.verbatim_quotes[0][:85]}"' if e.verbatim_quotes else "-"
+        q_txt = f'"{_pdf_safe(e.verbatim_quotes[0][:85], mask_pii=True)}"' if e.verbatim_quotes else "-"
         alert_data.append(
             [
-                Paragraph(f"{e.disposition.value}<br/>({e.verification_status.value})", cell_style),
-                Paragraph(e.store_id, cell_style),
-                Paragraph(e.issue_type, cell_style),
-                Paragraph(e.owning_function, cell_style),
-                Paragraph(ev_txt, cell_style),
+                Paragraph(f"{_pdf_safe(e.disposition.value)}<br/>({_pdf_safe(e.verification_status.value)})", cell_style),
+                Paragraph(_pdf_safe(e.store_id), cell_style),
+                Paragraph(_pdf_safe(e.issue_type), cell_style),
+                Paragraph(_pdf_safe(e.owning_function), cell_style),
+                Paragraph(_pdf_safe(ev_txt), cell_style),
                 Paragraph(q_txt, cell_style),
             ]
         )

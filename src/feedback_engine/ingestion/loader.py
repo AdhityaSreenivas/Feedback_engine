@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Iterable, Optional
 import duckdb
 import polars as pl
+from polars.exceptions import PolarsError
 
 from feedback_engine.contracts import RawRecord, SourceChannel, StoreMasterRecord
 from feedback_engine.logging_utils import get_logger
+from feedback_engine.security import DEFAULT_MAX_ROWS, DEFAULT_MAX_UPLOAD_BYTES, reject_remote_uri
 
 logger = get_logger(__name__)
 
@@ -81,20 +83,47 @@ def validate_store_master(rows: Iterable[dict]) -> list[StoreMasterRecord]:
     return stores
 
 
-def read_tabular_file(path: str | Path) -> list[dict]:
-    """Read CSV, Parquet, or NDJSON file via Polars without mutating string values."""
-    fpath = Path(path)
-    if not fpath.exists():
+def read_tabular_file(
+    path: str | Path,
+    *,
+    max_bytes: Optional[int] = DEFAULT_MAX_UPLOAD_BYTES,
+    max_rows: Optional[int] = DEFAULT_MAX_ROWS,
+) -> list[dict]:
+    """Read CSV, Parquet, or NDJSON safely via Polars with byte-size & row-count limits."""
+    fpath = reject_remote_uri(path)
+    if not fpath.exists() or not fpath.is_file():
         raise FileNotFoundError(f"Input file not found: {fpath}")
+    size_bytes = fpath.stat().st_size
+    if max_bytes is not None and size_bytes > max_bytes:
+        raise ValueError(
+            f"Input file size ({size_bytes:,} bytes) exceeds allowed limit ({max_bytes:,} bytes). "
+            "No records were silently dropped; split inputs or raise FEEDBACK_ENGINE_MAX_UPLOAD_BYTES."
+        )
     suffix = fpath.suffix.lower()
-    if suffix == ".csv":
-        df = pl.read_csv(fpath, try_parse_dates=False)
-    elif suffix == ".parquet":
-        df = pl.read_parquet(fpath)
-    elif suffix in {".jsonl", ".ndjson"}:
-        df = pl.read_ndjson(fpath)
-    else:
-        raise ValueError(f"Unsupported file format: {suffix}")
+    try:
+        if suffix == ".csv":
+            df = pl.read_csv(fpath, try_parse_dates=False, n_rows=(max_rows + 1) if max_rows is not None else None)
+        elif suffix == ".parquet":
+            lf = pl.scan_parquet(fpath)
+            row_cnt = int(lf.select(pl.len()).collect().item())
+            if max_rows is not None and row_cnt > max_rows:
+                raise ValueError(
+                    f"Parquet row count ({row_cnt:,}) exceeds allowed limit ({max_rows:,} rows). "
+                    "No records were silently truncated."
+                )
+            df = lf.collect()
+        elif suffix in {".jsonl", ".ndjson"}:
+            df = pl.read_ndjson(fpath, n_rows=(max_rows + 1) if max_rows is not None else None)
+        else:
+            raise ValueError(f"Unsupported file format: {suffix}")
+    except (PolarsError, UnicodeDecodeError, OSError) as exc:
+        raise ValueError(f"Unable to parse {suffix} input file cleanly: {type(exc).__name__}") from exc
+
+    if max_rows is not None and df.height > max_rows:
+        raise ValueError(
+            f"Input file row count exceeds allowed limit of {max_rows:,} rows. "
+            "No records were silently truncated; reduce input size or raise FEEDBACK_ENGINE_MAX_ROWS."
+        )
     return df.to_dicts()
 
 

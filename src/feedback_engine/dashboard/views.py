@@ -15,6 +15,11 @@ from feedback_engine.dashboard.data_loader import (
     DashboardWorkspace,
     generate_region_pdf_bytes,
 )
+from feedback_engine.security import (
+    mask_pii_for_display,
+    safe_filename_token,
+    sanitize_rows_for_csv,
+)
 from feedback_engine.dashboard.view_models import (
     OWNING_TEAMS,
     POLICY_CATEGORIES,
@@ -96,8 +101,9 @@ def inject_control_room_styles() -> None:
 def _df_csv_bytes(rows: list[dict[str, Any]]) -> bytes:
     if not rows:
         return b""
+    safe_rows = sanitize_rows_for_csv(rows)
     buf = io.StringIO()
-    pd.DataFrame(rows).to_csv(buf, index=False)
+    pd.DataFrame(safe_rows).to_csv(buf, index=False)
     return buf.getvalue().encode("utf-8")
 
 
@@ -277,7 +283,7 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
                     else '<span class="vos-badge-watch">WATCHLIST</span>'
                 )
             )
-        with st.container(border=True):
+            with st.container(border=True):
                 st.markdown(
                     f"**{html.escape(item['issue_type'])}** — Store `{html.escape(item['store_id'])}` ({html.escape(item['region'])}) &nbsp;|&nbsp; "
                     f"Owner: **{html.escape(item['owning_function'])}** &nbsp;|&nbsp; {badge}",
@@ -301,7 +307,7 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
                 st.write(f"**Evidence Basis:** {item['evidence_basis']}")
                 st.write(f"**Grounded SLA Action:** {item['recommended_sla_action']}")
                 if item["verbatim_quotes"]:
-                    with st.expander(f"Verbatim Quotes ({len(item['verbatim_quotes'])}) & Record IDs"):
+                    with st.expander(f"Verbatim Quotes ({len(item['verbatim_quotes'])}) & Record IDs (Authorised Local Evidence)"):
                         for q in item["verbatim_quotes"]:
                             st.code(q, language=None)
                         st.caption(f"Supporting Record IDs: {', '.join(item['supporting_record_ids'])}")
@@ -368,7 +374,7 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
             st.download_button(
                 label=f"Export {team} Queue CSV",
                 data=_df_csv_bytes(q_rows),
-                file_name=f"queue_{team.lower().replace(' ', '_').replace('(', '').replace(')', '')}.csv",
+                file_name=f"queue_{safe_filename_token(team.lower(), fallback='team')}.csv",
                 mime="text/csv",
                 key=f"dl_{team}",
             )
@@ -385,7 +391,7 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
                     if r.get("corroboration_warning"):
                         st.warning(r["corroboration_warning"])
                     if r["sample_quote"]:
-                        st.caption(f"Sample evidence: {r['sample_quote']}")
+                        st.caption(f"Sample preview (PII-masked): {mask_pii_for_display(r['sample_quote'])}")
 
 
 def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView) -> None:
@@ -471,6 +477,10 @@ def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView)
 def render_issue_evidence_drilldown(workspace: DashboardWorkspace, fv: FilteredView) -> None:
     """Render Page E: Source-level record inspection with duplicate/copy provenance safeguards."""
     st.subheader("Issue Investigation & Evidence Drill-Down")
+    st.caption(
+        "Confidential Local Investigation View: Original `raw_text` is preserved verbatim locally for "
+        "authorised operational/safety triage and is never sent to external APIs or telemetry."
+    )
     if not fv.raw_records:
         st.info("No records match current sidebar filters.")
         return
@@ -668,7 +678,7 @@ def render_regional_pdf_export(workspace: DashboardWorkspace) -> None:
     st.download_button(
         label=f"Download {selected_region} Regional Brief PDF",
         data=pdf_bytes,
-        file_name=f"regional_brief_{selected_region}_{cutoff_date.isoformat()}.pdf",
+        file_name=f"regional_brief_{safe_filename_token(selected_region, fallback='region')}_{cutoff_date.isoformat()}.pdf",
         mime="application/pdf",
         type="primary",
     )
@@ -695,7 +705,7 @@ def render_regional_pdf_export(workspace: DashboardWorkspace) -> None:
                         "Verification": row["verification"],
                         "Trend": row["trend"],
                         "Stores": ", ".join(row["affected_stores"]),
-                        "Quote": (row["quotes"][0] if row["quotes"] else ""),
+                        "Quote": mask_pii_for_display(row["quotes"][0]) if row["quotes"] else "",
                     }
                     for row in top5
                 ]
