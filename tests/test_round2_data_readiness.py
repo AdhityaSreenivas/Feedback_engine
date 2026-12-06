@@ -353,3 +353,117 @@ def test_validate_round2_data_cli_smoke(tmp_path):
     assert payload["dataset_validation"]["readiness_status"] == "READY_FOR_PIPELINE"
     assert payload["split_audit"]["group_overlap"]["zero_group_leakage"] is True
     assert payload["split_audit"]["store_overlap"]["zero_store_leakage"] is True
+
+
+def test_round2_compatibility_sparse_csv_mixed_timestamps_aliases_and_scaling(tmp_path):
+    from feedback_engine.anomaly import compute_store_exposure_weights
+    from feedback_engine.config import EngineConfig
+
+    cfg = load_configs("configs")
+    # Build custom 32-category taxonomy + matching routing config dynamically (no hardcoded 10-class assumption)
+    custom_cats = [
+        {"id": f"Org_Tax_Cat_{i:02d}", "description": f"Synthetic org slot {i:02d}", "default_severity_prior": "MEDIUM"}
+        for i in range(1, 33)
+    ]
+    owners = list(cfg.department_routing["owning_functions"])
+    custom_routing = {
+        **cfg.department_routing,
+        "issue_to_owner": {c["id"]: owners[i % len(owners)] for i, c in enumerate(custom_cats)},
+    }
+    custom_cfg = EngineConfig(
+        root_dir=cfg.root_dir,
+        taxonomy={**cfg.taxonomy, "taxonomy_version": "org-32-test", "issue_types": custom_cats},
+        department_routing=custom_routing,
+        safety_lexicons=cfg.safety_lexicons,
+        exposure=cfg.exposure,
+        model=cfg.model,
+        stats=cfg.stats,
+        eval=cfg.eval,
+    )
+
+    # Store master with blank optional store_format/city_tier, explicit exposure_weight override, and 18 stores
+    st_rows = [
+        [f"ORG-ST-{i:02d}", "North" if i % 2 else "East", 800 + i * 250, "", "", round(0.5 + 0.1 * i, 2), f"extra-{i}"]
+        for i in range(1, 19)
+    ]
+    st_path = _write_csv(
+        tmp_path / "org_stores.csv",
+        ["store_code", "region", "daily_transactions", "store_format", "city_tier", "exposure_weight", "extra_store_meta"],
+        st_rows,
+    )
+
+    # 1,100 rows where `rating` and `copy_provenance_id` are empty across the first 1,050 rows (past infer_schema_length=1000)
+    # and include mixed ISO Z / +05:30 / -05:00 / YYYY/MM/DD timestamps + custom column aliases + extra columns
+    ts_samples = [
+        "2026-11-10T09:00:00Z",
+        "2026-11-10T14:30:00+05:30",
+        "2026-11-10T04:00:00-05:00",
+        "2026/11/10 09:00:00",
+        "2026/11/11",
+    ]
+    fb_rows = []
+    for i in range(1100):
+        late = i >= 1050
+        fb_rows.append(
+            [
+                f"ORG-R-{i:04d}",
+                ["online_review", "mobile_app", "WhatsApp", "phone_transcript"][i % 4],
+                f"ORG-ST-{(i % 18) + 1:02d}",
+                ts_samples[i % len(ts_samples)],
+                f"Test feedback body item {i} {'truncated...' if late else ''}",
+                f"Org_Tax_Cat_{(i % 32) + 1:02d}",
+                3.5 if late else "",
+                f"ORG-R-0001" if late else "",
+                f"CAMP-{i % 5}",
+                "SYNTHETIC_DEV_ONLY",
+            ]
+        )
+    fb_path = _write_csv(
+        tmp_path / "org_feedback.csv",
+        ["record_id", "channel", "store_code", "created_at", "review_text", "issue_type", "rating", "copy_provenance_id", "campaign_id", "provenance_tag"],
+        fb_rows,
+    )
+
+    res = validate_round2_dataset(
+        feedback_path=fb_path,
+        store_master_path=st_path,
+        cfg=custom_cfg,
+        allow_synthetic=True,
+        column_mapping={
+            "store_master": {"store_code": "store_id", "daily_transactions": "store_size"},
+            "feedback": {"channel": "source_channel", "store_code": "store_id", "created_at": "timestamp", "review_text": "raw_text"},
+        },
+    )
+    rep = res.report
+    assert rep["readiness_status"] == "READY_FOR_PIPELINE"
+    assert rep["schema_validation"]["accepted_feedback_rows"] == 1100
+    assert rep["schema_validation"]["accepted_store_rows"] == 18
+    assert rep["schema_validation"]["rejected_feedback_rows"] == 0
+    assert "campaign_id" in rep["schema_validation"]["feedback_extra_columns"]
+    assert "extra_store_meta" in rep["schema_validation"]["store_extra_columns"]
+    assert rep["schema_validation"]["feedback_applied_column_aliases"]["review_text"] == "raw_text"
+    assert res.valid_stores[0].store_format == "standard"
+    assert res.valid_stores[0].city_tier == "tier_2"
+    # First three timestamps all convert cleanly to 2026-11-10T09:00:00 naive UTC
+    assert res.valid_records[0].timestamp == res.valid_records[1].timestamp == res.valid_records[2].timestamp == datetime(2026, 11, 10, 9, 0)
+    # Explicit exposure_weight from store_master overrides store_size proxy when provided
+    exp_weights = compute_store_exposure_weights(res.valid_stores, custom_cfg.exposure)
+    assert exp_weights["ORG-ST-01"] == 0.6
+
+
+def test_store_master_duplicate_and_invalid_size_rejected(tmp_path):
+    cfg = load_configs("configs")
+    st_bad = _write_csv(
+        tmp_path / "st_bad.csv",
+        ["store_id", "region", "store_size"],
+        [["S-01", "West", 1000], ["S-01", "West", 1200], ["S-02", "South", -50]],
+    )
+    fb = _write_csv(
+        tmp_path / "fb.csv",
+        ["record_id", "source_channel", "store_id", "timestamp", "raw_text", "provenance_tag"],
+        [["R1", "online_review", "S-01", "2026-11-10T10:00:00", "Valid message", "ORGANISER_ROUND2"]],
+    )
+    res = validate_round2_dataset(feedback_path=fb, store_master_path=st_bad, cfg=cfg)
+    assert res.report["readiness_status"] == "FAILED_VALIDATION"
+    codes = {f["code"] for f in res.report["findings_sample"]}
+    assert {"DUPLICATE_STORE_ID", "INVALID_STORE_ROW"} <= codes

@@ -107,7 +107,7 @@ def _read_tabular_with_schema(
             df = pl.read_csv(
                 fpath,
                 try_parse_dates=False,
-                infer_schema_length=1000,
+                infer_schema_length=None,
                 n_rows=(max_rows + 1) if max_rows is not None else None,
             )
         elif suffix == ".parquet":
@@ -144,7 +144,7 @@ def _parse_timestamp_strict(value: Any) -> tuple[Optional[datetime], bool]:
     s = str(value).strip()
     if not s:
         return None, False
-    recovered = s.endswith("Z") or (" " in s and "T" not in s) or ("+" in s[10:])
+    recovered = s.endswith("Z") or (" " in s and "T" not in s) or ("+" in s[10:]) or ("-" in s[10:])
     try:
         iso_cand = s.replace("Z", "+00:00")
         parsed = datetime.fromisoformat(iso_cand)
@@ -153,7 +153,38 @@ def _parse_timestamp_strict(value: Any) -> tuple[Optional[datetime], bool]:
             recovered = True
         return parsed, recovered
     except ValueError:
+        for fmt in ("%Y/%m/%d %H:%M:%S", "%Y/%m/%d %H:%M", "%Y/%m/%d"):
+            try:
+                return datetime.strptime(s, fmt), True
+            except ValueError:
+                continue
         return None, False
+
+
+def _apply_column_aliases(
+    rows: list[dict[str, Any]],
+    schema: dict[str, str],
+    aliases: Mapping[str, str] | None,
+) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, str]]:
+    """Rename configured source columns to canonical field names without overwriting existing columns."""
+    if not aliases:
+        return rows, schema, {}
+    applied: dict[str, str] = {}
+    new_schema = dict(schema)
+    for src_col, dst_col in aliases.items():
+        if src_col in new_schema and dst_col not in new_schema and src_col != dst_col:
+            applied[src_col] = dst_col
+            new_schema[dst_col] = new_schema.pop(src_col)
+    if not applied:
+        return rows, schema, {}
+    remapped_rows: list[dict[str, Any]] = []
+    for r in rows:
+        nr = dict(r)
+        for src_col, dst_col in applied.items():
+            if src_col in nr and dst_col not in nr:
+                nr[dst_col] = nr.pop(src_col)
+        remapped_rows.append(nr)
+    return remapped_rows, new_schema, applied
 
 
 @dataclass(frozen=True)
@@ -190,12 +221,31 @@ def validate_round2_dataset(
     cfg: Optional[EngineConfig] = None,
     allow_synthetic: bool = False,
     max_findings_logged: int = 200,
+    column_mapping: Optional[Mapping[str, Mapping[str, str]]] = None,
+    channel_mapping: Optional[Mapping[str, str]] = None,
 ) -> Round2ValidationResult:
     """Perform comprehensive schema, provenance, and quality validation without dropping source data."""
     store_rows, store_schema = _read_tabular_with_schema(store_master_path)
     fb_rows, fb_schema = _read_tabular_with_schema(feedback_path)
 
+    effective_mapping = dict(column_mapping or (cfg.eval.get("schema_mapping") if cfg else {}) or {})
+    effective_channels: dict[str, SourceChannel] = dict(CHANNEL_ALIASES)
+    custom_ch_raw = dict(channel_mapping or (cfg.eval.get("channel_aliases") if cfg else {}) or {})
+    for raw_key, canon_val in custom_ch_raw.items():
+        norm_k = str(raw_key).strip().lower().replace("-", "_").replace(" ", "_")
+        effective_channels[norm_k] = SourceChannel(str(canon_val).strip().lower())
+    store_rows, store_schema, store_aliases_applied = _apply_column_aliases(
+        store_rows, store_schema, effective_mapping.get("store_master")
+    )
+    fb_rows, fb_schema, fb_aliases_applied = _apply_column_aliases(
+        fb_rows, fb_schema, effective_mapping.get("feedback")
+    )
+
     store_findings: list[ValidationFinding] = []
+    for src_c, dst_c in sorted(store_aliases_applied.items()):
+        store_findings.append(
+            ValidationFinding(-1, "recoverable", "APPLIED_COLUMN_ALIAS", None, dst_c, f"Mapped column {src_c!r} -> {dst_c!r}.")
+        )
     valid_stores: list[StoreMasterRecord] = []
     seen_stores: set[str] = set()
 
@@ -225,6 +275,10 @@ def validate_round2_dataset(
 
     fb_missing_req = [c for c in REQUIRED_FEEDBACK_COLUMNS if c not in fb_schema]
     fb_present_opt = [c for c in OPTIONAL_FEEDBACK_COLUMNS if c in fb_schema]
+    fb_known_cols = set(REQUIRED_FEEDBACK_COLUMNS) | set(OPTIONAL_FEEDBACK_COLUMNS)
+    store_known_cols = set(REQUIRED_STORE_COLUMNS) | set(OPTIONAL_STORE_COLUMNS)
+    fb_extra_cols = sorted(set(fb_schema.keys()) - fb_known_cols)
+    store_extra_cols = sorted(set(store_schema.keys()) - store_known_cols)
 
     fb_findings: list[ValidationFinding] = []
     valid_records: list[RawRecord] = []
@@ -234,7 +288,11 @@ def validate_round2_dataset(
         {str(x["id"]) for x in cfg.taxonomy.get("issue_types", [])} if cfg is not None else set()
     )
 
-    recoverable_count = 0
+    recoverable_count = len(store_aliases_applied) + len(fb_aliases_applied)
+    for src_c, dst_c in sorted(fb_aliases_applied.items()):
+        fb_findings.append(
+            ValidationFinding(-1, "recoverable", "APPLIED_COLUMN_ALIAS", None, dst_c, f"Mapped column {src_c!r} -> {dst_c!r}.")
+        )
     warning_count = 0
     rejected_row_indices: set[int] = set()
     raw_language_vals: Counter[str] = Counter()
@@ -289,13 +347,13 @@ def validate_round2_dataset(
                 row_rejected = True
             else:
                 ch_key = str(raw_ch).strip().lower().replace("-", "_").replace(" ", "_")
-                if ch_key not in CHANNEL_ALIASES:
+                if ch_key not in effective_channels:
                     fb_findings.append(
                         ValidationFinding(idx, "rejected", "INVALID_CHANNEL", rec_label, "source_channel", f"Unsupported source_channel: {raw_ch!r}.")
                     )
                     row_rejected = True
                 else:
-                    coerced_ch = CHANNEL_ALIASES[ch_key]
+                    coerced_ch = effective_channels[ch_key]
                     if str(raw_ch).strip() != coerced_ch.value:
                         recoverable_count += 1
                         fb_findings.append(
@@ -512,8 +570,12 @@ def validate_round2_dataset(
             "store_master_columns_schema": store_schema,
             "feedback_missing_required_columns": fb_missing_req,
             "feedback_present_optional_columns": fb_present_opt,
+            "feedback_extra_columns": fb_extra_cols,
+            "feedback_applied_column_aliases": fb_aliases_applied,
             "store_missing_required_columns": store_missing_req,
             "store_present_optional_columns": store_present_opt,
+            "store_extra_columns": store_extra_cols,
+            "store_applied_column_aliases": store_aliases_applied,
             "raw_feedback_rows": total_fb,
             "accepted_feedback_rows": len(valid_records),
             "rejected_feedback_rows": len(rejected_row_indices),
