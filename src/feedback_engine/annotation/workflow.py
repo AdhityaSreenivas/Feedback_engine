@@ -13,6 +13,7 @@ from sklearn.metrics import cohen_kappa_score, confusion_matrix
 
 from feedback_engine.contracts import DeduplicationResult, RawRecord
 from feedback_engine.logging_utils import get_logger
+from feedback_engine.security import sanitize_rows_for_csv
 
 logger = get_logger(__name__)
 
@@ -192,7 +193,7 @@ def export_records_for_annotation(
         with out.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=ANNOTATION_COLUMNS)
             writer.writeheader()
-            writer.writerows(rows)
+            writer.writerows(sanitize_rows_for_csv(rows))
     elif suffix == ".parquet":
         df = pl.DataFrame(rows) if rows else pl.DataFrame({col: pl.Series([], dtype=pl.String) for col in ANNOTATION_COLUMNS})
         df.write_parquet(out)
@@ -523,7 +524,7 @@ def prepare_evaluation_ready_annotations(
         with out.open("w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=fieldnames)
             w.writeheader()
-            w.writerows(ready_rows)
+            w.writerows(sanitize_rows_for_csv(ready_rows))
     elif suffix == ".parquet":
         pl.DataFrame(ready_rows).write_parquet(out)
     else:

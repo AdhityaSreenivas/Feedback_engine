@@ -19,6 +19,11 @@ from feedback_engine.dashboard.view_models import (
     apply_filters,
     inspect_routing_integrity,
 )
+from feedback_engine.security import (
+    discover_trusted_model_artifacts,
+    resolve_trusted_config_dir,
+    sanitize_error_message,
+)
 
 
 def load_latest_summary(outputs_dir: str | Path = "outputs") -> dict | None:
@@ -100,11 +105,24 @@ def run_app() -> None:
             options=["Upload Files (CSV/Parquet/NDJSON)", "Local Filesystem Paths"],
             index=0,
         )
-        cfg_input = st.sidebar.text_input("Config Directory", value=default_cfg_dir)
-        model_input = st.sidebar.text_input(
-            "Trained Level 1 Model (.joblib)",
-            value=_resolve_default_path("data/processed/level1_baseline.joblib"),
-        )
+        trusted_cfg_dir = resolve_trusted_config_dir(default_cfg_dir, enforce_trusted_root=True)
+        st.sidebar.caption(f"Approved Config Root: `{trusted_cfg_dir.name}/`")
+
+        trusted_models = discover_trusted_model_artifacts()
+        model_options = [str(p) for p in trusted_models]
+        if model_options:
+            selected_model_path = st.sidebar.selectbox(
+                "Trusted Level 1 Model (.joblib)",
+                options=model_options,
+                format_func=lambda p: Path(p).name,
+                help="Models are discovered strictly inside trusted local asset directories (`data/processed`, `outputs`, or server env `FEEDBACK_ENGINE_TRUSTED_MODEL_DIR`). Uploaded `.joblib`/`.pkl` artifacts are rejected.",
+            )
+        else:
+            selected_model_path = ""
+            st.sidebar.warning(
+                "No trusted `.joblib` model found in `data/processed/`. Run `python scripts/run_level1.py` "
+                "or set `FEEDBACK_ENGINE_TRUSTED_MODEL_DIR` server-side."
+            )
 
         fb_file = None
         st_file = None
@@ -128,31 +146,39 @@ def run_app() -> None:
         load_clicked = st.sidebar.button("Process & Load Workspace", type="primary", width="stretch")
         if load_clicked:
             try:
+                if not selected_model_path:
+                    raise ModelNotTrainedError(
+                        "No trusted trained Level 1 `.joblib` artifact is available in approved model directories."
+                    )
                 with st.spinner("Validating inputs and executing frozen Level 1 pipeline..."):
                     if input_method.startswith("Upload"):
                         if fb_file is None or st_file is None:
                             raise ValueError("Please upload both a Feedback Dataset file and a Store Master file.")
                         ws_local = load_local_or_uploaded_workspace(
-                            config_dir=cfg_input,
-                            model_artifact_path=model_input,
+                            config_dir=trusted_cfg_dir,
+                            model_artifact_path=selected_model_path,
                             feedback_bytes=fb_file.getvalue(),
                             feedback_filename=fb_file.name,
                             store_bytes=st_file.getvalue(),
                             store_filename=st_file.name,
+                            enforce_trusted_model_root=True,
+                            enforce_trusted_config_root=True,
                         )
                     else:
                         ws_local = load_local_or_uploaded_workspace(
-                            config_dir=cfg_input,
-                            model_artifact_path=model_input,
+                            config_dir=trusted_cfg_dir,
+                            model_artifact_path=selected_model_path,
                             feedback_path=fb_path_str,
                             store_master_path=st_path_str,
+                            enforce_trusted_model_root=True,
+                            enforce_trusted_config_root=True,
                         )
                 # Store only in active local user session (never in shared cross-session cache)
                 st.session_state["local_workspace"] = ws_local
                 st.session_state.pop("local_load_error", None)
-            except (ModelNotTrainedError, FileNotFoundError, ValueError, ValidationError) as exc:
+            except Exception as exc:
                 st.session_state.pop("local_workspace", None)
-                st.session_state["local_load_error"] = str(exc)
+                st.session_state["local_load_error"] = sanitize_error_message(str(exc))
 
         if "local_load_error" in st.session_state:
             st.error(f"Workspace Load Failed: {st.session_state['local_load_error']}")

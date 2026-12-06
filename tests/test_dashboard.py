@@ -247,9 +247,10 @@ def test_local_and_uploaded_workspace_validation_and_error_handling(tmp_path):
         )
 
 
-def test_streamlit_apptest_navigation_all_pages_and_local_mode(tmp_path):
+def test_streamlit_apptest_navigation_all_pages_and_local_mode(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
+    monkeypatch.setenv("FEEDBACK_ENGINE_TRUSTED_MODEL_DIR", str(tmp_path))
     app_path = Path(__file__).resolve().parents[1] / "src/feedback_engine/dashboard/app.py"
     at = AppTest.from_file(str(app_path), default_timeout=45)
     at.run()
@@ -321,14 +322,18 @@ def test_streamlit_apptest_navigation_all_pages_and_local_mode(tmp_path):
     ).write_csv(fb_csv)
     pl.DataFrame([s.model_dump() for s in stores]).write_parquet(st_pq)
 
-    at.sidebar.radio[1].set_value("Local Filesystem Paths").run()
-    at.sidebar.text_input[1].set_value(str(model_path))
-    at.sidebar.text_input[2].set_value(str(fb_csv))
-    at.sidebar.text_input[3].set_value(str(st_pq))
-    at.sidebar.button[0].click().run()
-    assert not at.exception
-    assert not at.error
-    assert int(at.metric[0].value) == len(raw_records)
+    # Recreate AppTest after placing trusted ui_model.joblib in FEEDBACK_ENGINE_TRUSTED_MODEL_DIR
+    at_local = AppTest.from_file(str(app_path), default_timeout=45)
+    at_local.run()
+    at_local.sidebar.radio[0].set_value("Uploaded / Local Data Mode").run()
+    at_local.sidebar.radio[1].set_value("Local Filesystem Paths").run()
+    at_local.sidebar.selectbox[0].set_value(str(model_path)).run()
+    at_local.sidebar.text_input[0].set_value(str(fb_csv))
+    at_local.sidebar.text_input[1].set_value(str(st_pq))
+    at_local.sidebar.button[0].click().run()
+    assert not at_local.exception
+    assert not at_local.error
+    assert int(at_local.metric[0].value) == len(raw_records)
 
 
 def test_critical_business_behaviors_1_to_10(tmp_path):

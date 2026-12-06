@@ -29,15 +29,28 @@ from feedback_engine.contracts import (
 from feedback_engine.dedup import deduplicate_exact
 from feedback_engine.evaluation import build_leakage_free_splits, run_level1_pipeline
 from feedback_engine.evaluation.dev_fixtures import build_synthetic_dev_fixture
-from feedback_engine.ingestion import read_tabular_file, validate_raw_records, validate_store_master
+from feedback_engine.ingestion import (
+    is_synthetic_provenance,
+    read_tabular_file,
+    validate_raw_records,
+    validate_store_master,
+)
 from feedback_engine.logging_utils import get_logger
 from feedback_engine.models import Level1ClassifierBundle, ModelNotTrainedError, train_level1_baseline
 from feedback_engine.normalisation import normalize_batch
 from feedback_engine.reporting import build_regional_summary, export_regional_brief_pdf
+from feedback_engine.security import (
+    DEFAULT_MAX_ROWS,
+    DEFAULT_MAX_UPLOAD_BYTES,
+    reject_remote_uri,
+    resolve_trusted_config_dir,
+    resolve_trusted_model_artifact,
+    safe_child_path,
+    safe_filename_token,
+    validate_upload_bytes_and_name,
+)
 
 logger = get_logger(__name__)
-
-_URL_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 _OPTIONAL_FEEDBACK_COLS = (
     "source_record_id",
     "rating",
@@ -78,12 +91,7 @@ class DashboardWorkspace:
 
 
 def _reject_remote_uri(path_or_uri: str | Path) -> Path:
-    text = str(path_or_uri).strip()
-    if _URL_PATTERN.match(text):
-        raise ValueError(
-            "Remote URLs are disabled for security/privacy. Provide local filesystem paths or direct uploads."
-        )
-    return Path(text).expanduser().resolve()
+    return reject_remote_uri(path_or_uri)
 
 
 def _inspect_missing_columns(
@@ -382,14 +390,22 @@ def load_demo_workspace(
     )
 
 
-def _read_uploaded_bytes(raw_bytes: bytes, filename: str, tmp_dir: Path) -> list[dict[str, Any]]:
-    safe_name = Path(filename).name
-    suffix = Path(safe_name).suffix.lower()
-    if suffix not in {".csv", ".parquet", ".jsonl", ".ndjson"}:
-        raise ValueError(f"Unsupported file format {suffix!r} for {safe_name!r}. Use CSV, Parquet, or NDJSON.")
-    target = tmp_dir / safe_name
-    target.write_bytes(raw_bytes)
-    return read_tabular_file(target)
+def _read_uploaded_bytes(
+    raw_bytes: bytes,
+    filename: str,
+    tmp_dir: Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_UPLOAD_BYTES,
+    max_rows: int = DEFAULT_MAX_ROWS,
+) -> list[dict[str, Any]]:
+    safe_name = validate_upload_bytes_and_name(raw_bytes, filename, max_bytes=max_bytes)
+    target = safe_child_path(tmp_dir, safe_name)
+    try:
+        target.write_bytes(raw_bytes)
+        return read_tabular_file(target, max_bytes=max_bytes, max_rows=max_rows)
+    finally:
+        if target.exists():
+            target.unlink(missing_ok=True)
 
 
 def load_local_or_uploaded_workspace(
@@ -401,37 +417,67 @@ def load_local_or_uploaded_workspace(
     feedback_filename: Optional[str] = None,
     store_bytes: Optional[bytes] = None,
     store_filename: Optional[str] = None,
+    *,
+    model_artifact_bytes: Optional[bytes] = None,
+    enforce_trusted_model_root: bool = False,
+    enforce_trusted_config_root: bool = False,
+    max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES,
+    max_rows: int = DEFAULT_MAX_ROWS,
 ) -> DashboardWorkspace:
     """Validate and process local or uploaded files using frozen Level 1 modules."""
-    cfg_path = _reject_remote_uri(config_dir)
+    if model_artifact_bytes is not None:
+        raise ValueError(
+            "Uploaded model artifacts are strictly rejected for security. "
+            "Models must be trusted local `.joblib` assets built and stored outside untrusted uploads."
+        )
+
+    cfg_path = resolve_trusted_config_dir(
+        config_dir,
+        enforce_trusted_root=enforce_trusted_config_root,
+    )
     cfg = load_configs(cfg_path)
 
-    artifact_p = _reject_remote_uri(model_artifact_path)
+    artifact_p = resolve_trusted_model_artifact(
+        model_artifact_path,
+        enforce_trusted_root=enforce_trusted_model_root,
+    )
     if not artifact_p.exists():
         raise ModelNotTrainedError(
             f"Required trained Level 1 model artifact was not found at {artifact_p}. "
-            "Train a model bundle using labelled data or provide a valid `.joblib` artifact path."
+            "Train a model bundle using labelled data or place a trusted `.joblib` bundle in `data/processed/`."
         )
     bundle = Level1ClassifierBundle.load(artifact_p)
 
     with tempfile.TemporaryDirectory() as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
         if feedback_bytes is not None and feedback_filename:
-            fb_rows = _read_uploaded_bytes(feedback_bytes, feedback_filename, tmp_dir)
+            fb_rows = _read_uploaded_bytes(
+                feedback_bytes,
+                feedback_filename,
+                tmp_dir,
+                max_bytes=max_upload_bytes,
+                max_rows=max_rows,
+            )
             fb_label = f"Uploaded: {Path(feedback_filename).name}"
         elif feedback_path:
-            fb_p = _reject_remote_uri(feedback_path)
-            fb_rows = read_tabular_file(fb_p)
+            fb_p = reject_remote_uri(feedback_path)
+            fb_rows = read_tabular_file(fb_p, max_bytes=max_upload_bytes, max_rows=max_rows)
             fb_label = f"Local file: {fb_p.name}"
         else:
             raise ValueError("Provide either an uploaded feedback file or a local feedback file path.")
 
         if store_bytes is not None and store_filename:
-            st_rows = _read_uploaded_bytes(store_bytes, store_filename, tmp_dir)
+            st_rows = _read_uploaded_bytes(
+                store_bytes,
+                store_filename,
+                tmp_dir,
+                max_bytes=max_upload_bytes,
+                max_rows=max_rows,
+            )
             st_label = Path(store_filename).name
         elif store_master_path:
-            st_p = _reject_remote_uri(store_master_path)
-            st_rows = read_tabular_file(st_p)
+            st_p = reject_remote_uri(store_master_path)
+            st_rows = read_tabular_file(st_p, max_bytes=max_upload_bytes, max_rows=max_rows)
             st_label = st_p.name
         else:
             raise ValueError("Provide either an uploaded store master file or a local store master path.")
@@ -454,7 +500,7 @@ def load_local_or_uploaded_workspace(
         )
 
     exposure_weights = compute_store_exposure_weights(stores, cfg.exposure)
-    is_synth = any(r.provenance_tag == "SYNTHETIC_DEV_ONLY" for r in raw_records)
+    is_synth = any(is_synthetic_provenance(r.provenance_tag) for r in raw_records)
     logger.info(
         "Processed %s workspace (%d records, %d stores, %d escalations).",
         "SYNTHETIC_DEV_ONLY" if is_synth else "LOCAL",
@@ -524,6 +570,7 @@ def generate_region_pdf_bytes(
         )
 
     with tempfile.TemporaryDirectory() as tmp_dir:
-        pdf_path = Path(tmp_dir) / f"regional_brief_{region}.pdf"
+        safe_reg_slug = safe_filename_token(region, fallback="region")
+        pdf_path = safe_child_path(tmp_dir, f"regional_brief_{safe_reg_slug}.pdf")
         export_regional_brief_pdf(summary, pdf_path)
         return pdf_path.read_bytes(), summary

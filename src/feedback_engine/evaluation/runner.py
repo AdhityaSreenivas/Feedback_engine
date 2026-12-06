@@ -36,6 +36,7 @@ from feedback_engine.normalisation import normalize_batch
 from feedback_engine.policy import evaluate_policy_batch
 from feedback_engine.reporting import build_regional_summary, export_regional_brief_pdf
 from feedback_engine.routing import build_escalations
+from feedback_engine.security import safe_child_path, safe_filename_token
 
 logger = get_logger(__name__)
 
@@ -349,7 +350,9 @@ def run_level1_pipeline(
             horizon_end=max_ts,
             exposure_weights=exposure_weights,
         )
-        pdf_file = export_regional_brief_pdf(summary, out_path / f"regional_brief_{reg}.pdf")
+        safe_reg_slug = safe_filename_token(reg, fallback="region")
+        pdf_target = safe_child_path(out_path, f"regional_brief_{safe_reg_slug}.pdf")
+        pdf_file = export_regional_brief_pdf(summary, pdf_target)
         brief_paths[reg] = pdf_file
         regional_summaries[reg] = summary
 
