@@ -109,6 +109,7 @@ def get_trusted_model_dirs(extra_dirs: Optional[Sequence[str | Path]] = None) ->
     dirs: list[Path] = [
         (root / "data" / "processed").resolve(),
         (root / "outputs").resolve(),
+        (root / "outputs" / "demo").resolve(),
     ]
     env_dirs = os.environ.get("FEEDBACK_ENGINE_TRUSTED_MODEL_DIR", "")
     for item in env_dirs.split(os.pathsep):

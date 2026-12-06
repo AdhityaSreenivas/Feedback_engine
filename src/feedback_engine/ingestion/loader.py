@@ -156,8 +156,31 @@ def persist_raw_artifacts(
     ]
     store_rows = [s.model_dump() for s in stores]
 
-    rec_df = pl.DataFrame(rec_rows)
-    store_df = pl.DataFrame(store_rows)
+    rec_schema = {
+        "record_id": pl.String,
+        "source_record_id": pl.String,
+        "source_channel": pl.String,
+        "store_id": pl.String,
+        "timestamp": pl.Datetime,
+        "raw_text": pl.String,
+        "rating": pl.Float64,
+        "reporter_id": pl.String,
+        "message_id": pl.String,
+        "ingestion_provenance": pl.String,
+        "copy_provenance_id": pl.String,
+        "provenance_tag": pl.String,
+    }
+    store_schema = {
+        "store_id": pl.String,
+        "region": pl.String,
+        "store_size": pl.Float64,
+        "store_format": pl.String,
+        "city_tier": pl.String,
+        "exposure_weight": pl.Float64,
+    }
+
+    rec_df = pl.DataFrame(rec_rows, schema=rec_schema)
+    store_df = pl.DataFrame(store_rows, schema=store_schema)
 
     rec_path = out_dir / "raw_records.parquet"
     store_path = out_dir / "store_master.parquet"
