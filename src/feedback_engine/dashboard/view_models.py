@@ -23,7 +23,13 @@ from feedback_engine.contracts import (
     RawRecord,
 )
 from feedback_engine.dashboard.data_loader import DashboardWorkspace
-from feedback_engine.routing.dispatcher import lookup_sla_target
+from feedback_engine.reporting import RATE_UNITS_LABEL, classify_wow_trend
+from feedback_engine.routing.dispatcher import (
+    RoutingConfigurationError,
+    lookup_sla_target,
+    resolve_policy_domain_route,
+    validate_routing_configuration,
+)
 
 OWNING_TEAMS: tuple[str, ...] = (
     "Store Ops",
@@ -96,8 +102,23 @@ def resolve_escalation_owner_explicit(
 ) -> tuple[str, Optional[str]]:
     """Verify EscalationItem has a valid explicit team assignment (never mask missing team)."""
     valid_owners = set(routing_cfg.get("owning_functions", OWNING_TEAMS))
-    mapping = routing_cfg.get("issue_to_owner", {})
     owner = (esc.owning_function or "").strip()
+
+    if esc.policy_flag:
+        domains = list(esc.policy_domains or esc.statistical_evidence.get("categories", []))
+        try:
+            _, expected_owner, _ = resolve_policy_domain_route(domains, routing_cfg)
+        except RoutingConfigurationError as exc:
+            return UNASSIGNED_TEAM_LABEL, str(exc)
+        if not owner or owner not in valid_owners or owner != expected_owner:
+            return (
+                UNASSIGNED_TEAM_LABEL,
+                f"Policy escalation {esc.escalation_id} ({domains} -> {esc.issue_type} at {esc.store_id}) "
+                f"owner {esc.owning_function!r} disagrees with policy_domain_routing owner {expected_owner!r}.",
+            )
+        return owner, None
+
+    mapping = routing_cfg.get("issue_to_owner", {})
     if not owner or owner not in valid_owners:
         return (
             UNASSIGNED_TEAM_LABEL,
@@ -112,12 +133,16 @@ def resolve_escalation_owner_explicit(
 
 
 def inspect_routing_integrity(workspace: DashboardWorkspace) -> list[str]:
-    """Identify missing or unmapped team assignments across taxonomy, predictions, and escalations."""
+    """Identify missing or unmapped team assignments across policy domains, taxonomy, predictions, and escalations."""
     issues_seen = {
         str(item["id"]) for item in workspace.cfg.taxonomy.get("issue_types", [])
     } | {p.pred_issue for p in workspace.predictions}
     problems: list[str] = []
     seen_msgs: set[str] = set()
+    for err in validate_routing_configuration(workspace.cfg.department_routing, workspace.cfg.safety_lexicons):
+        if err not in seen_msgs:
+            seen_msgs.add(err)
+            problems.append(err)
     for iss in sorted(issues_seen):
         _, err = resolve_issue_owner_explicit(iss, workspace.cfg.department_routing)
         if err and err not in seen_msgs:
@@ -136,18 +161,15 @@ def resolve_record_issue_and_owner(
     pol: PolicyAlert,
     routing_cfg: dict[str, Any],
 ) -> tuple[str, str]:
-    """Mirror Stage 6 issue attribution and explicit team lookup for filtering/displays."""
+    """Mirror Stage 6 policy-domain or issue attribution and explicit team lookup."""
     if pol.policy_flag:
-        if "staff_misconduct" in pol.matched_categories:
-            iss = "Staff_Misconduct"
-        elif "allergens" in pol.matched_categories:
-            iss = "Food_Safety_Allergen"
-        elif "hygiene" in pol.matched_categories:
-            iss = "Store_Hygiene_Pest"
-        else:
-            iss = pred.pred_issue
-    else:
-        iss = pred.pred_issue
+        try:
+            _, owner, issue_lbl = resolve_policy_domain_route(pol.matched_categories, routing_cfg)
+            return issue_lbl, owner
+        except RoutingConfigurationError:
+            fallback_lbl = f"Policy_{pol.matched_categories[0]}" if pol.matched_categories else pred.pred_issue
+            return fallback_lbl, UNASSIGNED_TEAM_LABEL
+    iss = pred.pred_issue
     owner, _ = resolve_issue_owner_explicit(iss, routing_cfg)
     return iss, owner
 
@@ -340,7 +362,7 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
                 "safety_count": 0,
                 "op_escalation_count": 0,
                 "watchlist_count": 0,
-                "min_q_by": 1.0,
+                "min_q_by": None,
             },
         )
         slot["stores"].add(e.store_id)
@@ -355,7 +377,8 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
             slot["watchlist_count"] += 1
         sig = sig_by_key.get((e.store_id, e.issue_type))
         if sig is not None:
-            slot["min_q_by"] = min(slot["min_q_by"], sig.by_adjusted_q)
+            prev_q = slot["min_q_by"]
+            slot["min_q_by"] = sig.by_adjusted_q if prev_q is None else min(prev_q, sig.by_adjusted_q)
 
     top_emerging = sorted(
         [
@@ -364,7 +387,7 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
                 "store_count": len(v["stores"]),
                 "stores": sorted(v["stores"]),
                 "exposure_weighted_rate": round(float(v["exposure_weighted_rate"]), 3),
-                "min_q_by": round(float(v["min_q_by"]), 5),
+                "min_q_by": round(float(v["min_q_by"]), 5) if v["min_q_by"] is not None else None,
             }
             for v in issue_agg.values()
         ],
@@ -374,16 +397,23 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
     # Week-over-week trends ONLY when filtered data spans two comparable non-empty 7-day windows
     wow_available = False
     wow_reason = "No records in selected filter scope."
+    wow_curr_win = ""
+    wow_prev_win = ""
     wow_trends: list[dict[str, Any]] = []
     if fv.raw_records:
         min_d = min(r.timestamp for r in fv.raw_records)
         max_d = max(r.timestamp for r in fv.raw_records)
         span_days = (max_d - min_d).total_seconds() / 86400.0
-        curr_cut = max_d - timedelta(days=7)
-        prev_cut = max_d - timedelta(days=14)
+        anchor_end = (
+            workspace.max_timestamp
+            if (workspace.max_timestamp is not None and max_d.date() == workspace.max_timestamp.date())
+            else max_d
+        )
+        curr_cut = anchor_end - timedelta(days=7)
+        prev_cut = anchor_end - timedelta(days=14)
         curr_eligible = [
             r for r in fv.raw_records
-            if r.timestamp > curr_cut
+            if curr_cut < r.timestamp <= anchor_end
             and fv.dedup_by_id[r.record_id].eligible_for_counting
             and fv.record_effective_issue.get(r.record_id) != "General_Praise_Noise"
         ]
@@ -395,7 +425,12 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
         ]
         if span_days >= 10.0 and curr_eligible and prev_eligible:
             wow_available = True
-            wow_reason = f"Comparing {curr_cut.date()}..{max_d.date()} vs {prev_cut.date()}..{curr_cut.date()} (exposure-normalized)"
+            wow_curr_win = f"{curr_cut.date()}..{anchor_end.date()}"
+            wow_prev_win = f"{prev_cut.date()}..{curr_cut.date()}"
+            wow_reason = (
+                f"Reporting window: {wow_curr_win} vs prior comparison window: {wow_prev_win} "
+                f"(units: {RATE_UNITS_LABEL})"
+            )
             curr_by_iss: dict[str, float] = defaultdict(float)
             prev_by_iss: dict[str, float] = defaultdict(float)
             for r in curr_eligible:
@@ -405,20 +440,15 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
                 w_s = max(workspace.exposure_weights.get(r.store_id, 1.0), 0.1)
                 prev_by_iss[fv.record_effective_issue[r.record_id]] += 1.0 / w_s
             for iss in sorted(set(curr_by_iss.keys()) | set(prev_by_iss.keys())):
-                c_val = curr_by_iss.get(iss, 0.0)
-                p_val = prev_by_iss.get(iss, 0.0)
-                pct_change: Optional[float] = None
-                status = "NEW_THIS_WEEK" if p_val <= 1e-9 and c_val > 0 else "ZERO_CHANGE"
-                if p_val > 1e-9:
-                    pct_change = ((c_val - p_val) / p_val) * 100.0
-                    status = "UP" if pct_change >= 15.0 else ("DOWN" if pct_change <= -15.0 else "FLAT")
+                t_info = classify_wow_trend(curr_by_iss.get(iss, 0.0), prev_by_iss.get(iss, 0.0))
                 wow_trends.append(
                     {
                         "issue_type": iss,
-                        "current_norm_rate": round(c_val, 3),
-                        "previous_norm_rate": round(p_val, 3),
-                        "pct_change": round(pct_change, 1) if pct_change is not None else None,
-                        "direction": status,
+                        "current_norm_rate": t_info["current_norm_rate"],
+                        "previous_norm_rate": t_info["previous_norm_rate"],
+                        "pct_change": t_info["pct_change"],
+                        "trend": t_info["trend_label"],
+                        "direction": t_info["direction"],
                     }
                 )
             wow_trends.sort(key=lambda x: (-x["current_norm_rate"], x["issue_type"]))
@@ -445,6 +475,9 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
         "top_emerging_issues": top_emerging,
         "wow_available": wow_available,
         "wow_reason": wow_reason,
+        "wow_current_window": wow_curr_win,
+        "wow_previous_window": wow_prev_win,
+        "rate_units": RATE_UNITS_LABEL,
         "wow_trends": wow_trends,
         "min_timestamp": min_ts,
         "max_timestamp": max_ts,
@@ -500,23 +533,31 @@ def build_weekly_action_brief_rows(workspace: DashboardWorkspace, fv: FilteredVi
         [e for e in fv.escalations if e.disposition != Disposition.SUPPRESSED],
         key=lambda e: (_priority_rank(e), -e.corroboration_confidence, e.store_id, e.issue_type),
     ):
-        sig = sig_by_key.get((esc.store_id, esc.issue_type))
+        pred_iss = esc.pred_issue or esc.statistical_evidence.get("pred_issue") or esc.issue_type
+        pol_domains = list(esc.policy_domains or esc.statistical_evidence.get("categories", []))
+        sig = sig_by_key.get((esc.store_id, pred_iss if esc.policy_flag else esc.issue_type))
         w_s = max(workspace.exposure_weights.get(esc.store_id, 1.0), 0.1)
         ev_vol = len(esc.supporting_record_ids)
         norm_signal = ev_vol / w_s
         eff_owner, routing_err = resolve_escalation_owner_explicit(esc, workspace.cfg.department_routing)
         verified_cnt, cand_cnt, corr_warning = _corroboration_breakdown(esc.supporting_record_ids, fv.dedup_by_id)
+        hyp_label = f"{esc.store_id} × {esc.issue_type}"
+        win_label = (
+            f"{sig.horizon_start.strftime('%Y-%m-%d')} to {sig.horizon_end.strftime('%Y-%m-%d')}"
+            if sig is not None
+            else "N/A"
+        )
 
         if esc.policy_flag:
             origin = "Policy Guardrail (Vol=1 Safety Override)"
-            cats = ", ".join(esc.statistical_evidence.get("categories", []))
+            cats = ", ".join(pol_domains)
             spans = ", ".join(esc.matched_evidence_spans[:4])
-            ev_summary = f"Categories: [{cats}]; Spans: [{spans}]"
+            ev_summary = f"Policy Domains: [{cats}]; Trigger Spans: [{spans}]"
         elif esc.disposition == Disposition.OPERATIONAL_ESCALATION:
             origin = "Statistical Anomaly (Gamma-Poisson + CUSUM + NegBin + BY)"
             se = esc.statistical_evidence
             ev_summary = (
-                f"q_BY={se.get('by_adjusted_q', 1.0):.5f}, "
+                f"Store–Issue q_BY={se.get('by_adjusted_q', 1.0):.5f} ({win_label}), "
                 f"CUSUM M={se.get('cusum_max_stat', 0.0):.2f} (p={se.get('cusum_p_value', 1.0):.5f}), "
                 f"Burst p={se.get('burst_horizon_p_value', 1.0):.5f}, "
                 f"obs={se.get('observed_horizon_count', ev_vol)} vs exp/d={se.get('expected_rate_daily', 0.0):.3f}"
@@ -524,7 +565,7 @@ def build_weekly_action_brief_rows(workspace: DashboardWorkspace, fv: FilteredVi
         else:
             origin = "Watchlist Monitor (Sub-Threshold)"
             q_val = sig.by_adjusted_q if sig is not None else 1.0
-            ev_summary = f"Sub-threshold signal (q_BY={q_val:.4f}); awaiting multi-report corroboration"
+            ev_summary = f"Sub-threshold signal (Store–Issue q_BY={q_val:.4f}, window {win_label}); monitor only"
 
         rows.append(
             {
@@ -533,10 +574,13 @@ def build_weekly_action_brief_rows(workspace: DashboardWorkspace, fv: FilteredVi
                 "disposition": esc.disposition.value,
                 "final_severity": esc.final_severity.value,
                 "pred_severity": esc.pred_severity.value,
+                "pred_issue": pred_iss,
+                "policy_domains": pol_domains,
+                "routing_override_applied": bool(esc.policy_flag),
                 "verification_status": esc.verification_status.value,
                 "requires_human_review": esc.requires_human_review,
                 "issue_type": esc.issue_type,
-                "issue_description": cat_desc.get(esc.issue_type, esc.issue_type),
+                "issue_description": cat_desc.get(esc.issue_type, f"Safety policy route for {', '.join(pol_domains) or esc.issue_type}"),
                 "store_id": esc.store_id,
                 "region": esc.region,
                 "owning_function": eff_owner,
@@ -547,16 +591,30 @@ def build_weekly_action_brief_rows(workspace: DashboardWorkspace, fv: FilteredVi
                 "corroboration_warning": corr_warning,
                 "exposure_weight": round(w_s, 3),
                 "exposure_normalized_rate": round(norm_signal, 3),
+                "store_issue_hypothesis": hyp_label,
+                "anomaly_horizon_window": win_label,
                 "evidence_basis": ev_summary,
                 "classification_confidence": round(esc.classification_confidence, 3),
                 "actionability_confidence": round(esc.actionability_confidence, 3),
                 "corroboration_confidence": round(esc.corroboration_confidence, 3),
                 "recommended_sla_action": esc.sla_target,
+                "triage_guidance": esc.sla_target,
                 "verbatim_quotes": list(esc.verbatim_quotes),
                 "supporting_record_ids": list(esc.supporting_record_ids),
             }
         )
     return rows
+
+
+def _workflow_and_verification_labels(esc: EscalationItem) -> tuple[str, str, str]:
+    """Separate queue bucket, operational workflow state, and policy verification status."""
+    if esc.disposition == Disposition.HIGH_SAFETY_REVIEW:
+        return "action_required", "Immediate Safety Triage", f"{esc.verification_status.value} (Policy Match)"
+    if esc.disposition == Disposition.OPERATIONAL_ESCALATION:
+        return "action_required", "Active Operational Review", f"N/A — Statistical ({esc.verification_status.value})"
+    if esc.disposition == Disposition.WATCHLIST:
+        return "monitoring", "Monitoring Only", "N/A — Sub-Threshold Monitor"
+    return "suppressed_archive", "Suppressed Archive", "N/A — Suppressed Filter"
 
 
 def build_all_team_queues(
@@ -572,13 +630,22 @@ def build_all_team_queues(
         verified_cnt, cand_cnt, corr_warning = _corroboration_breakdown(esc.supporting_record_ids, fv.dedup_by_id)
         supp_recs = [rec_by_id[rid] for rid in esc.supporting_record_ids if rid in rec_by_id]
         timestamps = [r.timestamp for r in supp_recs]
+        q_bucket, workflow_state, pol_verif_label = _workflow_and_verification_labels(esc)
+        pred_iss = esc.pred_issue or esc.statistical_evidence.get("pred_issue") or esc.issue_type
+        pol_domains = list(esc.policy_domains or esc.statistical_evidence.get("categories", []))
         queues.setdefault(eff_owner, []).append(
             {
                 "escalation_id": esc.escalation_id,
                 "issue_type": esc.issue_type,
+                "pred_issue": pred_iss,
+                "policy_domains": pol_domains,
                 "owning_function": eff_owner,
                 "routing_problem": routing_err,
                 "disposition": esc.disposition.value,
+                "statistical_disposition": esc.disposition.value,
+                "queue_bucket": q_bucket,
+                "operational_workflow_status": workflow_state,
+                "policy_verification_status": pol_verif_label,
                 "final_severity": esc.final_severity.value,
                 "pred_severity": esc.pred_severity.value,
                 "verification_status": esc.verification_status.value,
@@ -652,6 +719,7 @@ def build_safety_centre_rows(workspace: DashboardWorkspace, fv: FilteredView) ->
                     else eff_owner
                 ),
                 "routed_issue": esc.issue_type if esc else eff_issue,
+                "routing_override_applied": bool(pred.pred_issue != (esc.issue_type if esc else eff_issue)),
                 "sla_target": esc.sla_target if esc else lookup_sla_target("HIGH_SAFETY_REVIEW", workspace.cfg.department_routing),
                 "dedup_status": dedup.dedup_status.value,
                 "eligible_for_counting": dedup.eligible_for_counting,
@@ -722,10 +790,24 @@ def build_issue_evidence_rows(
                 "dedup_status": dedup.dedup_status.value,
                 "dedup_provenance_label": _dedup_provenance_label(dedup),
                 "eligible_for_counting": dedup.eligible_for_counting,
+                "volume_eligible": dedup.eligible_for_counting,
+                "confirmed_independent_corroboration": (
+                    dedup.eligible_for_counting
+                    and not dedup.duplicate_candidate_flag
+                    and dedup.dedup_status != DedupStatus.DUPLICATE_CANDIDATE
+                ),
                 "duplicate_candidate_flag": dedup.duplicate_candidate_flag,
                 "canonical_record_id": dedup.canonical_record_id,
                 "dedup_group_id": dedup.dedup_group_id,
                 "dedup_reason": dedup.reason,
+                "store_issue_hypothesis": f"{r.store_id} × {pred.pred_issue}",
+                "anomaly_horizon_window": (
+                    f"{sig.horizon_start.strftime('%Y-%m-%d')}..{sig.horizon_end.strftime('%Y-%m-%d')}"
+                    if sig is not None
+                    else "N/A"
+                ),
+                "anomaly_observed_horizon_count": sig.observed_horizon_count if sig is not None else None,
+                "anomaly_independent_report_count": sig.independent_report_count if sig is not None else None,
                 "anomaly_q_by": round(sig.by_adjusted_q, 5) if sig is not None else None,
                 "anomaly_cusum_max": round(sig.cusum_max_stat, 3) if sig is not None else None,
                 "anomaly_burst_p": round(sig.burst_horizon_p_value, 5) if sig is not None else None,

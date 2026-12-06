@@ -208,6 +208,7 @@ def run_app() -> None:
     all_issues = sorted(
         {str(item["id"]) for item in workspace.cfg.taxonomy.get("issue_types", [])}
         | {p.pred_issue for p in workspace.predictions}
+        | {e.issue_type for e in workspace.escalations}
     )
     all_dispositions = ["HIGH_SAFETY_REVIEW", "OPERATIONAL_ESCALATION", "WATCHLIST", "SUPPRESSED"]
     all_channels = sorted({r.source_channel.value for r in workspace.raw_records})
