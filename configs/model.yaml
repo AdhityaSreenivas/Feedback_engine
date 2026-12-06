@@ -39,4 +39,6 @@ level2_muril:
   pooling: "attention_mask_mean"
   max_length: 160
   batch_size: 32
+  device: "cpu"
+  trust_remote_code: false
   throughput_benchmark_sample_size: 500
