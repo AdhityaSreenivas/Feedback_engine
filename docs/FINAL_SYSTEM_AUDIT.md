@@ -104,7 +104,7 @@ All eight development iterations exist linearly atop `fe22206` with clean commit
   - **Branch Coverage (`.venv/bin/pytest --cov=src/feedback_engine --cov-branch --cov-report=term-missing -ra`):**
     - **Total:** **`4,177` statements (`293` missed), `1,296` branches (`214` missed), `90%` combined branch coverage**
     - Key modules: `regional_brief.py` (`100%`), `escalation.py` (`100%`), `config.py` (`100%`), `dev_fixtures.py` (`100%`), `cleaner.py` (`99%`), `exact.py` (`99%`), `guardrail.py` (`97%`), `data_loader.py` (`97%`), `multiple_testing.py` (`96%`), `runner.py` (`95%`), `loader.py` (`95%`), `view_models.py` (`93%`), `classifier.py` (`91%`), `security.py` (`87%`), `views.py` (`87%`), `readiness.py` (`83%`), `app.py` (`82%`), `muril_encoder.py` (`81%`), `model_comparison.py` (`80%`)
-- **Isolated Clean-Clone Verification Without `torch`/`transformers` (prior to `74f3a3c`, re-checked on final main worktree during promotion):**
+- **Isolated Clean-Clone Verification Without `torch`/`transformers` (prior to `74f3a3c`, verifying core/CI extra separation):**
   - `bash scripts/setup_dev.sh --dashboard`: installed cleanly without `torch` or `transformers` (`pip check` clean)
   - `make test`: **`70 passed, 7 skipped in 49.23s`** (all 7 skipped tests explicitly reported `Optional [muril] extra ('torch') not installed`)
   - `make test-cov`: **`70 passed, 7 skipped in 21.48s`**, `88%` statement coverage (`4,170` statements)
@@ -134,3 +134,29 @@ Base on `origin/main`: `fe22206` (`main` untouched). Source commits promoted str
 6. **Iteration 6:** `d52f25e` (`feat(data): prepare RT-05 validation and annotation workflows`)
 7. **Iteration 7:** `4f98952` (`fix(security): harden feedback ingestion and data handling`)
 8. **Iteration 8:** `effc9cd` (`chore(release): add reproducible setup, CI and demo workflow`) + `74f3a3c` (`fix(release): detect SYNTHETIC_DEMO_ONLY PDF banners and normalize ingestion timestamps`)
+
+---
+
+## 8. Final Post-Promotion Verification & Release Record (`RELEASE COMPLETE`)
+
+- **Final Status:** **`RELEASE COMPLETE`** — All eight iterations independently verified, sequentially cherry-picked onto `main`, tested against quality gates, and separately pushed and verified on `origin/main`.
+- **Final `main` (`origin/main`) Commit Hash:** `21b455096d55184cdae554868013aaea25547ab6` (`21b4550`, atop frozen Level 1 baseline `fe22206`)
+- **Development Branch Pre-Audit Code Parity:** `level2/overnight-build` code matches `origin/main` cleanly (`git diff main level2/overnight-build -- ':!docs/FINAL_SYSTEM_AUDIT.md'` empty; local backup ref `backup/level2-overnight-build-pre-promotion` retained at `effc9cd`).
+
+| Iteration | Commit(s) (Source -> Promoted) | Tests Passed | Separate Push Successful | Remote `main` Hash |
+|---|---|---|---|---|
+| **1 — Level 1 Sign-off** | `b70c7ac` -> `a812c0c` | `36 passed in 3.57s` | Yes (`fe22206..a812c0c`) | `a812c0c` |
+| **2 — Operational Dashboard** | `4532e84` -> `4dc0c6e` | `43 passed in 5.46s` + `AppTest` | Yes (`a812c0c..4dc0c6e`) | `4dc0c6e` |
+| **3 — Dashboard QA** | `04f5264` -> `150320a` | `44 passed in 5.43s` + `AppTest` | Yes (`4dc0c6e..150320a`) | `150320a` |
+| **4 — MuRIL Encoder** | `1d75490` -> `31fd6e2` | `54 passed in 7.65s` + lazy load & CLI `--help` | Yes (`150320a..31fd6e2`) | `31fd6e2` |
+| **5 — Evaluation & Handoff** | `db8b4dc` -> `75a9723` | `60 passed in 14.52s` + `--mode check-data` (exit `2`) | Yes (`31fd6e2..75a9723`) | `75a9723` |
+| **6 — Data Readiness & Annotation** | `d52f25e` -> `b6a560f` | `66 passed in 16.62s` + `validate_round2_data --help` | Yes (`75a9723..b6a560f`) | `b6a560f` |
+| **7 — Security & Privacy** | `4f98952` -> `6273673` | `73 passed` + `AppTest` + secret scan | Yes (`b6a560f..6273673`) | `6273673` |
+| **8 — CI, Demo Release & Fixes** | `effc9cd`, `74f3a3c` -> `2aacb87`, `21b4550` | `78 passed` + Demo E2E + PDFs + `AppTest` + secret scan | Yes (`6273673..21b4550`) | `21b4550` |
+
+### Final Post-Promotion Verification Summary (`origin/main` @ `21b4550`)
+- **Full Pytest Suite (with `[muril]`):** **`78 passed in 18.17s`** (`0` failed, `0` skipped); branch coverage recorded prior on identical source `74f3a3c` (`78 passed in 26.94s`, **`90%`** combined branch coverage across `4,177` statements / `1,296` branches).
+- **Clean-Clone Separation (without `torch`/`transformers`, recorded on `effc9cd`):** `70 passed, 7 skipped` (`88%` statement coverage), explicitly reporting `Optional [muril] extra ('torch') not installed`.
+- **End-to-End Demo & PDF Verification on Final `main` (`21b4550`):** `363` `SYNTHETIC_DEMO_ONLY` records across `8` stores (`108` policy alerts, `80` hypotheses, `160` escalations); South (`4,547 B`) & West (`4,458 B`) `%PDF` briefs verified with `synthetic_tags=['SYNTHETIC_DEMO_ONLY']`; headless Streamlit `AppTest` smoke check passed.
+- **MuRIL Status:** Optional `google/muril-base-cased` encoder disabled by default; recommendation remains `RETAIN_TFIDF_BASELINE` until real organiser RT-05 annotations become available.
+- **Git & Hygiene Verification:** `git diff main origin/main` empty, `git diff --check` clean, secret scan clean, zero unpromoted iterations, `level2/overnight-build` preserved intact.
