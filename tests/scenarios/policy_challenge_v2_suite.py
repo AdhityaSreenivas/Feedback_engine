@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import datetime
-import math
 from typing import Any
 
+from feedback_engine.annotation.guardrail_review import wilson_ci_95
 from feedback_engine.config import EngineConfig, load_configs
 from feedback_engine.contracts import RawRecord, SourceChannel
 from feedback_engine.normalisation import normalize_batch
@@ -29,18 +29,6 @@ from .policy_challenge_pack import (
 
 DEV_SUITE_TAG = "SYNTHETIC_DEV_ONLY"
 CANDIDATE_EVAL_TAG = "SYNTHETIC_CANDIDATE_UNREVIEWED_NO_HUMAN_GROUND_TRUTH"
-
-
-def wilson_ci_95(successes: int, total: int, z: float = 1.959963984540054) -> list[float] | None:
-    """Return 95% Wilson score confidence interval [low, high] for a binomial proportion."""
-    if total <= 0:
-        return None
-    p = successes / total
-    z2 = z * z
-    denom = 1.0 + z2 / total
-    center = (p + z2 / (2.0 * total)) / denom
-    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * total)) / total)) / denom
-    return [round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)]
 
 
 def build_v2_development_cases() -> list[PolicyChallengeCase]:

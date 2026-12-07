@@ -1,7 +1,7 @@
 # Independent Safety Guardrail Review Handbook (`Quality Gate 1`)
 
 > **Review Status:** `SYNTHETIC_CANDIDATE_AWAITING_HUMAN_REVIEW` / `BLOCKED_PENDING_HUMAN_REVIEW`  
-> **Strict Blinding Rule:** Reviewers receive ONLY [`policy_guardrail_independent_review_blinded.csv`](policy_guardrail_independent_review_blinded.csv). Machine outputs, matched spans, expected labels, and guardrail decisions are strictly excluded so independent reviewers are never anchored or influenced by automated rules.
+> **Strict Blinding Rule:** Reviewers receive **only** their independent shuffled sheet inside [`qg1_reviewer_packet/`](qg1_reviewer_packet/REVIEWER_INSTRUCTIONS.md) (`reviewer_1_blinded.csv` or `reviewer_2_blinded.csv`), where `case_id` domain codes and `policy_domain_candidate` are completely removed. (The canonical inventory sheet [`policy_guardrail_independent_review_blinded.csv`](policy_guardrail_independent_review_blinded.csv) and [`policy_guardrail_independent_review_adjudication.csv`](policy_guardrail_independent_review_adjudication.csv) also contain zero machine outputs or expected labels.)
 
 ---
 

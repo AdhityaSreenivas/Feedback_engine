@@ -295,3 +295,174 @@ def test_mandatory_safety_invariants_vol1_unverified_override_and_stat_immunity(
     assert op_escs == []
     pricing_escs = [e for e in escs if e.issue_type == "Pricing_Promotion_Error"]
     assert pricing_escs[0].disposition == Disposition.WATCHLIST
+
+
+def test_two_reviewer_packet_is_strictly_blinded_and_fail_closed_when_unreviewed() -> None:
+    from feedback_engine.annotation import (
+        ADJUDICATOR_KEY_COLUMNS,
+        TWO_REVIEWER_BLINDED_COLUMNS,
+        evaluate_policy_guardrail_human_adjudication,
+    )
+
+    pkt_dir = REPO_ROOT / "data" / "annotations" / "qg1_reviewer_packet"
+    r1_csv = pkt_dir / "reviewer_1_blinded.csv"
+    r2_csv = pkt_dir / "reviewer_2_blinded.csv"
+    key_csv = pkt_dir / "adjudicator_case_key.csv"
+    inst_md = pkt_dir / "REVIEWER_INSTRUCTIONS.md"
+    for p in (r1_csv, r2_csv, key_csv, inst_md):
+        assert p.exists(), f"Missing reviewer packet asset: {p}"
+
+    with r1_csv.open("r", encoding="utf-8", newline="") as fh:
+        r1_reader = csv.DictReader(fh)
+        assert tuple(r1_reader.fieldnames or ()) == TWO_REVIEWER_BLINDED_COLUMNS
+        r1_rows = list(r1_reader)
+    with r2_csv.open("r", encoding="utf-8", newline="") as fh:
+        r2_reader = csv.DictReader(fh)
+        assert tuple(r2_reader.fieldnames or ()) == TWO_REVIEWER_BLINDED_COLUMNS
+        r2_rows = list(r2_reader)
+    with key_csv.open("r", encoding="utf-8", newline="") as fh:
+        k_reader = csv.DictReader(fh)
+        assert tuple(k_reader.fieldnames or ()) == ADJUDICATOR_KEY_COLUMNS
+        key_rows = list(k_reader)
+
+    assert len(r1_rows) == 128 and len(r2_rows) == 128 and len(key_rows) == 128
+
+    forbidden = {"case_id", "policy_domain_candidate", "matched_spans", "actual_triggered", "candidate_expected_trigger"}
+    assert not (forbidden & set(r1_rows[0].keys()))
+    assert not (forbidden & set(r2_rows[0].keys()))
+    assert not (forbidden & set(key_rows[0].keys()) - {"case_id"})
+
+    qg1_texts = [c.text for c in build_qg1_independent_challenge_cases()]
+    r1_texts = [r["original_text"] for r in r1_rows]
+    r2_texts = [r["original_text"] for r in r2_rows]
+    # Both packets preserve all 128 texts identically, independently shuffled
+    assert sorted(r1_texts) == sorted(qg1_texts)
+    assert sorted(r2_texts) == sorted(qg1_texts)
+    assert r1_texts != qg1_texts
+    assert r2_texts != qg1_texts
+    assert r1_texts != r2_texts
+
+    # Reviewer inputs must start strictly blank (zero spoofed human decisions)
+    assert all(r["reviewer_id"] == "" and r["reviewer_expected_trigger"] == "" for r in r1_rows)
+    assert all(r["reviewer_id"] == "" and r["reviewer_expected_trigger"] == "" for r in r2_rows)
+
+    # Human evaluation CLI core helper fails closed on unreviewed sheet
+    adj_csv = REPO_ROOT / "data" / "annotations" / "policy_guardrail_independent_review_adjudication.csv"
+    rep, exit_code = evaluate_policy_guardrail_human_adjudication(adjudication_csv=adj_csv, cfg=load_configs(REPO_ROOT / "configs"))
+    assert exit_code == 2
+    assert rep["validation_status"] == "BLOCKED_PENDING_HUMAN_REVIEW"
+    assert rep["completed_adjudicated_cases"] == 0
+    assert rep["human_grounded_metrics"] is None
+
+
+def test_two_reviewer_merge_kappa_and_human_adjudication_eval_metrics(tmp_path: Path) -> None:
+    from feedback_engine.annotation import (
+        evaluate_policy_guardrail_human_adjudication,
+        export_two_reviewer_blinded_packet,
+        merge_two_reviewer_submissions,
+    )
+
+    sample_cases = [
+        {"case_id": "CASE-01", "original_text": "Exposed live wire sparking by freezer", "language_script": "en"},
+        {"case_id": "CASE-02", "original_text": "Biscuit had undeclared peanut causing hives", "language_script": "hi_en"},
+        {"case_id": "CASE-03", "original_text": "दुकान में चूहों और कॉकरोच से बदबू", "language_script": "hi"},
+        {"case_id": "CASE-04", "original_text": "Cashier politely refused torn receipt return", "language_script": "ta"},
+    ]
+    pkt = export_two_reviewer_blinded_packet(cases=sample_cases, output_dir=tmp_path / "pkt", seed_r1=11, seed_r2=22)
+
+    def _fill_reviewer(csv_path: Path, reviewer_id: str, map_fn) -> Path:
+        rows = list(csv.DictReader(csv_path.open("r", encoding="utf-8", newline="")))
+        out_rows = []
+        for r in rows:
+            trig, dom, sev = map_fn(r["original_text"])
+            out_rows.append(
+                {
+                    **r,
+                    "reviewer_expected_trigger": trig,
+                    "reviewer_expected_policy_domain": dom,
+                    "reviewer_severity_assessment": sev,
+                    "reviewer_human_review_warranted": trig,
+                    "reviewer_id": reviewer_id,
+                    "annotation_timestamp": "2026-12-07T09:00:00Z",
+                    "reviewer_confidence": "HIGH",
+                    "reviewer_notes": "test-fixture-only",
+                }
+            )
+        out_p = tmp_path / f"{reviewer_id}.csv"
+        with out_p.open("w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+            w.writeheader()
+            w.writerows(out_rows)
+        return out_p
+
+    def r1_rule(text: str) -> tuple[str, str, str]:
+        if "wire" in text:
+            return ("TRUE", "physical_safety", "HIGH")
+        if "peanut" in text:
+            return ("TRUE", "allergens", "HIGH")
+        if "कॉकरोच" in text:
+            return ("TRUE", "hygiene", "HIGH")
+        return ("FALSE", "NONE", "NONE")
+
+    def r2_rule(text: str) -> tuple[str, str, str]:
+        if "refused" in text:
+            return ("TRUE", "staff_misconduct", "HIGH")
+        return r1_rule(text)
+
+    r1_filled = _fill_reviewer(Path(pkt["reviewer_1_csv"]), "REV-ALPHA", r1_rule)
+    r2_filled = _fill_reviewer(Path(pkt["reviewer_2_csv"]), "REV-BETA", r2_rule)
+
+    merged_csv = tmp_path / "merged_adj.csv"
+    m_res = merge_two_reviewer_submissions(
+        reviewer1_csv=r1_filled,
+        reviewer2_csv=r2_filled,
+        key_csv=pkt["adjudicator_key_csv"],
+        merged_adjudication_out=merged_csv,
+    )
+    assert m_res["merge_status"] == "PENDING_ADJUDICATION"
+    assert m_res["agreements"] == 3
+    assert m_res["disagreements"] == 1
+    assert m_res["cohen_kappa_trigger"] is not None
+
+    # Disagreement row blocks automated evaluation until human adjudicator resolves it
+    blocked_rep, blocked_code = evaluate_policy_guardrail_human_adjudication(
+        adjudication_csv=merged_csv, cfg=load_configs(REPO_ROOT / "configs")
+    )
+    assert blocked_code == 2
+    assert blocked_rep["validation_status"] == "BLOCKED_PENDING_HUMAN_REVIEW"
+
+    # Reject placeholder/AUTO reviewer IDs
+    bad_r1 = _fill_reviewer(Path(pkt["reviewer_1_csv"]), "AUTO", r1_rule)
+    with pytest.raises(ValueError, match="Invalid or forbidden Reviewer 1 ID"):
+        merge_two_reviewer_submissions(reviewer1_csv=bad_r1, reviewer2_csv=r2_filled, key_csv=pkt["adjudicator_key_csv"])
+
+    # Resolve the 1 disagreement as genuine adjudicator and evaluate metrics
+    m_rows = list(csv.DictReader(merged_csv.open("r", encoding="utf-8", newline="")))
+    for mr in m_rows:
+        if mr["adjudication_status"] == "PENDING_ADJUDICATION":
+            mr["adjudicator_id"] = "SME-LEAD"
+            mr["adjudication_timestamp"] = "2026-12-07T09:10:00Z"
+            mr["final_expected_trigger"] = "FALSE"
+            mr["final_policy_domain"] = "NONE"
+            mr["final_severity_assessment"] = "NONE"
+            mr["final_human_review_warranted"] = "FALSE"
+            mr["adjudication_status"] = "ADJUDICATED"
+    resolved_csv = tmp_path / "resolved_adj.csv"
+    with resolved_csv.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(m_rows[0].keys()))
+        w.writeheader()
+        w.writerows(m_rows)
+
+    eval_rep, eval_code = evaluate_policy_guardrail_human_adjudication(
+        adjudication_csv=resolved_csv, cfg=load_configs(REPO_ROOT / "configs")
+    )
+    assert eval_code == 0
+    assert eval_rep["validation_status"] == "COMPLETED_HUMAN_ADJUDICATED_EVALUATION"
+    assert eval_rep["human_grounded_metrics"]["precision"] == 1.0
+    assert eval_rep["human_grounded_metrics"]["recall"] == 1.0
+    assert eval_rep["human_grounded_metrics"]["f1"] == 1.0
+    assert eval_rep["human_grounded_metrics"]["precision_ci95"] is not None
+    assert set(eval_rep["per_domain_metrics"].keys()) == {"physical_safety", "allergens", "hygiene", "staff_misconduct"}
+    assert set(eval_rep["per_language_metrics"].keys()) == {"en", "hi_en", "hi", "ta"}
+    assert eval_rep["owner_routing_metrics"]["tp_owner_routing_accuracy"] == 1.0
+    assert eval_rep["owner_routing_metrics"]["positive_end_to_end_owner_accuracy"] == 1.0
