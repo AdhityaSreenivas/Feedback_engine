@@ -188,6 +188,7 @@ Once scored on the 40k organiser release, re-verify both engines before operatio
 All of the following must hold before presenting Round 2 evaluation results:
 
 - [ ] `scripts/round2_preflight.py` exits `0` with `READY_FOR_FULL_EVALUATION` and `inputs_preserved_read_only == true`.
+  (Prior to real organiser handoff, `.venv/bin/python scripts/rehearse_round2_cutover.py` verifies config-only mock 28-class schema replacement and fail-closed probes in an isolated temporary workspace without touching organiser artifacts.)
 - [ ] `UNMAPPED_EXTRA_COLUMNS` and store/channel audits reviewed with zero unexplained drops.
 - [ ] `configs/taxonomy.yaml` and `configs/department_routing.yaml` 100% aligned; saved model classes match active taxonomy 1:1.
 - [ ] Single authoritative exposure measure configured in `configs/exposure.yaml`; `exposure_provenance` verified with zero cross-store unit mixing.

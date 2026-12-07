@@ -101,6 +101,9 @@ def run_preflight(
     routing_errors = validate_routing_configuration(cfg.department_routing, cfg.safety_lexicons, cfg.taxonomy)
     if duplicate_issue_ids:
         routing_errors.append(f"Duplicate taxonomy category IDs: {duplicate_issue_ids}")
+    stale_routing_keys = sorted(
+        set((cfg.department_routing.get("issue_to_owner") or {}).keys()) - set(issue_ids)
+    )
 
     # Optional model-to-taxonomy compatibility check
     model_compatibility: dict[str, Any] = {"checked": False, "compatible": None, "errors": []}
@@ -167,6 +170,7 @@ def run_preflight(
                 "schema_status": cfg.taxonomy.get("schema_status"),
                 "category_count": len(issue_ids),
                 "valid_routing": len(routing_errors) == 0,
+                "stale_routing_keys": stale_routing_keys,
                 "errors": routing_errors,
             },
             "model_compatibility": model_compatibility,
@@ -280,6 +284,7 @@ def run_preflight(
             "schema_status": cfg.taxonomy.get("schema_status"),
             "category_count": len(issue_ids),
             "valid_routing": len(routing_errors) == 0,
+            "stale_routing_keys": stale_routing_keys,
             "errors": routing_errors,
         },
         "model_compatibility": model_compatibility,

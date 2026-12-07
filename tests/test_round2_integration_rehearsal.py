@@ -1089,3 +1089,63 @@ def test_fail_closed_synthetic_guard_unknown_store_and_broken_routing(tmp_path: 
     assert code_bad == 2
     assert rep_bad["preflight_status"] == "FAILED_VALIDATION"
     assert rep_bad["taxonomy_and_routing"]["valid_routing"] is False
+
+
+def test_rehearse_round2_cutover_script_config_swap_and_fail_closed_probes(tmp_path: Path) -> None:
+    import rehearse_round2_cutover
+
+    payload = rehearse_round2_cutover.run_cutover_rehearsal(REPO_ROOT / "configs")
+    assert payload["rehearsal_provenance_tag"] == "SYNTHETIC_DEV_ONLY_MOCK_ORGANISER_SCHEMA"
+    co = payload["config_only_cutover"]
+    assert co["preflight_exit_code"] == 0
+    assert co["preflight_status"] == "READY_FOR_INGESTION_AND_BASELINE_SCORING"
+    assert co["inputs_preserved_read_only"] is True
+    assert co["taxonomy_categories"] == 28
+    assert co["valid_routing"] is True
+    assert co["model_compatible"] is True
+    assert co["exposure_variable_used"] == "transaction_count"
+    assert co["exposure_is_proxy"] is False
+    assert co["zero_group_leakage"] is True
+    assert co["zero_store_leakage"] is True
+    assert co["pipeline_hypotheses_tested"] == co["pipeline_expected_hypotheses"]
+
+    probes = payload["fail_closed_probes"]
+    assert probes["incomplete_routing_exit_code"] == 2
+    assert probes["incomplete_routing_status"] == "FAILED_VALIDATION"
+    assert probes["missing_column_status"] == "FAILED_VALIDATION"
+    assert "timestamp" in probes["missing_columns"]
+    assert probes["unknown_store_and_bad_ts_status"] == "FAILED_VALIDATION"
+    assert "UNKNOWN_STORE_ID" in probes["unknown_store_and_bad_ts_codes"]
+    assert "INVALID_TIMESTAMP" in probes["unknown_store_and_bad_ts_codes"]
+    assert probes["mixed_exposure_status"] == "FAILED_VALIDATION"
+    assert "INCONSISTENT_EXPOSURE_MEASURE" in probes["mixed_exposure_codes"]
+    assert probes["mixed_provenance_status"] == "FAILED_VALIDATION"
+    assert "Mixed provenance violation" in probes["mixed_provenance_error"]
+    assert probes["synthetic_blocked_on_real_cutover_status"] == "FAILED_VALIDATION"
+    assert "Synthetic provenance rejected" in probes["synthetic_blocked_error"]
+
+
+def test_readiness_warns_on_partial_alternative_exposure_and_routing_priority_errors(tmp_path: Path) -> None:
+    base_cfg = load_configs(REPO_ROOT / "configs")
+    bad_routing = copy.deepcopy(base_cfg.department_routing)
+    bad_routing["policy_domain_priority"] = ["physical_safety", "nonexistent_domain"]
+    errs = validate_routing_configuration(bad_routing, base_cfg.safety_lexicons, base_cfg.taxonomy)
+    assert any("nonexistent_domain" in e for e in errs)
+
+    st_csv = tmp_path / "partial_alt_stores.csv"
+    with st_csv.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["store_id", "region", "store_size", "transaction_count"])
+        w.writeheader()
+        w.writerow({"store_id": "S1", "region": "West", "store_size": "1000", "transaction_count": "4500"})
+        w.writerow({"store_id": "S2", "region": "South", "store_size": "2000", "transaction_count": ""})
+
+    fb_csv = tmp_path / "fb.csv"
+    fb_csv.write_text(
+        "record_id,source_channel,store_id,timestamp,raw_text,provenance_tag\n"
+        "R1,online_review,S1,2026-03-01T10:00:00Z,Item 1 ok,SYNTHETIC_DEV_ONLY\n"
+        "R2,online_review,S2,2026-03-02T10:00:00Z,Item 2 ok,SYNTHETIC_DEV_ONLY\n",
+        encoding="utf-8",
+    )
+    res = validate_round2_dataset(feedback_path=fb_csv, store_master_path=st_csv, cfg=base_cfg, allow_synthetic=True)
+    assert res.report["readiness_status"] == "READY_FOR_PIPELINE"
+    assert any(f["code"] == "PARTIAL_ALTERNATIVE_EXPOSURE_COLUMN" for f in res.report["findings_sample"])

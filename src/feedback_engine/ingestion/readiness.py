@@ -285,6 +285,7 @@ def validate_round2_dataset(
                 )
 
     exposure_provenance: dict[str, Any] = {}
+    warning_count = 0
     if valid_stores:
         try:
             _, exposure_provenance = resolve_exposure_weights_with_provenance(
@@ -294,6 +295,24 @@ def validate_round2_dataset(
             store_findings.append(
                 ValidationFinding(-1, "rejected", "INCONSISTENT_EXPOSURE_MEASURE", None, "exposure", str(exc))
             )
+        else:
+            used_col = str(exposure_provenance.get("exposure_variable_used", ""))
+            for alt_col in ("transaction_count", "footfall_count", "store_size"):
+                if alt_col == used_col:
+                    continue
+                present_n = sum(1 for s in valid_stores if getattr(s, alt_col, None) is not None)
+                if 0 < present_n < len(valid_stores):
+                    warning_count += 1
+                    store_findings.append(
+                        ValidationFinding(
+                            -1,
+                            "warning",
+                            "PARTIAL_ALTERNATIVE_EXPOSURE_COLUMN",
+                            None,
+                            alt_col,
+                            f"Alternative exposure column {alt_col!r} is only populated on {present_n}/{len(valid_stores)} stores while {used_col!r} is active.",
+                        )
+                    )
 
     fb_missing_req = [c for c in REQUIRED_FEEDBACK_COLUMNS if c not in fb_schema]
     fb_present_opt = [c for c in OPTIONAL_FEEDBACK_COLUMNS if c in fb_schema]
@@ -315,7 +334,6 @@ def validate_round2_dataset(
         fb_findings.append(
             ValidationFinding(-1, "recoverable", "APPLIED_COLUMN_ALIAS", None, dst_c, f"Mapped column {src_c!r} -> {dst_c!r}.")
         )
-    warning_count = 0
     if store_extra_cols:
         warning_count += 1
         store_findings.append(

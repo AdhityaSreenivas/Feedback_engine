@@ -90,6 +90,8 @@ def validate_routing_configuration(
     """Return explicit configuration error messages for missing or invalid policy/issue routes."""
     errors: list[str] = []
     valid_owners = set(routing_cfg.get("owning_functions", []))
+    if not valid_owners:
+        errors.append("Missing or empty 'owning_functions' in department_routing.yaml.")
     policy_routing = routing_cfg.get("policy_domain_routing")
     if not isinstance(policy_routing, dict) or not policy_routing:
         errors.append("Missing or empty 'policy_domain_routing' in department_routing.yaml.")
@@ -104,6 +106,13 @@ def validate_routing_configuration(
                 errors.append(
                     f"Policy domain {dom!r} lacks a valid owner in department_routing.yaml 'policy_domain_routing' (got {owner!r})."
                 )
+        priority_list = routing_cfg.get("policy_domain_priority")
+        if priority_list is not None:
+            for pdom in priority_list:
+                if pdom not in policy_routing:
+                    errors.append(
+                        f"Policy domain {pdom!r} listed in 'policy_domain_priority' is missing from 'policy_domain_routing'."
+                    )
 
     if taxonomy_cfg is not None:
         issue_to_owner = routing_cfg.get("issue_to_owner")
