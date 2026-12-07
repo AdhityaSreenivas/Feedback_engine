@@ -142,6 +142,8 @@ def main() -> int:
         "n_policy_alerts": result["n_policy_alerts"],
         "n_anomaly_hypotheses": result["n_anomaly_hypotheses"],
         "n_escalations": result["n_escalations"],
+        "statistical_status": result["statistical_status"],
+        "statistical_warnings": result["statistical_warnings"],
         "baseline_validation": result["baseline_validation"],
         "inference_telemetry": result["inference_telemetry"],
         "total_runtime_seconds": result["total_runtime_seconds"],

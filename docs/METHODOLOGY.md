@@ -82,7 +82,15 @@ Evaluated daily over the **`fixed_horizon_days = 14`** horizon:
 2. **Besag–Clifford (1991) Sequential Stopping (`h = 25`):** Stage 1 simulates $N_1 = 400$ Gamma–Poisson trajectories jointly for overlapping rolling bursts and max-CUSUM. If CUSUM exceedance count reaches $c \ge 25$, sampling stops cleanly with $p_{\text{cusum}} = (1 + c)/(N_1 + 1)$. Otherwise chunked continuation runs until either $c = 25$ at step $L_{25}$ ($p_{\text{cusum}} = 25 / L_{25}$) or $N_{\max}$ exhaustion ($(1 + c)/(N_{\max} + 1)$).
 3. **Dependence-Valid P-Value Combination:** Combining dependent rolling-burst and CUSUM statistics via Bonferroni doubling (avoiding invalid Fisher independence assumptions across overlapping days):
    $$p_{\text{comb}} = \min\!\left(1.0,\; 2 \cdot \min(p_{\text{cusum}},\, p_{\text{burst\_horizon}})\right)$$
-4. **Multiple-Testing Control Scope:** Benjamini–Yekutieli FDR (`scipy.stats.false_discovery_control(..., method="by")`) yields adjusted $q_{\text{BY}}$ across the pre-defined $M$ hypotheses **per fixed 14-day reporting horizon**. Continuous multi-week online FDR (e.g., LORD++ / SAFFRON) is documented as out of Level 1 scope.
+4. **Multiple-Testing Control Scope & Threshold Audit (`high_q_threshold` vs. `medium_q_threshold`):**
+   - Benjamini–Yekutieli FDR (`scipy.stats.false_discovery_control(..., method="by")`) yields adjusted $q_{\text{BY}}$ across the pre-defined $M$ hypotheses **strictly per fixed 14-day reporting horizon**.
+   - **Strict Tier Separation (`routing/escalation.py`):**
+     - `HIGH_OPERATIONAL` (`q_BY <= 0.05`, `high_q_threshold = 0.05` aligned with `fdr_alpha = 0.05`): carries the validated `5%` per-horizon BY FDR control guarantee under Gamma–Poisson assumptions.
+     - `MEDIUM_OPERATIONAL` (`0.05 < q_BY <= 0.15`, `medium_q_threshold = 0.15` aligned with `watchlist_alpha = 0.15`): permissive secondary screening tier for operational triage (**NOT `5%` BY FDR controlled** — nominal `15%` level).
+   - **Limitations of Repeated Fixed-Horizon Monitoring:** Running non-overlapping `14`-day fixed horizons across `26` consecutive biweekly cycles (one year) without sequential alpha-spending accumulates empirical annual false-alert risk (`0.2250` yearly FWER `[0.1595, 0.3076]` at `M=100`, matching $1 - (1 - 0.0093)^{26}$). Continuous multi-week streams would require sequential online FDR (`LORD++` / `SAFFRON`), which remains outside frozen Level 1 scope.
+5. **Historical Dispersion Monitoring (`baseline.py` & `evaluation/runner.py`):**
+   - Out-of-sample pre-horizon temporal pairs `(observed_count, expected_daily_rate)` are collected over the trailing `30%` pre-horizon window (`runner.py:187-231`) and evaluated via `validate_historical_baseline()`.
+   - When signal volume suffices (`n_obs >= 20`, `total_expected >= 10.0`), `pearson_dispersion = sum((y - mu)^2) / sum(mu) >= 1.25` sets `dispersion_status = "FAILED_OVERDISPERSION_ASSUMPTION"` (`assumptions_valid = False`), emitting explicit UI/PDF/summary warnings (and raising `ValueError` when `fail_on_overdispersion=True`).
 
 ---
 
@@ -90,7 +98,7 @@ Evaluated daily over the **`fixed_horizon_days = 14`** horizon:
 
 Implemented in [`src/feedback_engine/routing/escalation.py`](../src/feedback_engine/routing/escalation.py) and [`dispatcher.py`](../src/feedback_engine/routing/dispatcher.py):
 - **`HIGH_SAFETY_REVIEW`:** Every policy-flagged record at `vol = 1` (`requires_human_review = True`, `UNVERIFIED`).
-- **`OPERATIONAL_ESCALATION`:** Non-policy `(store_id, issue_type)` group meeting **all** statistical and operational gates: `by_adjusted_q <= 0.15` (`<= 0.05` → `HIGH`, `0.05..0.15` → `MEDIUM`), `indep_count >= 2` (`min_independent_actionable_reports`), and `mean(actionability_prob) >= 0.65`.
+- **`OPERATIONAL_ESCALATION`:** Non-policy `(store_id, issue_type)` group meeting **all** statistical and operational gates: `by_adjusted_q <= 0.15` (strictly separating **`HIGH`: `q_BY <= 0.05`, validated `5%` BY FDR** from **`MEDIUM`: `0.05 < q_BY <= 0.15`, permissive `15%` screening — NOT `5%` FDR controlled**), `indep_count >= 2` (`min_independent_actionable_reports`), and `mean(actionability_prob) >= 0.65`.
 - **`WATCHLIST`:** Non-suppressed items below statistical/volume thresholds with `any(actionability_prob >= 0.50)` and non-noise category.
 - **`SUPPRESSED`:** Low-actionability / `General_Praise_Noise` items (`action_prob < 0.50`).
 - **Five Owning Teams:** `Store Ops`, `Supply Chain`, `Merchandising`, `Digital`, `HR` mapped via [`configs/department_routing.yaml`](../configs/department_routing.yaml). Unmapped categories are blocked at runner entry (`ValueError`) and highlighted explicitly in the dashboard (`UNASSIGNED`).

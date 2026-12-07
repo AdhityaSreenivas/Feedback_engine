@@ -50,6 +50,7 @@ def run_level1_pipeline(
     model_artifact_path: Optional[str | Path] = None,
     heldout_store_ids: Optional[set[str]] = None,
     output_dir: str | Path = "outputs",
+    fail_on_overdispersion: bool = False,
 ) -> dict[str, Any]:
     """Execute the complete Level 1 pipeline from validated raw inputs to PDF briefs."""
     t_start = time.perf_counter()
@@ -321,6 +322,19 @@ def run_level1_pipeline(
             )
         )
 
+    baseline_validation = validate_historical_baseline(baseline_val_obs)
+    statistical_status = str(baseline_validation.get("dispersion_status", "UNKNOWN"))
+    statistical_warnings: list[str] = []
+    disp_warn = str(baseline_validation.get("dispersion_warning", "")).strip()
+    if disp_warn:
+        statistical_warnings.append(disp_warn)
+    if statistical_status == "FAILED_OVERDISPERSION_ASSUMPTION":
+        logger.warning(disp_warn)
+        if fail_on_overdispersion:
+            raise ValueError(f"Fail-closed statistical baseline check triggered: {disp_warn}")
+    elif statistical_status == "WARNING_ELEVATED_DISPERSION":
+        logger.warning(disp_warn)
+
     # Stage 6: 4-way escalation & 5-team deterministic routing
     escalations: list[EscalationItem] = build_escalations(
         raw_records=raw_records,
@@ -331,6 +345,7 @@ def run_level1_pipeline(
         anomaly_signals=anomaly_signals,
         routing_cfg=cfg.department_routing,
         stats_cfg=cfg.stats,
+        baseline_validation=baseline_validation,
     )
 
     # Stage 7: Regional 1-page PDF briefs
@@ -350,6 +365,7 @@ def run_level1_pipeline(
             anomaly_signals=anomaly_signals,
             horizon_end=max_ts,
             exposure_weights=exposure_weights,
+            baseline_validation=baseline_validation,
         )
         safe_reg_slug = safe_filename_token(reg, fallback="region")
         pdf_target = safe_child_path(out_path, f"regional_brief_{safe_reg_slug}.pdf")
@@ -365,7 +381,9 @@ def run_level1_pipeline(
         "n_policy_alerts": sum(p.policy_flag for p in policy_alerts),
         "n_anomaly_hypotheses": len(anomaly_signals),
         "n_escalations": len(escalations),
-        "baseline_validation": validate_historical_baseline(baseline_val_obs),
+        "baseline_validation": baseline_validation,
+        "statistical_status": statistical_status,
+        "statistical_warnings": statistical_warnings,
         "exposure_provenance": exposure_provenance,
         "inference_telemetry": infer_telemetry,
         "total_runtime_seconds": float(total_runtime),

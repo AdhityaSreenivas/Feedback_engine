@@ -166,7 +166,10 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
     cols[3].metric(
         "Op Escalations (Groups)",
         metrics["operational_escalations"],
-        help="Unit: (store, issue) groups corroborated by >= 2 independent reports with Store–Issue q_BY <= 0.15.",
+        help=(
+            "Unit: (store, issue) groups corroborated by >= 2 independent reports across two distinct q_BY tiers: "
+            "HIGH (q_BY <= 0.05, validated 5% BY FDR) and MEDIUM (0.05 < q_BY <= 0.15, permissive screening — NOT 5% FDR controlled)."
+        ),
     )
     cols[4].metric(
         "Watchlist Groups",
@@ -182,13 +185,20 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
     fresh_min = metrics["min_timestamp"].strftime("%Y-%m-%d %H:%M") if metrics["min_timestamp"] else "N/A"
     fresh_max = metrics["max_timestamp"].strftime("%Y-%m-%d %H:%M") if metrics["max_timestamp"] else "N/A"
     bval = workspace.baseline_validation
+    disp_status = str(bval.get("dispersion_status", "UNKNOWN"))
+    disp_phi = float(bval.get("pearson_dispersion", 0.0))
     st.caption(
         f"Data window: {fresh_min} to {fresh_max} | "
         f"Suppressed (store, issue) groups: {metrics['suppressed_groups']} | "
         f"Confirmed/Copy duplicates excluded from volume: {metrics['duplicate_excluded_records']} | "
         f"Unverified repeat candidates (volume only): {metrics['duplicate_candidate_records']} | "
-        f"Pre-horizon OOS baseline deviance={bval.get('mean_poisson_deviance', 0.0):.4f} (n={int(bval.get('n_obs', 0))})"
+        f"Pre-horizon OOS baseline deviance={bval.get('mean_poisson_deviance', 0.0):.4f}, "
+        f"Pearson dispersion={disp_phi:.3f} [{disp_status}] (n={int(bval.get('n_obs', 0))})"
     )
+    if disp_status == "FAILED_OVERDISPERSION_ASSUMPTION":
+        st.error(str(bval.get("dispersion_warning", "Historical baseline overdispersion assumption failed.")))
+    elif disp_status == "INSUFFICIENT_HISTORY":
+        st.warning(str(bval.get("dispersion_warning", "Insufficient pre-horizon history for baseline dispersion validation.")))
 
     c_left, c_right = st.columns([0.92, 1.48])
     with c_left:
@@ -340,7 +350,10 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
     k2.metric(
         "Statistical Escalations (Groups)",
         len(stat_rows),
-        help="Multi-report (store, issue) groups corroborated at Store–Issue q_BY <= 0.15.",
+        help=(
+            "Multi-report (store, issue) groups across HIGH (q_BY <= 0.05, validated 5% BY FDR tier) "
+            "and MEDIUM (0.05 < q_BY <= 0.15, permissive screening tier — NOT 5% FDR controlled)."
+        ),
     )
     k3.metric(
         "Watchlist / Monitor (Groups)",
@@ -371,15 +384,15 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
             st.info(empty_msg)
             return
         for item in subset[:max_items]:
-            badge = (
-                '<span class="vos-badge-safety">HIGH SAFETY REVIEW</span> <span class="vos-badge-unverified">UNVERIFIED</span>'
-                if item["disposition"] == "HIGH_SAFETY_REVIEW"
-                else (
-                    '<span class="vos-badge-op">STATISTICAL ESCALATION</span>'
-                    if item["disposition"] == "OPERATIONAL_ESCALATION"
-                    else '<span class="vos-badge-watch">WATCHLIST / MONITOR</span>'
-                )
-            )
+            if item["disposition"] == "HIGH_SAFETY_REVIEW":
+                badge = '<span class="vos-badge-safety">HIGH SAFETY REVIEW</span> <span class="vos-badge-unverified">UNVERIFIED</span>'
+            elif item["disposition"] == "OPERATIONAL_ESCALATION":
+                if item.get("final_severity") == "HIGH":
+                    badge = '<span class="vos-badge-op">HIGH STAT ESCALATION (q<=0.05, 5% FDR)</span>'
+                else:
+                    badge = '<span class="vos-badge-op">MEDIUM STAT SCREENING (0.05&lt;q&lt;=0.15)</span>'
+            else:
+                badge = '<span class="vos-badge-watch">WATCHLIST / MONITOR</span>'
             with st.container(border=True):
                 st.markdown(
                     f"**{html.escape(item['issue_type'])}** — Store `{html.escape(item['store_id'])}` ({html.escape(item['region'])}) &nbsp;|&nbsp; "
@@ -426,8 +439,11 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
     with tab_stat:
         _render_brief_list(
             stat_rows,
-            empty_msg="Zero multi-report statistical escalations triggered at Store–Issue q_BY <= 0.15 in this slice.",
-            note="Store×issue hypotheses passing independent corroboration and BY FDR gates.",
+            empty_msg="Zero multi-report statistical escalations triggered across HIGH (q_BY <= 0.05) or MEDIUM (0.05 < q_BY <= 0.15) tiers in this slice.",
+            note=(
+                "Only HIGH escalations (q_BY <= 0.05) carry the validated 5% BY FDR control guarantee; "
+                "MEDIUM items (0.05 < q_BY <= 0.15) represent permissive secondary screening."
+            ),
         )
     with tab_watch:
         _render_brief_list(

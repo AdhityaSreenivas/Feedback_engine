@@ -367,25 +367,97 @@ def expected_daily_rate(
 
 def validate_historical_baseline(
     observations: list[tuple[float, float]],
-) -> dict[str, float]:
+    *,
+    overdispersion_fail_threshold: float = 1.25,
+    overdispersion_warn_threshold: float = 1.15,
+    min_obs_for_diagnostic: int = 20,
+    min_expected_sum_for_diagnostic: float = 10.0,
+) -> dict[str, Any]:
     """Compare predicted baseline rates vs actual observed non-outbreak store-day rates.
+
+    Computes both mean Poisson deviance and ratio-of-sums Pearson dispersion
+    (VMR = sum((y - mu)^2) / sum(mu)). When historical signal volume suffices
+    (n_obs >= 20 and total_expected >= 10.0), flags extra-Poisson daily overdispersion
+    explicitly against Quality Gate 2's VMR >= 1.25 failure boundary.
 
     Args:
         observations: list of (observed_count, expected_rate) pairs
     """
     if not observations:
-        return {"n_obs": 0.0, "mean_observed": 0.0, "mean_predicted": 0.0, "mae": 0.0, "poisson_deviance": 0.0}
+        msg = (
+            "Insufficient pre-horizon out-of-sample baseline observations (n_obs=0) "
+            "to validate conditional-Poisson dispersion assumptions."
+        )
+        return {
+            "n_obs": 0.0,
+            "total_observed": 0.0,
+            "total_expected": 0.0,
+            "mean_observed": 0.0,
+            "mean_predicted": 0.0,
+            "mae": 0.0,
+            "poisson_deviance": 0.0,
+            "mean_poisson_deviance": 0.0,
+            "pearson_dispersion": 0.0,
+            "pearson_chi2_dispersion": 0.0,
+            "dispersion_status": "INSUFFICIENT_HISTORY",
+            "assumptions_valid": False,
+            "dispersion_warning": msg,
+        }
 
     obs = np.array([max(0.0, o) for o, _ in observations], dtype=np.float64)
     pred = np.array([max(1e-9, p) for _, p in observations], dtype=np.float64)
     mae = float(np.mean(np.abs(obs - pred)))
     # Standard Poisson deviance: 2 * sum( y*log(y/mu) - (y - mu) )
     safe_ratio = np.where(obs > 0.0, obs * np.log(np.maximum(obs, 1e-12) / pred), 0.0)
-    deviance = float(2.0 * np.mean(safe_ratio - (obs - pred)))
+    deviance = max(0.0, float(2.0 * np.mean(safe_ratio - (obs - pred))))
+
+    total_observed = float(np.sum(obs))
+    total_expected = float(np.sum(pred))
+    sq_err = (obs - pred) ** 2
+    pearson_dispersion = float(np.sum(sq_err) / max(total_expected, 1e-9))
+    pearson_chi2_dispersion = float(np.mean(sq_err / np.maximum(pred, 1e-6)))
+
+    n_obs = len(obs)
+    if n_obs < min_obs_for_diagnostic or total_expected < min_expected_sum_for_diagnostic:
+        dispersion_status = "INSUFFICIENT_HISTORY"
+        assumptions_valid = False
+        dispersion_warning = (
+            f"Insufficient pre-horizon OOS volume (n_obs={n_obs}, total_expected={total_expected:.2f}) "
+            "to confirm conditional-Poisson daily dispersion."
+        )
+    elif pearson_dispersion >= overdispersion_fail_threshold:
+        dispersion_status = "FAILED_OVERDISPERSION_ASSUMPTION"
+        assumptions_valid = False
+        dispersion_warning = (
+            f"Historical baseline dispersion diagnostic FAILED (pearson_dispersion={pearson_dispersion:.3f} "
+            f">= {overdispersion_fail_threshold:.2f}, mean_poisson_deviance={deviance:.4f}). "
+            "Extra-Poisson daily overdispersion breaks nominal Gamma-Poisson q_BY <= 0.05 guarantees "
+            "(Quality Gate 2); interpret statistical p/q values cautiously and verify raw counts manually."
+        )
+    elif pearson_dispersion >= overdispersion_warn_threshold:
+        dispersion_status = "WARNING_ELEVATED_DISPERSION"
+        assumptions_valid = True
+        dispersion_warning = (
+            f"Elevated historical baseline dispersion observed (pearson_dispersion={pearson_dispersion:.3f} "
+            f"in [{overdispersion_warn_threshold:.2f}, {overdispersion_fail_threshold:.2f})). "
+            "Monitor high-volume flagship cells closely for extra-Poisson clustering."
+        )
+    else:
+        dispersion_status = "PASS_CONDITIONAL_POISSON"
+        assumptions_valid = True
+        dispersion_warning = ""
+
     return {
-        "n_obs": float(len(obs)),
+        "n_obs": float(n_obs),
+        "total_observed": total_observed,
+        "total_expected": total_expected,
         "mean_observed": float(np.mean(obs)),
         "mean_predicted": float(np.mean(pred)),
         "mae": mae,
-        "mean_poisson_deviance": max(0.0, deviance),
+        "mean_poisson_deviance": deviance,
+        "pearson_dispersion": pearson_dispersion,
+        "pearson_chi2_dispersion": pearson_chi2_dispersion,
+        "dispersion_status": dispersion_status,
+        "assumptions_valid": assumptions_valid,
+        "dispersion_warning": dispersion_warning,
     }

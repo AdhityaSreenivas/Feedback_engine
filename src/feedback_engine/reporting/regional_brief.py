@@ -100,6 +100,7 @@ def build_regional_summary(
     anomaly_signals: list[AnomalySignal],
     horizon_end: datetime,
     exposure_weights: dict[str, float],
+    baseline_validation: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Aggregate regional top-5 issues, emerging spikes, and verbatim quotes."""
     pred_by_id = {p.record_id: p for p in predictions}
@@ -197,6 +198,7 @@ def build_regional_summary(
         "priority_alerts": emerging_and_safety,
         "disposition_counts": dict(disp_counts),
         "anomaly_count": len([a for a in anomaly_signals if a.region == region]),
+        "baseline_validation": baseline_validation or {},
     }
 
 
@@ -270,6 +272,15 @@ def export_regional_brief_pdf(
                 warn_style,
             )
         )
+    bval = summary.get("baseline_validation") or {}
+    if bval.get("dispersion_status") == "FAILED_OVERDISPERSION_ASSUMPTION":
+        elements.append(
+            Paragraph(
+                f"<b>STATISTICAL DISPERSION WARNING (FAILED_OVERDISPERSION_ASSUMPTION):</b> "
+                f"{_pdf_safe(bval.get('dispersion_warning', 'Overdispersion detected; q_BY <= 0.05 calibration violated.'))}",
+                warn_style,
+            )
+        )
 
     counts = summary.get("disposition_counts", {})
     curr_w_s = str(summary.get("current_window_start", ""))[:10]
@@ -339,8 +350,13 @@ def export_regional_brief_pdf(
             ev_txt = f"Policy [{domains}] spans: {', '.join(e.matched_evidence_spans[:3])}{pred_note}"
         else:
             se = e.statistical_evidence
+            tier_tag = (
+                "5% BY FDR (<=0.05)"
+                if se.get("by_adjusted_q", 1.0) <= 0.05
+                else "15% Screening (0.05-0.15; not 5% FDR)"
+            )
             ev_txt = (
-                f"BY q={se.get('by_adjusted_q', 1.0):.4f}, "
+                f"BY q={se.get('by_adjusted_q', 1.0):.4f} [{tier_tag}], "
                 f"CUSUM M={se.get('cusum_max_stat', 0.0):.2f}, "
                 f"obs={se.get('observed_horizon_count', 0)}"
             )

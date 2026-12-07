@@ -80,7 +80,7 @@ class DashboardWorkspace:
     anomaly_signals: list[AnomalySignal]
     escalations: list[EscalationItem]
     regional_summaries: dict[str, dict[str, Any]]
-    baseline_validation: dict[str, float]
+    baseline_validation: dict[str, Any]
     inference_telemetry: dict[str, Any]
     total_runtime_seconds: float
     min_timestamp: Optional[datetime]
@@ -295,6 +295,12 @@ def _workspace_from_pipeline_result(
     data_source_label: str,
 ) -> DashboardWorkspace:
     ts_list = [r.timestamp for r in raw_records]
+    merged_warnings = list(validation_warnings)
+    bval = res.get("baseline_validation") or {}
+    if bval.get("dispersion_status") in {"FAILED_OVERDISPERSION_ASSUMPTION", "WARNING_ELEVATED_DISPERSION"}:
+        warn_msg = str(bval.get("dispersion_warning", "")).strip()
+        if warn_msg and warn_msg not in merged_warnings:
+            merged_warnings.append(warn_msg)
     return DashboardWorkspace(
         mode=mode,
         is_synthetic_demo=is_synthetic_demo,
@@ -315,7 +321,7 @@ def _workspace_from_pipeline_result(
         min_timestamp=min(ts_list) if ts_list else None,
         max_timestamp=max(ts_list) if ts_list else None,
         cfg=cfg,
-        validation_warnings=validation_warnings,
+        validation_warnings=merged_warnings,
         data_source_label=data_source_label,
     )
 
@@ -567,6 +573,7 @@ def generate_region_pdf_bytes(
             anomaly_signals=workspace.anomaly_signals,
             horizon_end=end_ts,
             exposure_weights=workspace.exposure_weights,
+            baseline_validation=workspace.baseline_validation,
         )
 
     with tempfile.TemporaryDirectory() as tmp_dir:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any
+from typing import Any, Optional
 import hashlib
 
 from feedback_engine.contracts import (
@@ -44,6 +44,7 @@ def build_escalations(
     anomaly_signals: list[AnomalySignal],
     routing_cfg: dict[str, Any],
     stats_cfg: dict[str, Any],
+    baseline_validation: Optional[dict[str, Any]] = None,
 ) -> list[EscalationItem]:
     """Combine parallel safety gate, ML predictions, dedup, and anomaly signals into 4-way dispositions."""
     raw_by_id = {r.record_id: r for r in raw_records}
@@ -151,6 +152,12 @@ def build_escalations(
             ver_status = VerificationStatus.CORROBORATED if indep_count >= 2 else VerificationStatus.UNVERIFIED
             sla_key = "HIGH_OPERATIONAL" if is_high else "MEDIUM_OPERATIONAL"
             req_review = True
+            q_tier = "HIGH_VALIDATED_5PCT_BY_FDR" if is_high else "MEDIUM_PERMISSIVE_SCREENING_15PCT"
+            fdr_label = (
+                f"q_BY <= {high_q:.2f} (Validated 5% BY FDR tier)"
+                if is_high
+                else f"{high_q:.2f} < q_BY <= {med_q:.2f} (Permissive 15% screening tier; NOT 5% FDR controlled)"
+            )
             stat_ev = {
                 "by_adjusted_q": anom.by_adjusted_q,
                 "combined_p_value": anom.combined_p_value,
@@ -161,6 +168,20 @@ def build_escalations(
                 "observed_horizon_count": anom.observed_horizon_count,
                 "cold_start_status": anom.cold_start_status,
                 "baseline_source": anom.baseline_source,
+                "escalation_q_tier": q_tier,
+                "fdr_tier_label": fdr_label,
+                "validated_5pct_by_fdr": bool(is_high),
+                "threshold_applied": float(high_q if is_high else med_q),
+                "baseline_dispersion_status": (
+                    str(baseline_validation.get("dispersion_status"))
+                    if baseline_validation is not None
+                    else "NOT_PROVIDED"
+                ),
+                "baseline_assumptions_valid": (
+                    baseline_validation.get("assumptions_valid")
+                    if baseline_validation is not None
+                    else None
+                ),
             }
         elif any(p.actionability_prob >= 0.50 for p in preds) and issue_type != "General_Praise_Noise":
             disposition = Disposition.WATCHLIST

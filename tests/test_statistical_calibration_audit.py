@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+import pytest
 from scipy.stats import spearmanr
 
 from feedback_engine.anomaly import (
@@ -146,8 +147,13 @@ def test_production_fdr_threshold_and_escalation_tier_boundaries():
     by_store = {e.store_id: e for e in escalations}
     assert by_store["ST-HIGH"].disposition == Disposition.OPERATIONAL_ESCALATION
     assert by_store["ST-HIGH"].final_severity == SeverityLevel.HIGH
+    assert by_store["ST-HIGH"].statistical_evidence["escalation_q_tier"] == "HIGH_VALIDATED_5PCT_BY_FDR"
+    assert by_store["ST-HIGH"].statistical_evidence["validated_5pct_by_fdr"] is True
     assert by_store["ST-MED"].disposition == Disposition.OPERATIONAL_ESCALATION
     assert by_store["ST-MED"].final_severity == SeverityLevel.MEDIUM
+    assert by_store["ST-MED"].statistical_evidence["escalation_q_tier"] == "MEDIUM_PERMISSIVE_SCREENING_15PCT"
+    assert by_store["ST-MED"].statistical_evidence["validated_5pct_by_fdr"] is False
+    assert "NOT 5% FDR" in by_store["ST-MED"].statistical_evidence["fdr_tier_label"]
     assert by_store["ST-WATCH"].disposition == Disposition.WATCHLIST
     assert by_store["ST-SINGLE"].disposition == Disposition.WATCHLIST
 
@@ -362,3 +368,104 @@ def test_audit_runner_diagnostics_and_reproducibility():
     assert m05["FP"] + m05["TN"] == 5 * 17
     assert sum(m05["tp_trigger_attribution"].values()) == m05["TP"]
     assert m05["overdisp_category_nulls"] == 5 * 10
+
+
+def test_validate_historical_baseline_dispersion_statuses_and_pipeline_warning(tmp_path: Path):
+    """Ensure baseline dispersion diagnostic distinguishes pass, insufficient history, and overdispersion failures."""
+    from feedback_engine.anomaly import validate_historical_baseline
+    from feedback_engine.dashboard.data_loader import load_demo_workspace
+    from feedback_engine.dashboard.view_models import FilterCriteria, apply_filters, build_weekly_action_brief_rows
+    from feedback_engine.evaluation import run_level1_pipeline
+    from feedback_engine.reporting import build_regional_summary, export_regional_brief_pdf
+    from feedback_engine.models import Level1ClassifierBundle
+
+    empty_b = validate_historical_baseline([])
+    assert empty_b["dispersion_status"] == "INSUFFICIENT_HISTORY"
+    assert empty_b["assumptions_valid"] is False
+    assert empty_b["mean_poisson_deviance"] == 0.0
+
+    # Healthy conditional Poisson draws -> PASS_CONDITIONAL_POISSON
+    rng = np.random.default_rng(12345)
+    pois_obs = [(float(rng.poisson(0.5)), 0.5) for _ in range(120)]
+    pass_b = validate_historical_baseline(pois_obs)
+    assert pass_b["dispersion_status"] == "PASS_CONDITIONAL_POISSON"
+    assert pass_b["assumptions_valid"] is True
+    assert pass_b["pearson_dispersion"] < 1.25
+    assert pass_b["dispersion_warning"] == ""
+
+    # Overdispersed bursty daily observations (alternating 0 and 4 around mean 1.0 -> VMR > 3.0)
+    od_obs = [(4.0 if i % 4 == 0 else 0.0, 1.0) for i in range(120)]
+    fail_b = validate_historical_baseline(od_obs)
+    assert fail_b["dispersion_status"] == "FAILED_OVERDISPERSION_ASSUMPTION"
+    assert fail_b["assumptions_valid"] is False
+    assert fail_b["pearson_dispersion"] >= 1.25
+    assert "FAILED" in fail_b["dispersion_warning"]
+
+    # Pipeline end-to-end with extreme daily bursty overdispersion in pre-horizon window
+    cfg = load_configs("configs")
+    demo_ws = load_demo_workspace("configs")
+    stores = [StoreMasterRecord(store_id="ST-OD", region="West", store_size=2000.0)]
+    recs: list[RawRecord] = []
+    base_dt = datetime(2026, 10, 1, 10, 0)
+    idx = 0
+    # 30 days history (heavy clump of 12 complaints on every 5th day, 0 on others) + 14 day horizon
+    for day in range(44):
+        n_today = 12 if (day < 30 and day % 5 == 0) else (1 if day >= 30 and day % 7 == 0 else 0)
+        for _ in range(n_today):
+            idx += 1
+            recs.append(
+                RawRecord(
+                    record_id=f"OD-{idx:04d}",
+                    source_channel=SourceChannel.ONLINE_REVIEW,
+                    store_id="ST-OD",
+                    timestamp=base_dt + timedelta(days=day, minutes=idx % 50),
+                    raw_text="Freezer 2 is warm and ice cream melted on aisle 1",
+                    reporter_id=f"REP-{idx}",
+                    provenance_tag="SYNTHETIC_DEV_ONLY",
+                )
+            )
+    # Train lightweight stub or reuse demo workspace predictions by creating minimal bundle
+    from feedback_engine.evaluation.dev_fixtures import build_synthetic_dev_fixture
+    from feedback_engine.normalisation import normalize_batch
+    from feedback_engine.models import train_level1_baseline
+
+    _, d_recs, d_lbls = build_synthetic_dev_fixture(seed=42)
+    lbl_map = {x["record_id"]: x for x in d_lbls}
+    d_norms = normalize_batch(d_recs)
+    bundle = train_level1_baseline(
+        d_norms,
+        d_recs,
+        [lbl_map[r.record_id]["issue_type"] for r in d_recs],
+        [lbl_map[r.record_id]["severity"] for r in d_recs],
+        [lbl_map[r.record_id]["actionable"] for r in d_recs],
+        cfg.taxonomy,
+        cfg.model,
+        save_path=tmp_path / "m.joblib",
+    )
+
+    res = run_level1_pipeline(recs, stores, cfg, model_bundle=bundle, output_dir=tmp_path / "pipe_warn")
+    assert res["statistical_status"] == "FAILED_OVERDISPERSION_ASSUMPTION"
+    assert res["baseline_validation"]["assumptions_valid"] is False
+    assert res["statistical_warnings"]
+    assert "FAILED" in res["statistical_warnings"][0]
+    summary = res["regional_summaries"]["West"]
+    assert summary["baseline_validation"]["dispersion_status"] == "FAILED_OVERDISPERSION_ASSUMPTION"
+    pdf_file = export_regional_brief_pdf(summary, tmp_path / "warn_brief.pdf")
+    assert pdf_file.exists() and pdf_file.read_bytes().startswith(b"%PDF")
+
+    with pytest.raises(ValueError, match="Fail-closed statistical baseline check triggered"):
+        run_level1_pipeline(
+            recs,
+            stores,
+            cfg,
+            model_bundle=bundle,
+            output_dir=tmp_path / "pipe_fail",
+            fail_on_overdispersion=True,
+        )
+
+    # Verify view-models preserve 0.05 vs 0.15 tier separation wording cleanly
+    brief_rows = build_weekly_action_brief_rows(demo_ws, apply_filters(demo_ws, FilterCriteria()))
+    med_rows = [r for r in brief_rows if r["disposition"] == "OPERATIONAL_ESCALATION" and r["final_severity"] == "MEDIUM"]
+    for mr in med_rows:
+        assert "NOT 5% FDR controlled" in mr["evidence_basis"]
+    assert len(demo_ws.anomaly_signals) >= 1

@@ -554,16 +554,28 @@ def build_weekly_action_brief_rows(workspace: DashboardWorkspace, fv: FilteredVi
             spans = ", ".join(esc.matched_evidence_spans[:4])
             ev_summary = f"Policy Domains: [{cats}]; Trigger Spans: [{spans}]"
         elif esc.disposition == Disposition.OPERATIONAL_ESCALATION:
-            origin = "Statistical Anomaly (Gamma-Poisson + CUSUM + NegBin + BY)"
             se = esc.statistical_evidence
+            high_q = float(workspace.cfg.stats.get("escalation_gates", {}).get("high_q_threshold", 0.05))
+            med_q = float(workspace.cfg.stats.get("escalation_gates", {}).get("medium_q_threshold", 0.15))
+            q_val_est = float(se.get("by_adjusted_q", 1.0))
+            in_5pct_fdr = q_val_est <= high_q
+            if in_5pct_fdr:
+                origin = f"Statistical Escalation — HIGH Tier (q_BY <= {high_q:.2f}, 5% BY FDR)"
+                tier_desc = f"Validated <= {high_q:.2f} 5% BY FDR tier"
+            else:
+                origin = (
+                    f"Statistical Screening — MEDIUM Tier ({high_q:.2f} < q_BY <= {med_q:.2f}; "
+                    f"NOT 5% FDR controlled)"
+                )
+                tier_desc = f"Permissive {high_q:.2f}-{med_q:.2f} screening tier (NOT 5% FDR controlled)"
             ev_summary = (
-                f"Store–Issue q_BY={se.get('by_adjusted_q', 1.0):.5f} ({win_label}), "
+                f"[{tier_desc}] Store–Issue q_BY={q_val_est:.5f} ({win_label}), "
                 f"CUSUM M={se.get('cusum_max_stat', 0.0):.2f} (p={se.get('cusum_p_value', 1.0):.5f}), "
                 f"Burst p={se.get('burst_horizon_p_value', 1.0):.5f}, "
                 f"obs={se.get('observed_horizon_count', ev_vol)} vs exp/d={se.get('expected_rate_daily', 0.0):.3f}"
             )
         else:
-            origin = "Watchlist Monitor (Sub-Threshold)"
+            origin = "Watchlist Monitor (Sub-Threshold: q_BY > 0.15 or single/low-act report)"
             q_val = sig.by_adjusted_q if sig is not None else 1.0
             ev_summary = f"Sub-threshold signal (Store–Issue q_BY={q_val:.4f}, window {win_label}); monitor only"
 
