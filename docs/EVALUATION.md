@@ -8,24 +8,26 @@ This document consolidates the current verified test suite, Quality Gate 1–3 a
 
 ## 1. Automated Test Suite & Branch Coverage
 
-### Current `main` Verification (With Optional `[muril]` Installed)
-- **Branch:** `main` (Quality Gates 1–3 merged & verified)
+### Latest Verification (`validation-sprint-post-build` @ `fac0c63`, With Optional `[muril]` Installed)
+- **Full Audit Ledger:** [`POST_BUILD_VALIDATION_SPRINT.md`](verification/POST_BUILD_VALIDATION_SPRINT.md) (`WS1 dfb5da2`, `WS2 4b56850`, `WS3 fac0c63`)
 - **Command:** `.venv/bin/pytest --cov=src/feedback_engine --cov-branch --cov-report=term-missing -q`
-- **Result:** **`131 passed in 46.84s`** (`0` failed, `0` skipped)
-- **Combined Statement + Branch Coverage:** **`90%`** across **`4,774` statements** (`320` missed) and **`1,544` branches** (`248` missed):
-  - `100%`: `config.py`, `evaluation/dev_fixtures.py`, `models/infer.py`, `routing/escalation.py`
+- **Result:** **`136 passed in 48.77s`** (`0` failed, `0` skipped)
+- **Combined Statement + Branch Coverage:** **`90%`** across **`5,150` statements** (`346` missed) and **`1,684` branches** (`276` missed):
+  - `100%`: `config.py`, `dev_fixtures.py`, `models/infer.py`, `routing/escalation.py`
   - `99%`: `contracts/schemas.py`, `dedup/exact.py`, `normalisation/cleaner.py`, `reporting/regional_brief.py`
-  - `95–98%`: `anomaly/detectors.py` (`98%`), `dashboard/data_loader.py` (`97%`), `anomaly/multiple_testing.py` (`96%`), `features/tfidf_features.py` (`96%`), `anomaly/baseline.py` (`95%`), `evaluation/runner.py` (`95%`), `evaluation/splits.py` (`95%`), `ingestion/loader.py` (`95%`), `logging_utils.py` (`95%`)
-  - `81–93%`: `dashboard/view_models.py` (`93%`), `models/classifier.py` (`92%`), `policy/guardrail.py` (`91%`), `annotation/workflow.py` (`89%`), `dashboard/views.py` (`88%`), `evaluation/metrics.py` (`88%`), `ingestion/readiness.py` (`87%`), `security.py` (`87%`), `models/train.py` (`85%`), `routing/dispatcher.py` (`84%`), `dashboard/app.py` (`82%`), `evaluation/model_comparison.py` (`82%`), `evaluation/official_harness.py` (`82%`), `features/muril_encoder.py` (`81%`).
+  - `95–98%`: `anomaly/detectors.py` (`98%`), `anomaly/baseline.py` (`96%`), `anomaly/multiple_testing.py` (`96%`), `features/tfidf_features.py` (`96%`), `dashboard/data_loader.py` (`95%`), `evaluation/splits.py` (`95%`), `ingestion/loader.py` (`95%`), `logging_utils.py` (`95%`)
+  - `81–94%`: `evaluation/runner.py` (`94%`), `dashboard/view_models.py` (`93%`), `models/classifier.py` (`92%`), `policy/guardrail.py` (`91%`), `annotation/workflow.py` (`89%`), `dashboard/views.py` (`88%`), `evaluation/metrics.py` (`88%`), `ingestion/readiness.py` (`88%`), `annotation/guardrail_review.py` (`87%`), `security.py` (`87%`), `models/train.py` (`85%`), `routing/dispatcher.py` (`85%`), `dashboard/app.py` (`82%`), `evaluation/model_comparison.py` (`82%`), `evaluation/official_harness.py` (`82%`), `features/muril_encoder.py` (`81%`).
 
 ### PyTorch-Free Core & CI Separation (`[dev,dashboard]`)
-- Core, tests, and Streamlit UI exclude `torch` and `transformers`. GitHub Actions (`.github/workflows/ci.yml`) runs `.venv/bin/pytest` directly on `.[dev,dashboard]` alongside end-to-end demo & PDF verification. *(Verified in isolated clean venv at pre-round2 freeze `9b8b1a3`: `109 passed, 7 skipped`, `pip check` clean; all 7 skips explicitly gated via `pytest.importorskip("torch")`.)*
+- Core, tests, and Streamlit UI exclude `torch` and `transformers`. GitHub Actions (`.github/workflows/ci.yml`) runs `.venv/bin/pytest` directly on `.[dev,dashboard]` alongside end-to-end demo & PDF verification.
+- **Verified in isolated fresh Python `3.11.18` venv on `fac0c63` (`pip install -e ".[dev,dashboard]"`):** `pip check` clean (`No broken requirements found`), `torch` & `transformers` absent, **`129 passed, 7 skipped in 59.21s`** (all `7` skipped tests are optional `[muril]` `torch` tests via `pytest.importorskip("torch")`), plus `make demo && make clean-demo` verified.
+- **PyPI Dependency Audit (`pip-audit`):** Scanned `.venv/lib/python3.11/site-packages` against PyPI advisories -> **`No known vulnerabilities found`** (`feedback-engine 0.1.0` skipped as local editable non-PyPI package).
 
 ---
 
 ## 2. Quality Gate 1 — Policy Guardrail v2 & Independent Blinded Review
 
-Full audits: [`POLICY_GUARDRAIL_V2.md`](verification/POLICY_GUARDRAIL_V2.md) and [`POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md).
+Full audits: [`POLICY_GUARDRAIL_V2.md`](verification/POLICY_GUARDRAIL_V2.md), [`POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md), and [`POST_BUILD_VALIDATION_SPRINT.md`](verification/POST_BUILD_VALIDATION_SPRINT.md).
 
 | Evaluation Suite | Provenance Tag | `N` (`Pos/Neg`) | `TP / FP / FN / TN` | Precision | Recall | `F1` | Routing Errors |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -34,8 +36,8 @@ Full audits: [`POLICY_GUARDRAIL_V2.md`](verification/POLICY_GUARDRAIL_V2.md) and
 | **Set 3 Unreviewed Synthetic Candidate** | `SYNTHETIC_CANDIDATE_UNREVIEWED_NO_HUMAN_GROUND_TRUTH` | `48` (`28/20`) | `28 / 4 / 0 / 16` | `0.8750` `[0.7193, 0.9503]` | `1.0000` `[0.8794, 1.0000]` | `0.9333` | `0` |
 | **Quality Gate 1 Multilingual/Adversarial Blinded Kit** | `SYNTHETIC_CANDIDATE_AWAITING_HUMAN_REVIEW` | `128` (`64/64`) | `55 / 27 / 9 / 37` *(unreviewed diagnostic)* | `0.6707` *(diag.)* | `0.8594` *(diag.)* | `0.7534` *(diag.)* | `0` (`55/55` TP) |
 
-- **Human Review Status:** **`BLOCKED_PENDING_HUMAN_REVIEW`** (`0` completed human annotations in [`policy_guardrail_independent_review_blinded.csv`](../data/annotations/policy_guardrail_independent_review_blinded.csv); diagnostic comparisons locate structural defects rather than establishing real-world accuracy).
-- **Root Causes Diagnosed & Queued (Unmodified Until SME Sign-Off):** Cross-lingual stem collision (`\baag[a-z]*\b` matching Tamil `"aagiduchu"`), SOV disjunctive negation window (`X किंवा Y नाही` missing `t_end + 4`), missing Hindi `"हटाया"` / `"लेकिन"` / `"चिंगारी"` / `"धुआं"`, allergen food SKU polysemy (`peanut`/`sesame`/`moongphali`), and Hinglish SOV non-food expiry phrases.
+- **Human Review Status:** **`BLOCKED_PENDING_HUMAN_REVIEW`** (`0` completed human annotations across legacy [`policy_guardrail_independent_review_blinded.csv`](../data/annotations/policy_guardrail_independent_review_blinded.csv) and the two-reviewer shuffled packet [`data/annotations/qg1_reviewer_packet/`](../data/annotations/qg1_reviewer_packet/)). [`evaluate_policy_guardrail_human_review.py`](../scripts/evaluate_policy_guardrail_human_review.py) exits `2` (`BLOCKED_PENDING_HUMAN_REVIEW`) until two independent reviewers and an adjudicator record genuine labels.
+- **Root Causes Diagnosed & Queued (Unmerged Pending Human Sign-Off):** Cross-lingual stem collision (`\baag[a-z]*\b` matching Tamil `"aagiduchu"`), SOV disjunctive negation window (`X किंवा Y नाही` missing `t_end + 4`), missing Hindi `"हटाया"` / `"लेकिन"` / `"चिंगारी"` / `"धुआं"`, allergen food SKU polysemy (`peanut`/`sesame`/`moongphali`), and Hinglish SOV non-food expiry phrases remain unmerged in `guardrail.py` / `safety_lexicons.yaml`.
 
 ---
 
@@ -54,9 +56,11 @@ Reproduces and expands [`STATISTICAL_VALIDATION_V2.md`](verification/STATISTICAL
 
 ## 4. Quality Gate 3 — Uninstrumented `40,000`-Record Pipeline Benchmark (`PASS`)
 
-Full report: [`FINAL_40K_PERFORMANCE.md`](verification/FINAL_40K_PERFORMANCE.md). Measured uncontended on **Apple M4** (`10` CPU cores, `16.0 GiB` RAM, Python `3.11.18`, `SYNTHETIC_DEV_ONLY`, unreduced `monte_carlo_null_simulations = 400`, isolated fresh subprocesses **without `tracemalloc`**):
+Full report: [`FINAL_40K_PERFORMANCE.md`](verification/FINAL_40K_PERFORMANCE.md) and [`POST_BUILD_VALIDATION_SPRINT.md`](verification/POST_BUILD_VALIDATION_SPRINT.md). Measured uncontended on **Apple M4** (`10` CPU cores, `16.0 GiB` RAM, Python `3.11.18`, `SYNTHETIC_DEV_ONLY`, unreduced `monte_carlo_null_simulations = 400`, isolated fresh subprocesses **without `tracemalloc`**):
 
-### Cross-Scale Uninstrumented Latency & Memory (`scripts/run_final_40k_benchmark.py`)
+- **Latest Re-Verification (`validation-sprint-post-build` @ `fac0c63`, `3` isolated subprocesses, `40,000 × 25 × 30`):** **`22.4727s`** scoring median (`[21.7312s, 22.7043s]`, **`1,779.94 rec/s`**), **`31.5803s`** w/ chronological training (`[31.4911s, 31.8714s]`), **`1,222.59 MiB`** median RSS (`15,514,029` MC draws @ `seed=42`; stage-timed un-traced `22.35s`: `statistical_detection` `7.00s`, `policy_checks` `5.41s`, `classification` `3.55s`, `schema_validation` `3.11s`).
+
+### Historical Gate 3 Cross-Scale Latency & Memory (`scripts/run_final_40k_benchmark.py`)
 | Matrix (`Records × Stores × Cats`) | Reps | Hypotheses (`M`) | MC Draws (`seed=42`) | Scoring Wall Median `[Min, Max]` | w/ Train Median | Throughput (`rec/s`) | Peak RSS Median (`MiB`) |
 |---|---:|---:|---:|---|---|---|---|
 | `1,000 × 10 × 10` | `3` | `100` | `63,685` | `0.5478s` `[0.5449, 0.5508]` | `0.6886s` | `1,825.5` | `313.53` |

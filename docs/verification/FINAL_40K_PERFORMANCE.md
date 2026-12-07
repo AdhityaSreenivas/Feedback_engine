@@ -134,7 +134,8 @@ All rows below executed in isolated fresh subprocesses **without `tracemalloc`**
 ## 8. Suitability Assessment & Known Limits
 
 - **Suitability Verdict (`PASS` on Single `16 GiB` Apple M4 Host):**
-  - **Local Batch Operation:** Very comfortable — `~21.8s` scoring (`~30.9s` including training), `<1.5 GiB` peak RSS (`<10%` of `16 GiB` RAM).
+  - **Latest Re-Verification on `validation-sprint-post-build` (`fac0c63`, 3 isolated uninstrumented `40,000 × 25 × 30` runs, zero `tracemalloc`, unreduced `400` MC sims):** Scoring Wall Median **`22.4727s`** (`[21.7312s, 22.7043s]`, **`1,779.94 rec/s`**), Total w/ Train Median **`31.5803s`**, Peak RSS Median **`1,222.59 MiB`** (`15,514,029` MC draws at `seed=42`; stage-timed `22.35s` un-traced: `statistical_detection` `7.00s`, `policy_checks` `5.41s`, `classification` `3.55s`, `schema_validation` `3.11s`). See [`POST_BUILD_VALIDATION_SPRINT.md`](POST_BUILD_VALIDATION_SPRINT.md).
+  - **Local Batch Operation:** Very comfortable — `~21.8s–22.5s` scoring (`~30.9s–31.6s` including training), `<1.5 GiB` peak RSS (`<10%` of `16 GiB` RAM).
   - **Typical Laptop Live Demonstration:** Responsive (`~0.55s` for `1k`-scale datasets, `<1.6s` for `363`-record demo).
   - **Expected `40,000`-Record Competition Workload:** Headroom is strong even up to `1,200` store × category hypotheses (`27.15s` scoring, `1,428 MiB` RSS).
 - **Known Limits & Boundaries:**
