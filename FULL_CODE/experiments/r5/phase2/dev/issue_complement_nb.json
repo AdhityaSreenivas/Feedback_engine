@@ -1,0 +1,347 @@
+{
+  "config": {
+    "name": "issue_complement_nb",
+    "issue_model": "cnb",
+    "issue_C": 10.0,
+    "sev_C": 4.0,
+    "sev_balanced": false,
+    "sev_use_issue": true,
+    "act_C": 4.0,
+    "act_threshold": 0.5,
+    "use_customer_turns": true,
+    "exact_text_propagation": true,
+    "self_training": false,
+    "self_training_threshold": 0.9,
+    "min_df": 1
+  },
+  "env": {
+    "python": "3.11.18",
+    "pandas": "3.1.2",
+    "numpy": "2.4.6",
+    "sklearn": "1.9.1"
+  },
+  "folds": {
+    "dev_a": {
+      "official": {
+        "issue_type_macro_f1": 0.841076,
+        "severity_weighted_f1": 0.837055,
+        "actionable_f1": 0.950241,
+        "classification_score": 0.867362,
+        "precision_statement": {
+          "escalated_records": 310,
+          "escalated_truly_actionable": 0.9548,
+          "escalated_high_or_critical": 57,
+          "escalated_high_or_critical_truly_actionable": 0.9825,
+          "recall_of_true_high_or_critical": 0.6562
+        }
+      },
+      "n_rows": 518,
+      "severity_recall": {
+        "critical_recall_exact": 0.2,
+        "high_recall_exact": 0.6374
+      },
+      "severity_confusion": {
+        "critical": {
+          "low": 0,
+          "medium": 0,
+          "high": 0,
+          "critical": 1
+        },
+        "high": {
+          "low": 4,
+          "medium": 1,
+          "high": 58,
+          "critical": 4
+        },
+        "low": {
+          "low": 277,
+          "medium": 28,
+          "high": 24,
+          "critical": 0
+        },
+        "medium": {
+          "low": 11,
+          "medium": 101,
+          "high": 9,
+          "critical": 0
+        }
+      },
+      "issue_per_class_f1": {
+        "IT01": 0.878,
+        "IT02": 0.8333,
+        "IT03": 0.7907,
+        "IT04": 0.8333,
+        "IT05": 0.9091,
+        "IT06": 0.625,
+        "IT07": 0.5556,
+        "IT08": 0.6667,
+        "IT09": 0.8421,
+        "IT10": 0.8333,
+        "IT11": 0.9474,
+        "IT12": 0.75,
+        "IT13": 0.9231,
+        "IT14": 0.8214,
+        "IT15": 0.8571,
+        "IT16": 0.9565,
+        "IT17": 0.7826,
+        "IT18": 0.8571,
+        "IT19": 0.9655,
+        "IT20": 0.8421,
+        "IT21": 0.9091,
+        "IT22": 0.6,
+        "IT23": 0.9492,
+        "IT24": 0.8718,
+        "IT25": 0.9,
+        "IT26": 0.9333,
+        "IT27": 0.8333,
+        "IT28": 0.973,
+        "IT29": 0.9524,
+        "IT30": 0.8108,
+        "NI01": 0.8372,
+        "NI02": 0.8732,
+        "NI03": 0.8421
+      },
+      "issue_confusion_offdiag_top": [
+        {
+          "true": "NI02",
+          "pred": "IT27",
+          "n": 4
+        },
+        {
+          "true": "IT08",
+          "pred": "IT09",
+          "n": 3
+        },
+        {
+          "true": "IT22",
+          "pred": "IT14",
+          "n": 3
+        },
+        {
+          "true": "IT06",
+          "pred": "NI01",
+          "n": 2
+        },
+        {
+          "true": "IT07",
+          "pred": "NI01",
+          "n": 2
+        },
+        {
+          "true": "IT14",
+          "pred": "IT22",
+          "n": 2
+        },
+        {
+          "true": "IT15",
+          "pred": "IT17",
+          "n": 2
+        },
+        {
+          "true": "IT18",
+          "pred": "IT24",
+          "n": 2
+        },
+        {
+          "true": "IT20",
+          "pred": "IT26",
+          "n": 2
+        },
+        {
+          "true": "IT22",
+          "pred": "NI01",
+          "n": 2
+        }
+      ],
+      "fold": "dev_a",
+      "train_weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "test_weeks": [
+        8,
+        9
+      ],
+      "n_train": 1525,
+      "n_test": 518,
+      "seconds": 1.0,
+      "exact_text_propagated": 5,
+      "chain_level_types": [
+        "IT23",
+        "IT24",
+        "IT25",
+        "IT26",
+        "IT27",
+        "IT28",
+        "IT29"
+      ]
+    },
+    "dev_b": {
+      "official": {
+        "issue_type_macro_f1": 0.834543,
+        "severity_weighted_f1": 0.884616,
+        "actionable_f1": 0.962832,
+        "classification_score": 0.879134,
+        "precision_statement": {
+          "escalated_records": 286,
+          "escalated_truly_actionable": 0.951,
+          "escalated_high_or_critical": 61,
+          "escalated_high_or_critical_truly_actionable": 0.9344,
+          "recall_of_true_high_or_critical": 0.75
+        }
+      },
+      "n_rows": 482,
+      "severity_recall": {
+        "critical_recall_exact": 0.3333,
+        "high_recall_exact": 0.7444
+      },
+      "severity_confusion": {
+        "critical": {
+          "low": 0,
+          "medium": 0,
+          "high": 0,
+          "critical": 2
+        },
+        "high": {
+          "low": 3,
+          "medium": 0,
+          "high": 67,
+          "critical": 3
+        },
+        "low": {
+          "low": 245,
+          "medium": 15,
+          "high": 19,
+          "critical": 1
+        },
+        "medium": {
+          "low": 9,
+          "medium": 114,
+          "high": 4,
+          "critical": 0
+        }
+      },
+      "issue_per_class_f1": {
+        "IT01": 0.8571,
+        "IT02": 0.3636,
+        "IT03": 0.9189,
+        "IT04": 0.9333,
+        "IT05": 0.9412,
+        "IT06": 0.7692,
+        "IT07": 0.9167,
+        "IT08": 0.5714,
+        "IT09": 0.875,
+        "IT10": 0.4,
+        "IT11": 0.7059,
+        "IT12": 0.8182,
+        "IT13": 0.8333,
+        "IT14": 0.8,
+        "IT15": 0.9,
+        "IT16": 0.8571,
+        "IT17": 0.8235,
+        "IT18": 0.8,
+        "IT19": 0.875,
+        "IT20": 0.9143,
+        "IT21": 0.8,
+        "IT22": 0.8,
+        "IT23": 0.9375,
+        "IT24": 0.8947,
+        "IT25": 0.8,
+        "IT26": 0.9091,
+        "IT27": 0.8889,
+        "IT28": 1.0,
+        "IT29": 1.0,
+        "IT30": 0.8182,
+        "NI01": 0.9114,
+        "NI02": 0.9062,
+        "NI03": 1.0
+      },
+      "issue_confusion_offdiag_top": [
+        {
+          "true": "IT22",
+          "pred": "IT14",
+          "n": 4
+        },
+        {
+          "true": "IT06",
+          "pred": "IT15",
+          "n": 2
+        },
+        {
+          "true": "IT12",
+          "pred": "IT25",
+          "n": 2
+        },
+        {
+          "true": "IT18",
+          "pred": "IT16",
+          "n": 2
+        },
+        {
+          "true": "IT25",
+          "pred": "IT24",
+          "n": 2
+        },
+        {
+          "true": "NI01",
+          "pred": "IT02",
+          "n": 2
+        },
+        {
+          "true": "NI02",
+          "pred": "IT23",
+          "n": 2
+        },
+        {
+          "true": "IT01",
+          "pred": "IT14",
+          "n": 1
+        },
+        {
+          "true": "IT02",
+          "pred": "IT01",
+          "n": 1
+        },
+        {
+          "true": "IT02",
+          "pred": "IT11",
+          "n": 1
+        }
+      ],
+      "fold": "dev_b",
+      "train_weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "test_weeks": [
+        10,
+        11
+      ],
+      "n_train": 2043,
+      "n_test": 482,
+      "seconds": 1.2,
+      "exact_text_propagated": 8,
+      "chain_level_types": [
+        "IT23",
+        "IT24",
+        "IT25",
+        "IT26",
+        "IT27",
+        "IT28",
+        "IT29"
+      ]
+    }
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "rule": "a challenger is kept only if its official composite beats lr_base on BOTH dev folds; if several win, their changes are combined (a field set by two winners takes the value of the winner with the higher dev mean) and the combination is kept only if it beats the best single winner on both folds",
+  "folds": {
+    "dev_a": {
+      "train_weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "test_weeks": [
+        8,
+        9
+      ]
+    },
+    "dev_b": {
+      "train_weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "test_weeks": [
+        10,
+        11
+      ]
+    }
+  },
+  "composite_by_config": {
+    "lr_base": {
+      "dev_a": 0.889333,
+      "dev_b": 0.891431,
+      "mean": 0.890382
+    },
+    "no_customer_turns": {
+      "dev_a": 0.870747,
+      "dev_b": 0.879119,
+      "mean": 0.874933
+    },
+    "no_exact_text_propagation": {
+      "dev_a": 0.889333,
+      "dev_b": 0.891431,
+      "mean": 0.890382
+    },
+    "issue_C_3": {
+      "dev_a": 0.883493,
+      "dev_b": 0.893709,
+      "mean": 0.888601
+    },
+    "issue_C_30": {
+      "dev_a": 0.89133,
+      "dev_b": 0.894609,
+      "mean": 0.892969
+    },
+    "sev_balanced": {
+      "dev_a": 0.895965,
+      "dev_b": 0.896959,
+      "mean": 0.896462
+    },
+    "sev_without_issue": {
+      "dev_a": 0.894179,
+      "dev_b": 0.898454,
+      "mean": 0.896316
+    },
+    "sev_C_1": {
+      "dev_a": 0.88059,
+      "dev_b": 0.881732,
+      "mean": 0.881161
+    },
+    "sev_C_16": {
+      "dev_a": 0.894832,
+      "dev_b": 0.896447,
+      "mean": 0.895639
+    },
+    "act_threshold_0.4": {
+      "dev_a": 0.891492,
+      "dev_b": 0.892372,
+      "mean": 0.891932
+    },
+    "act_threshold_0.6": {
+      "dev_a": 0.888654,
+      "dev_b": 0.890798,
+      "mean": 0.889726
+    },
+    "issue_svm_calibrated": {
+      "dev_a": 0.891206,
+      "dev_b": 0.910103,
+      "mean": 0.900655
+    },
+    "issue_complement_nb": {
+      "dev_a": 0.867362,
+      "dev_b": 0.879134,
+      "mean": 0.873248
+    },
+    "issue_ensemble_lr_svm_cnb": {
+      "dev_a": 0.894691,
+      "dev_b": 0.9078,
+      "mean": 0.901246
+    },
+    "self_training_0.9": {
+      "dev_a": 0.88749,
+      "dev_b": 0.891169,
+      "mean": 0.889329
+    },
+    "min_df_2": {
+      "dev_a": 0.877616,
+      "dev_b": 0.888764,
+      "mean": 0.88319
+    },
+    "combined[act_threshold=0.4+issue_C=30.0+issue_model=ensemble+sev_C=16.0+sev_balanced=True+sev_use_issue=False]": {
+      "dev_a": 0.907383,
+      "dev_b": 0.917919,
+      "mean": 0.912651
+    }
+  },
+  "winners_vs_base": [
+    "issue_C_30",
+    "sev_balanced",
+    "sev_without_issue",
+    "sev_C_16",
+    "act_threshold_0.4",
+    "issue_svm_calibrated",
+    "issue_ensemble_lr_svm_cnb"
+  ],
+  "combined_config": "combined[act_threshold=0.4+issue_C=30.0+issue_model=ensemble+sev_C=16.0+sev_balanced=True+sev_use_issue=False]",
+  "selected": "combined[act_threshold=0.4+issue_C=30.0+issue_model=ensemble+sev_C=16.0+sev_balanced=True+sev_use_issue=False]",
+  "selected_config": {
+    "name": "combined[act_threshold=0.4+issue_C=30.0+issue_model=ensemble+sev_C=16.0+sev_balanced=True+sev_use_issue=False]",
+    "issue_model": "ensemble",
+    "issue_C": 30.0,
+    "sev_C": 16.0,
+    "sev_balanced": true,
+    "sev_use_issue": false,
+    "act_C": 4.0,
+    "act_threshold": 0.4,
+    "use_customer_turns": true,
+    "exact_text_propagation": true,
+    "self_training": false,
+    "self_training_threshold": 0.9,
+    "min_df": 1
+  },
+  "env": {
+    "python": "3.11.18",
+    "pandas": "3.1.2",
+    "numpy": "2.4.6",
+    "sklearn": "1.9.1"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "label": "IN-SAMPLE: model trained on all 3,000 public labels and scored on those same labels. Not an estimate of hidden-split performance.",
+  "config": {
+    "name": "combined[act_threshold=0.4+issue_C=30.0+issue_model=ensemble+sev_C=16.0+sev_balanced=True+sev_use_issue=False]",
+    "issue_model": "ensemble",
+    "issue_C": 30.0,
+    "sev_C": 16.0,
+    "sev_balanced": true,
+    "sev_use_issue": false,
+    "act_C": 4.0,
+    "act_threshold": 0.4,
+    "use_customer_turns": true,
+    "exact_text_propagation": true,
+    "self_training": false,
+    "self_training_threshold": 0.9,
+    "min_df": 1
+  },
+  "env": {
+    "python": "3.11.18",
+    "pandas": "3.1.2",
+    "numpy": "2.4.6",
+    "sklearn": "1.9.1"
+  },
+  "evaluator": "reference/r5_pack/evaluate.py",
+  "flags_used_for_scoring": "header-only temporary file (no detector yet); lead score is therefore not meaningful",
+  "n_predictions": 39769,
+  "prediction_mix": {
+    "issue_type_top10": {
+      "NI02": 3378,
+      "NI01": 3297,
+      "IT23": 2808,
+      "IT14": 2322,
+      "IT26": 1883,
+      "IT24": 1878,
+      "IT15": 1843,
+      "IT01": 1776,
+      "IT27": 1524,
+      "IT28": 1495
+    },
+    "severity": {
+      "low": 23175,
+      "medium": 10325,
+      "high": 5993,
+      "critical": 276
+    },
+    "actionable": {
+      "1": 22870,
+      "0": 16899
+    },
+    "exact_text_propagated": 3552
+  },
+  "chain_level_types_learned": [
+    "IT23",
+    "IT24",
+    "IT25",
+    "IT26",
+    "IT27",
+    "IT28",
+    "IT29"
+  ],
+  "official_in_sample": {
+    "issue_type_macro_f1": 1.0,
+    "severity_weighted_f1": 1.0,
+    "actionable_f1": 1.0,
+    "classification_score": 1.0,
+    "precision_statement": {
+      "escalated_records": 1776,
+      "escalated_truly_actionable": 1.0,
+      "escalated_high_or_critical": 448,
+      "escalated_high_or_critical_truly_actionable": 1.0,
+      "recall_of_true_high_or_critical": 1.0
+    }
+  }
+}
