@@ -1,0 +1,172 @@
+{
+  "files_sha256": {
+    "feedback.csv": "d9567732974b81cf15d94e13713436760b10fb9b0f9e8a8392cb3d3a07326e71",
+    "feedback_labels_train.csv": "4fee369de8ec54af837ade3e493b9c59660f99f5d9ad0de221ce065cd338ef14",
+    "store_master.csv": "42ea89914907425167f8248ac3a5e18bcc9b809eb0eadb74f6b57eb7a4ca2c09",
+    "issue_taxonomy.csv": "df4c659c67796a75fa43637179a50090a27f43699f3a8fcb50d9f0283274f73a",
+    "week_calendar.csv": "a67831d8b986ff29bbf87a7c136a86ea6b55d60277ac3797e04fa5453dc35523",
+    "emerging_incidents_train.csv": "a914d5894d16aacfc2cb32f97cc79c3bc62338862ff44e9c848f058988e23dc5"
+  },
+  "feedback": {
+    "rows": 39769,
+    "unique_ids": 39769,
+    "bad_timestamps": 0,
+    "min_created_at": "2026-03-30 08:24:21",
+    "max_created_at": "2026-09-27 23:53:08",
+    "blank_store_id": 10999,
+    "unknown_nonblank_store_id": 0,
+    "blank_rating": 17212,
+    "channels": {
+      "in_app": 13340,
+      "online_review": 9602,
+      "call_centre_ticket": 8480,
+      "staff_shift_note": 8347
+    },
+    "blank_store_share_by_channel": {
+      "call_centre_ticket": 0.22,
+      "in_app": 0.4496,
+      "online_review": 0.3265,
+      "staff_shift_note": 0.0
+    },
+    "rows_per_week": {
+      "1": 1447,
+      "2": 1406,
+      "3": 1478,
+      "4": 1449,
+      "5": 1507,
+      "6": 1464,
+      "7": 1482,
+      "8": 1504,
+      "9": 1634,
+      "10": 1400,
+      "11": 1520,
+      "12": 1424,
+      "13": 1520,
+      "14": 1475,
+      "15": 1440,
+      "16": 1578,
+      "17": 1550,
+      "18": 1516,
+      "19": 1515,
+      "20": 1989,
+      "21": 1590,
+      "22": 1652,
+      "23": 1503,
+      "24": 1506,
+      "25": 1667,
+      "26": 1553
+    },
+    "rows_in_repeated_text_groups": 1912,
+    "distinct_texts": 38504,
+    "blank_store_rows_naming_exactly_one_locality": 3652,
+    "blank_store_rows_naming_multiple_localities": 0
+  },
+  "store_master": {
+    "rows": 60,
+    "regions": {
+      "South": 14,
+      "West": 13,
+      "North": 13,
+      "Central": 11,
+      "East": 9
+    },
+    "formats": {
+      "Saffron Market": 26,
+      "Saffron Express": 20,
+      "Saffron Hyper": 14
+    },
+    "duplicate_localities": [],
+    "nested_locality_pairs": []
+  },
+  "week_calendar": {
+    "rows": 26,
+    "all_mondays": true,
+    "train_weeks": 13,
+    "test_weeks": 13
+  },
+  "labels": {
+    "rows": 3000,
+    "unique_ids": 3000,
+    "unjoined": 0,
+    "week_min": 1,
+    "week_max": 13,
+    "classes_present": 33,
+    "taxonomy_classes_missing": [],
+    "issue_counts": {
+      "IT01": 121,
+      "IT02": 68,
+      "IT03": 106,
+      "IT04": 37,
+      "IT05": 59,
+      "IT06": 59,
+      "IT07": 69,
+      "IT08": 52,
+      "IT09": 46,
+      "IT10": 45,
+      "IT11": 95,
+      "IT12": 57,
+      "IT13": 59,
+      "IT14": 137,
+      "IT15": 117,
+      "IT16": 75,
+      "IT17": 50,
+      "IT18": 45,
+      "IT19": 89,
+      "IT20": 111,
+      "IT21": 64,
+      "IT22": 74,
+      "IT23": 167,
+      "IT24": 127,
+      "IT25": 86,
+      "IT26": 107,
+      "IT27": 105,
+      "IT28": 106,
+      "IT29": 87,
+      "IT30": 83,
+      "NI01": 211,
+      "NI02": 214,
+      "NI03": 72
+    },
+    "severity_counts": {
+      "low": 1696,
+      "medium": 743,
+      "high": 520,
+      "critical": 41
+    },
+    "actionable_counts": {
+      "1": 1776,
+      "0": 1224
+    },
+    "labels_below_policy_floor": 0,
+    "non_issue_marked_actionable": 0,
+    "non_routable_operational_marked_actionable": 0,
+    "non_routable_operational_total": 205,
+    "routable_operational_actionable_rate": 0.7728
+  },
+  "taxonomy": {
+    "rows": 33,
+    "high_floor_types": [
+      "IT04",
+      "IT06",
+      "IT08",
+      "IT10",
+      "IT16",
+      "IT17",
+      "IT18"
+    ],
+    "medium_floor_types": [
+      "IT27"
+    ]
+  },
+  "emerging_incidents_train_rows": 1,
+  "acceptance_checks": {
+    "feedback_ids_unique": true,
+    "timestamps_valid": true,
+    "store_ids_valid": true,
+    "labels_join": true,
+    "labels_in_train_weeks": true,
+    "all_taxonomy_classes_in_labels": true,
+    "calendar_mondays": true,
+    "no_label_below_floor": true
+  }
+}
