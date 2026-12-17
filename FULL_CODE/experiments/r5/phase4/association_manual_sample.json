@@ -1,0 +1,26 @@
+{
+  "judge": "Claude (the AI assistant), blinded to the link state; not a human review",
+  "by_state": {
+    "POSSIBLE_SAME_INCIDENT": {
+      "n": 30,
+      "yes": 6,
+      "no": 14,
+      "unclear": 10,
+      "share_yes_of_decided": 0.3
+    },
+    "PROBABLE_CROSS_CHANNEL_COPY": {
+      "n": 28,
+      "yes": 23,
+      "no": 2,
+      "unclear": 3,
+      "share_yes_of_decided": 0.92
+    },
+    "UNLINKED": {
+      "n": 20,
+      "yes": 0,
+      "no": 14,
+      "unclear": 6,
+      "share_yes_of_decided": 0.0
+    }
+  }
+}

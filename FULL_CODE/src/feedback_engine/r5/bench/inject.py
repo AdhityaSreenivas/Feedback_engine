@@ -52,6 +52,7 @@ class Injected:
     truth_types: dict  # injected feedback_id -> issue type
     incident: pd.DataFrame  # one row in the organiser's incident-key format
     decoy_ids: list = field(default_factory=list)
+    copy_pairs: list = field(default_factory=list)  # (original id, cross-channel copy id) pairs
 
 
 def _paraphrase(text: str, rng: np.random.Generator) -> str:
@@ -115,7 +116,7 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict, holdout_frac: f
     names = bundle.stores.set_index("store_id")["store_name"]
     taken = set(bundle.feedback["feedback_id"])
 
-    rows, truth = [], {}
+    rows, truth, copy_pairs = [], {}, []
     calendar_end = pd.Timestamp(bundle.calendar["week_start"].max()) + pd.Timedelta(days=7) - pd.Timedelta(seconds=1)
 
     def add(store: str, week: int, itype: str, n: int, channel_copy: bool) -> list[str]:
@@ -144,6 +145,7 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict, holdout_frac: f
                 rows.append({"feedback_id": fid2, "channel": ch2, "created_at": ts2,
                              "store_id": store, "rating": pd.NA, "text": _paraphrase(text, rng)})
                 truth[fid2] = itype
+                copy_pairs.append((fid, fid2))
         return ids
 
     firsts = []
@@ -187,7 +189,7 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict, holdout_frac: f
             }
         ]
     )
-    return Injected(new_bundle, truth, incident, decoy_ids)
+    return Injected(new_bundle, truth, incident, decoy_ids, copy_pairs)
 
 
 def _week_of(bundle: R5Bundle, ts) -> int:

@@ -34,6 +34,7 @@ from ..taxonomy import SEVERITY_RANK, Taxonomy
 from ..weeks import as_of_window
 from .config import ProductConfig
 from .pii import mask_pii
+from .association import Association, associate
 from .safety import lexicon_categories
 
 ESCALATION_RULE = (
@@ -99,6 +100,7 @@ class WeekView:
     store_network: pd.DataFrame
     records: pd.DataFrame
     config: dict
+    association: Association | None = None
     precision_statement: str = ""
 
 
@@ -176,6 +178,8 @@ def build_week_view(
         fl["owner"] = fl["issue_type_id"].map(lambda i: tax.owner(i))
         fl["n_evidence"] = fl["evidence_feedback_ids"].str.split(";").map(len)
 
+    assoc = associate(recs, monday)
+    recs = recs.merge(assoc.record_state, on="feedback_id", how="left")
     cur = recs[recs["this_week"]].copy()
     cur["lexicon_categories"] = lexicon_categories(cur).to_numpy()
     regions = {}
@@ -272,7 +276,7 @@ def build_week_view(
         as_of=str(pd.Timestamp(as_of).date()), week_start=monday.strftime("%Y-%m-%d"),
         prev_week_start=prev_monday.strftime("%Y-%m-%d"), regions=regions, chain_level=chain_level, flags=fl.reset_index(drop=True),
         safety_queue=safety_queue, possible_safety=possible_safety, team_queues=team_queues, store_network=store_network, records=cur.reset_index(drop=True),
-        config=cfg.to_dict(), precision_statement=precision_statement,
+        config=cfg.to_dict(), precision_statement=precision_statement, association=assoc,
     )
 
 

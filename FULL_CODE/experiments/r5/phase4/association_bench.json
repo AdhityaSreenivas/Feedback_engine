@@ -1,0 +1,28 @@
+{
+  "scenarios": [
+    "INJ-3",
+    "INJ-9",
+    "INJ-15",
+    "INJ-21",
+    "INJ-27",
+    "INJ-33",
+    "INJ-1005",
+    "INJ-1011",
+    "INJ-1017",
+    "INJ-1023",
+    "INJ-1029",
+    "INJ-1035",
+    "INJ-2001",
+    "INJ-2007",
+    "INJ-2013",
+    "INJ-2019",
+    "INJ-2025",
+    "INJ-2031"
+  ],
+  "true_copy_pairs": 829,
+  "recall_probable_or_exact": 0.8842,
+  "missed_but_possible": 0,
+  "probable_links_touching_injected": 961,
+  "precision_probable_on_injected": 0.7627,
+  "note": "Copies are paraphrases of the original complaint on another channel within 48 hours; precision counts probable/exact links touching an injected record that are not a true copy pair (e.g. two different customers of the same injected incident) as false."
+}
