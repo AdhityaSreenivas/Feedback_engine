@@ -83,7 +83,7 @@ def test_budget_is_configurable(bundle, hidden_mondays, cache):
 
 def test_repeat_suppression_rule():
     cfg = DetectorConfig()
-    scored = pd.DataFrame({"store": ["S1", "S2"], "type": ["T", "T"], "n_conf": [3, 3], "score": [9.0, 1.0]})
+    scored = pd.DataFrame({"store": ["S1", "S2"], "store_name": ["A", "B"], "type": ["T", "T"], "n_conf": [3, 3], "score": [9.0, 1.0]})
     open_state = {("S1", "T"): (10, 3)}
     # S1/T flagged last week with 3 records: an unchanged repeat is suppressed.
     assert _select(scored, open_state, 11, cfg)["store"].tolist() == ["S2"]

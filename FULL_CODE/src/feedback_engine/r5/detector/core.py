@@ -66,6 +66,10 @@ def _predict_rows(bundle: R5Bundle, rows: pd.DataFrame, clf_cfg: HeadConfig, cac
     lab["issue_type_id"] = lab["issue_type_id"].str.strip().str.upper()
     lab["severity"] = lab["severity"].str.strip().str.lower()
     train = rows.merge(lab, on="feedback_id", how="inner")
+    # Canonical, disguise-invariant training order (ids are remapped and rows shuffled in a disguised copy;
+    # the calibrated SVM's internal folds depend on row order).
+    train = train.sort_values(["created_at", "text", "channel", "issue_type_id", "severity", "actionable"], kind="mergesort")
+    train = train.reset_index(drop=True)
     key = (clf_cfg, tuple(sorted(train["feedback_id"])), len(bundle.stores))
 
     def fit() -> R5Classifier:
@@ -73,11 +77,14 @@ def _predict_rows(bundle: R5Bundle, rows: pd.DataFrame, clf_cfg: HeadConfig, cac
 
     cache = cache or ModelCache()
     model = cache.model(key, fit)
-    need = rows.loc[~rows["feedback_id"].isin(cache.predictions.keys())]
-    if len(need):
+    # Cache predictions by (feedback_id, text) so a changed or injected row is never served a stale value.
+    keys = list(zip(rows["feedback_id"], rows["text"]))
+    missing = [i for i, k in enumerate(keys) if k not in cache.predictions]
+    if missing:
+        need = rows.iloc[missing]
         p = model.predict(need)
-        cache.predictions.update(zip(p["feedback_id"], zip(p["issue_type_id"], p["issue_confidence"])))
-    got = [cache.predictions[f] for f in rows["feedback_id"]]
+        cache.predictions.update(zip(zip(need["feedback_id"], need["text"]), zip(p["issue_type_id"], p["issue_confidence"])))
+    got = [cache.predictions[k] for k in keys]
     return pd.DataFrame(
         {"pred_issue": [g[0] for g in got], "pred_conf": [float(g[1]) for g in got]}, index=rows.index
     )
@@ -91,6 +98,7 @@ class WeekTable:
     records: pd.DataFrame  # one row per (record, attributed store): feedback_id, store, type, week, conf, channel, day
     counts: pd.DataFrame  # index (store, type, week): n, n_conf, channels, days
     footfall: pd.Series  # store -> avg weekly footfall
+    store_names: pd.Series  # store -> name (for disguise-invariant tie-breaks)
     weeks: list[int]
 
 
@@ -115,7 +123,8 @@ def build_week_table(rows: pd.DataFrame, preds: pd.DataFrame, bundle: R5Bundle, 
         }
     )
     footfall = bundle.stores.set_index("store_id")["avg_weekly_footfall"].astype(float)
-    return WeekTable(records=r, counts=counts, footfall=footfall, weeks=sorted(bundle.calendar["week_index"].astype(int)))
+    names = bundle.stores.set_index("store_id")["store_name"]
+    return WeekTable(records=r, counts=counts, footfall=footfall, store_names=names, weeks=sorted(bundle.calendar["week_index"].astype(int)))
 
 
 # ------------------------------------------------------------------------------------------------ scoring
@@ -150,6 +159,7 @@ def score_week(table: WeekTable, week: int, cfg: DetectorConfig) -> pd.DataFrame
     F = table.footfall
     F_total = float(F.sum())
     out = cur.copy()
+    out["store_name"] = out["store"].map(table.store_names)
     key = list(zip(out["store"], out["type"]))
     fs = out["store"].map(F).astype(float).to_numpy()
     rate = out["type"].map(type_prior).fillna(0).to_numpy() / (F_total * k)  # records per footfall-week
@@ -201,7 +211,8 @@ def _select(scored: pd.DataFrame, open_state: dict, week: int, cfg: DetectorConf
             if not (r.n_conf >= cfg.repeat_strength_factor * last[1] and r.n_conf >= last[1] + cfg.repeat_min_increase):
                 continue
         keep.append(r.Index)
-    cand = cand.loc[keep].sort_values(["score", "n_conf", "store", "type"], ascending=[False, False, True, True])
+    # Tie-break on the store's name (disguise-invariant), never on its id.
+    cand = cand.loc[keep].sort_values(["score", "n_conf", "store_name", "type"], ascending=[False, False, True, True])
     return cand.head(cfg.max_flags_per_week)
 
 
@@ -256,7 +267,7 @@ def run_week(
     if not chosen.empty:
         rec = table.records[table.records["week"] == week]
         for r in chosen.itertuples():
-            ev = rec[(rec["store"] == r.store) & (rec["type"] == r.type)].sort_values(["conf", "feedback_id"], ascending=[False, True])
+            ev = rec[(rec["store"] == r.store) & (rec["type"] == r.type)].sort_values(["conf", "created_at", "text", "feedback_id"], ascending=[False, True, True, True])
             flags.append(
                 {
                     "as_of_week_start": monday.strftime("%Y-%m-%d"),
