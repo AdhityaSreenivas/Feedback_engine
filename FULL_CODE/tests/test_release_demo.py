@@ -21,6 +21,8 @@ from feedback_engine.normalisation import normalize_batch
 from feedback_engine.policy import evaluate_policy_guardrail
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# FULL_CODE/ is the project root; .github/ stays at the git root one level up.
+GIT_ROOT = REPO_ROOT.parent
 
 
 def _load_demo_script_module():
@@ -237,7 +239,7 @@ def test_setup_ci_and_packaging_hygiene():
     assert "pytest-cov" in dev_deps
     assert "torch" in muril_deps and "transformers" in muril_deps
 
-    ci_cfg = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    ci_cfg = yaml.safe_load((GIT_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     assert ci_cfg["permissions"] == {"contents": "read"}
     job_steps = "\n".join(str(s.get("run", "")) for s in ci_cfg["jobs"]["verify-core-and-dashboard"]["steps"])
     assert ".[dev,dashboard]" in job_steps
@@ -253,7 +255,7 @@ def test_setup_ci_and_packaging_hygiene():
     for rel in (
         "pyproject.toml",
         "Makefile",
-        ".github/workflows/ci.yml",
+        "../.github/workflows/ci.yml",
         "scripts/setup_dev.sh",
         "scripts/generate_demo_data.py",
         "docs/DEMONSTRATION_GUIDE.md",

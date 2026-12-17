@@ -12,17 +12,17 @@ build/
 .DS_Store
 
 # Raw/licensed datasets & generated outputs (never commit raw third-party corpora)
-data/raw/*
-!data/raw/.gitkeep
-!data/raw/DATASET_MANIFEST.yaml
-data/round2/*
-!data/round2/ROUND2_INTAKE_TEMPLATE.yaml
-data/interim/*
-!data/interim/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
-outputs/*
-!outputs/.gitkeep
+FULL_CODE/data/raw/*
+!FULL_CODE/data/raw/.gitkeep
+!FULL_CODE/data/raw/DATASET_MANIFEST.yaml
+FULL_CODE/data/round2/*
+!FULL_CODE/data/round2/ROUND2_INTAKE_TEMPLATE.yaml
+FULL_CODE/data/interim/*
+!FULL_CODE/data/interim/.gitkeep
+FULL_CODE/data/processed/*
+!FULL_CODE/data/processed/.gitkeep
+FULL_CODE/outputs/*
+!FULL_CODE/outputs/.gitkeep
 *.duckdb
 *.duckdb.wal
 *.parquet
@@ -30,11 +30,11 @@ outputs/*
 *.joblib
 
 # RT-05 (R5) organiser data and contract entries
-# data/r5/ holds a local copy of the organiser pack and is never committed.
+# FULL_CODE/data/r5/ holds a local copy of the organiser pack and is never committed.
 # The contract's root-level `data/` rule is added with the FULL_CODE/ move (Phase 1.1);
 # it is not added here because it would override the data/raw negations above.
 # Never add a rule that matches submission/*.csv.
-data/r5/
+FULL_CODE/data/r5/
 models/
 .env
 node_modules/

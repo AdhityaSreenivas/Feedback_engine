@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# The project lives in FULL_CODE/ (RT-05 submission layout); .github/ stays at the repo root
+# because GitHub only reads workflows from there.
+defaults:
+  run:
+    working-directory: FULL_CODE
+
 jobs:
   verify-core-and-dashboard:
     runs-on: ubuntu-latest
@@ -23,6 +29,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
+          cache-dependency-path: FULL_CODE/pyproject.toml
 
       - name: Install core, test, and dashboard dependencies (no PyTorch/MuRIL)
         run: |
