@@ -29,12 +29,12 @@ FULL_CODE/outputs/*
 *.pkl
 *.joblib
 
-# RT-05 (R5) organiser data and contract entries
-# FULL_CODE/data/r5/ holds a local copy of the organiser pack and is never committed.
-# The contract's root-level `data/` rule is added with the FULL_CODE/ move (Phase 1.1);
-# it is not added here because it would override the data/raw negations above.
-# Never add a rule that matches submission/*.csv.
-FULL_CODE/data/r5/
-models/
+# RT-05 submission contract (root level)
+# /data/ is where the organiser pack CSVs go (feedback.csv etc.); never committed.
+# Rules are anchored with a leading slash so they do not catch FULL_CODE/data/ or the
+# FULL_CODE/src/feedback_engine/models/ package. Never add a rule that matches submission/*.csv.
+/data/
+/models/
 .env
+.venv/
 node_modules/
