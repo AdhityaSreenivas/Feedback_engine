@@ -6,7 +6,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-VENV_DIR="${VENV_DIR:-${REPO_ROOT}/.venv}"
+# The virtual environment lives at the git root, one level above FULL_CODE/.
+VENV_DIR="${VENV_DIR:-${REPO_ROOT}/../.venv}"
 
 INSTALL_DASHBOARD=1
 INSTALL_MURIL=0

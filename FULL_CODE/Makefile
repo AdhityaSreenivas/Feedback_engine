@@ -1,6 +1,6 @@
 .PHONY: setup setup-core setup-muril test test-cov demo dashboard validate-data benchmark clean-demo
 
-VENV_DIR ?= .venv
+VENV_DIR ?= ../.venv
 PYTHON := $(VENV_DIR)/bin/python
 PYTEST := $(VENV_DIR)/bin/pytest
 STREAMLIT := $(VENV_DIR)/bin/streamlit

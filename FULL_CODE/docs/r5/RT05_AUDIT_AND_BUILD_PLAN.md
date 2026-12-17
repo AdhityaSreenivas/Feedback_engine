@@ -239,7 +239,7 @@ Work on a new branch `r5/migration` from verified `cface84`. One reviewable comm
 
 **Phase 0: Ground truth (½ day)**
 0.1 Push `validation-sprint-post-build` to origin as a backup (it's local-only today). *Approved.*
-0.2 Create `r5/migration` from `cface84`. Copy the pack into ignored `data/r5/` and the untouched organiser references into `reference/r5_pack/` with `SHA256SUMS.txt` (they move under `FULL_CODE/` with 1.1).
+0.2 Create `r5/migration` from `cface84`. Copy the pack into ignored `data/r5/` and the untouched organiser references into `reference/r5_pack/` with `SHA256SUMS.txt`. (With 1.1 the references moved to `FULL_CODE/reference/r5_pack/` and the pack CSVs to the ignored root `data/`.)
 0.3 Commit the audit script and JSON report (this document's §3) and the baseline score JSON and log.
 0.4 Re-run the old test suite on your Mac to record the starting point.
 
