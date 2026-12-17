@@ -1,0 +1,574 @@
+{
+  "incident": "EX-1",
+  "issue_type": "IT17",
+  "store": "ST-D69EG",
+  "onset_week": 5,
+  "naive_week": 8,
+  "config": {
+    "max_flags_per_week": 3,
+    "min_evidence": 2,
+    "evidence_min_confidence": 0.7,
+    "min_score": 0.0,
+    "baseline_weeks": 8,
+    "prior_strength_weeks": 4.0,
+    "min_expected": 0.05,
+    "cusum_weight": 0.5,
+    "chain_downweight": 1.0,
+    "material_excess_ratio": 3.0,
+    "material_excess_min": 2.0,
+    "channel_bonus": 0.3,
+    "day_spread_bonus": 0.15,
+    "corroboration_cap": 1.0,
+    "open_weeks": 4,
+    "repeat_strength_factor": 1.5,
+    "repeat_min_increase": 2
+  },
+  "weeks": [
+    {
+      "week": 5,
+      "as_of": "2026-04-27",
+      "training_labels": 1095,
+      "labels_of_IT17_available": 13,
+      "records_at_store_attributed": 11,
+      "records_at_store_true_IT17_labelled": 0,
+      "records_at_store_predicted_IT17": 1,
+      "relevant_records": [
+        {
+          "feedback_id": "FB-UVGYJBLT",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.2608,
+          "prob_of_incident_type": 0.2608,
+          "text": "Agent: Welcome to to Saffron Retail support, my name is Priya, how can I assist you today? Customer: Quality control is zero, things inside packets. Also the ve"
+        }
+      ],
+      "top3_unsuppressed": [
+        {
+          "store": "ST-63B8A",
+          "type": "IT18",
+          "n": 4,
+          "n_conf": 2,
+          "score": 7.685
+        },
+        {
+          "store": "ST-KXEU6",
+          "type": "IT28",
+          "n": 5,
+          "n_conf": 4,
+          "score": 4.846
+        },
+        {
+          "store": "ST-ZX6E5",
+          "type": "IT05",
+          "n": 3,
+          "n_conf": 3,
+          "score": 4.533
+        }
+      ],
+      "candidate": {
+        "n": 1,
+        "n_conf": 0,
+        "channels": 1,
+        "days": 1,
+        "expected": 0.1952,
+        "surprise": 0.7747,
+        "ramp": 0.4887,
+        "chain_ratio": 1.1561,
+        "downweight": 0.9407,
+        "score": 0.9587
+      },
+      "rank_among_all": 293,
+      "rank_among_eligible": null,
+      "gates": [
+        "minimum evidence: 0 record(s) at probability >= 0.7, need 2",
+        "chain context down-weight x0.941"
+      ]
+    },
+    {
+      "week": 6,
+      "as_of": "2026-05-04",
+      "training_labels": 1314,
+      "labels_of_IT17_available": 20,
+      "records_at_store_attributed": 22,
+      "records_at_store_true_IT17_labelled": 1,
+      "records_at_store_predicted_IT17": 3,
+      "relevant_records": [
+        {
+          "feedback_id": "FB-626LZZDC",
+          "channel": "online_review",
+          "store_id_blank": true,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.4841,
+          "prob_of_incident_type": 0.4841,
+          "text": "Saffron Market Kankarbagh store. hello. sunday jo rava ka packet liya usme ek keeda nikla. aisle 1 ke paas. yeh bilkul theek nahi."
+        },
+        {
+          "feedback_id": "FB-A1WUBGX2",
+          "channel": "in_app",
+          "store_id_blank": false,
+          "true_label": "IT17",
+          "predicted": "IT17",
+          "predicted_confidence": 1.0,
+          "prob_of_incident_type": 0.8364,
+          "text": "maida ka naya pack khl toh andar ek keeda dikha Saalon se regulwr customer hoon aru badle mein yeh mila \ud83e\udd2c\ud83d\ude20"
+        },
+        {
+          "feedback_id": "FB-7FFP2ENV",
+          "channel": "online_review",
+          "store_id_blank": true,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6318,
+          "prob_of_incident_type": 0.6318,
+          "text": "Store: Kankarbagh. Hllo. Saffron Select Toor Dal ka naya pack khl toh andar ek keeda dikha. parson shaam ko 7 baje hua tha. Bahut bekaar experience. \ud83d\ude22\ud83d\ude12"
+        }
+      ],
+      "top3_unsuppressed": [
+        {
+          "store": "ST-ZBQIK",
+          "type": "IT13",
+          "n": 3,
+          "n_conf": 2,
+          "score": 4.966
+        },
+        {
+          "store": "ST-01XF3",
+          "type": "IT10",
+          "n": 3,
+          "n_conf": 2,
+          "score": 4.293
+        },
+        {
+          "store": "ST-NH03L",
+          "type": "IT06",
+          "n": 4,
+          "n_conf": 3,
+          "score": 3.799
+        }
+      ],
+      "candidate": {
+        "n": 3,
+        "n_conf": 1,
+        "channels": 2,
+        "days": 3,
+        "expected": 0.3032,
+        "surprise": 2.1543,
+        "ramp": 2.3114,
+        "chain_ratio": 1.3621,
+        "downweight": 0.8817,
+        "score": 3.5184
+      },
+      "rank_among_all": 10,
+      "rank_among_eligible": null,
+      "gates": [
+        "minimum evidence: 1 record(s) at probability >= 0.7, need 2",
+        "chain context down-weight x0.882"
+      ]
+    },
+    {
+      "week": 7,
+      "as_of": "2026-05-11",
+      "training_labels": 1525,
+      "labels_of_IT17_available": 28,
+      "records_at_store_attributed": 24,
+      "records_at_store_true_IT17_labelled": 1,
+      "records_at_store_predicted_IT17": 5,
+      "relevant_records": [
+        {
+          "feedback_id": "FB-O6XP7AZ2",
+          "channel": "in_app",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.2758,
+          "prob_of_incident_type": 0.2758,
+          "text": "quality control zro hai, packet ke andar kuch bih nikalta hai. \ud83e\udd2c"
+        },
+        {
+          "feedback_id": "FB-E5E0PUE3",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6535,
+          "prob_of_incident_type": 0.6535,
+          "text": "Agent: Saffron customer care mein aapka swagat hai, main main Vikram, boliye. Customer: rice ka naya pack khola toh andar ek keeda dikha. Agent: Yeh kaun se sto"
+        },
+        {
+          "feedback_id": "FB-3VUO4DET",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.3756,
+          "prob_of_incident_type": 0.3756,
+          "text": "Agent: namaste saffron retail customer care se neha baat kar rahi hoon bataiye kya madad kar sakti hoon Customer: quality control zero hai woh packet ke andar k"
+        },
+        {
+          "feedback_id": "FB-6TBN1QOO",
+          "channel": "in_app",
+          "store_id_blank": false,
+          "true_label": "IT17",
+          "predicted": "IT17",
+          "predicted_confidence": 1.0,
+          "prob_of_incident_type": 0.6988,
+          "text": "Saffron Kitchen Instant Upma Mix mein chhote kaale kan d aur ajeeb smell aa raih thi, dobara nahin lenge."
+        },
+        {
+          "feedback_id": "FB-CU3AKJSP",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.5816,
+          "prob_of_incident_type": 0.5816,
+          "text": "Agent: Namaskar, Retail, main Neha, aapki kya sahayata karun? Customer: kal jo atta ka packet packet liya usme ek keeda nikla. Aur aapka app bhi baar baar crash"
+        }
+      ],
+      "top3_unsuppressed": [
+        {
+          "store": "ST-KXEU6",
+          "type": "IT17",
+          "n": 3,
+          "n_conf": 2,
+          "score": 4.398
+        },
+        {
+          "store": "ST-DT45C",
+          "type": "IT09",
+          "n": 2,
+          "n_conf": 2,
+          "score": 4.31
+        },
+        {
+          "store": "ST-JSCIU",
+          "type": "IT20",
+          "n": 6,
+          "n_conf": 4,
+          "score": 3.742
+        }
+      ],
+      "candidate": {
+        "n": 5,
+        "n_conf": 1,
+        "channels": 2,
+        "days": 4,
+        "expected": 0.5932,
+        "surprise": 2.9928,
+        "ramp": 4.4602,
+        "chain_ratio": 1.0806,
+        "downweight": 1.0,
+        "score": 5.9728
+      },
+      "rank_among_all": 1,
+      "rank_among_eligible": null,
+      "gates": [
+        "minimum evidence: 1 record(s) at probability >= 0.7, need 2"
+      ]
+    },
+    {
+      "week": 8,
+      "as_of": "2026-05-18",
+      "training_labels": 1762,
+      "labels_of_IT17_available": 34,
+      "records_at_store_attributed": 47,
+      "records_at_store_true_IT17_labelled": 5,
+      "records_at_store_predicted_IT17": 25,
+      "relevant_records": [
+        {
+          "feedback_id": "FB-1V74K2B3",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.7026,
+          "prob_of_incident_type": 0.7026,
+          "text": "Agent: saffron customer care mein aapka swagat hai main rahul boliye Customer: saffron kitchen rusk mein chhote kaale kan the aur ajeeb aa rahi thi dobara nahi "
+        },
+        {
+          "feedback_id": "FB-SFTVYEPZ",
+          "channel": "online_review",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.4168,
+          "prob_of_incident_type": 0.4168,
+          "text": "\ud83d\ude22 Worst experience There were worms inside the Saffron Select Chakki Atta the whol packet is wasted Found worms in the Saffron Select Chakki Atta packet I bough"
+        },
+        {
+          "feedback_id": "FB-Y0VWTKOJ",
+          "channel": "staff_shift_note",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6666,
+          "prob_of_incident_type": 0.6666,
+          "text": "SM note: insects found in toor dal pkt by cust, vendor to be informed"
+        },
+        {
+          "feedback_id": "FB-3PT6BTSP",
+          "channel": "online_review",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.5551,
+          "prob_of_incident_type": 0.5551,
+          "text": "Saffron Select Basmati Rice had worms in it, sending the photo to customer care. Not acceptable."
+        },
+        {
+          "feedback_id": "FB-ERM3O1RM",
+          "channel": "online_review",
+          "store_id_blank": false,
+          "true_label": "IT17",
+          "predicted": "IT17",
+          "predicted_confidence": 1.0,
+          "prob_of_incident_type": 0.7877,
+          "text": "found insects in da saffron select basmati riec packet i bought yesterday. bill no. [redacted]. "
+        },
+        {
+          "feedback_id": "FB-9OAQGM3A",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": "IT17",
+          "predicted": "IT17",
+          "predicted_confidence": 1.0,
+          "prob_of_incident_type": 0.8616,
+          "text": "Agent: saffron customer care mein aapka swagat hai main rahul boliye Customer: saffron kitchen masala mixture mein chhote kaale kan the aur ajeeb smell [inaudib"
+        },
+        {
+          "feedback_id": "FB-L0NLTP4X",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.7228,
+          "prob_of_incident_type": 0.7228,
+          "text": "Agent: good evening saffron customer care care speaking Customer: there were insects inside the saffron select chakki atta the whole packet is wasted Agent: whi"
+        },
+        {
+          "feedback_id": "FB-4COP4AW8",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.5796,
+          "prob_of_incident_type": 0.5796,
+          "text": "Agent: welcome to saffron retail my name is pooja how can assist assist you today Customer: a new pack of saffron select chakki atta atta and saw insects inside"
+        },
+        {
+          "feedback_id": "FB-8GV6V79P",
+          "channel": "in_app",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.7128,
+          "prob_of_incident_type": 0.7128,
+          "text": "saffron select honey had small black particles and smelled odd nt buyinng again"
+        },
+        {
+          "feedback_id": "FB-NSPMW9EC",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6175,
+          "prob_of_incident_type": 0.6175,
+          "text": "Agent: good morning saffron customer care rahul speaking Customer: found insects in the poha packet I bought last saturday so frustrating Agent: which branch wa"
+        },
+        {
+          "feedback_id": "FB-VIHI2Y2X",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.7798,
+          "prob_of_incident_type": 0.7798,
+          "text": "Agent: welcome to to saffron retail support my name is vikram how can I assist you today Customer: saffron select toor dal had small black particles and smelled"
+        },
+        {
+          "feedback_id": "FB-MYSE5MEZ",
+          "channel": "online_review",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6441,
+          "prob_of_incident_type": 0.6441,
+          "text": "Yeh likhna pqd raha hai. kal jo toor dal ka packet liya usme ek keeda nikla. Bahut bekaar experience. Jaldi theek karo."
+        },
+        {
+          "feedback_id": "FB-JN5SXC6U",
+          "channel": "in_app",
+          "store_id_blank": true,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.7666,
+          "prob_of_incident_type": 0.7666,
+          "text": "Saffron Kitchen Murukku had small black particles and smelled odd, nt buying again?? \ud83e\udd2c\ud83d\ude21\ud83d\ude20 Store: Kankarbagh."
+        },
+        {
+          "feedback_id": "FB-R1JQCDVW",
+          "channel": "online_review",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6963,
+          "prob_of_incident_type": 0.6963,
+          "text": "pichle hafte jo rava ka packet liya usme ek keeda nikla. rava ke andar ek keeda tha, poora packet bekaar. pichle hafte shaam ke rush mein hua tha. Dhanyavaad."
+        },
+        {
+          "feedback_id": "FB-FFP44T4M",
+          "channel": "online_review",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.5052,
+          "prob_of_incident_type": 0.5052,
+          "text": "Very disappointed. Quality control is zero, things inside packets. Totally disappointed. Very poor."
+        },
+        {
+          "feedback_id": "FB-SNJN9YZ5",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6074,
+          "prob_of_incident_type": 0.6074,
+          "text": "Agent: Thank you for calling calling Saffron Retail, this is Amit, how may I help you? Customer: Opened a new pack of rice and saw worms inside. inside. Agent: "
+        },
+        {
+          "feedback_id": "FB-ZEFJONH0",
+          "channel": "in_app",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.57,
+          "prob_of_incident_type": 0.57,
+          "text": "Found worms in the rice packet I bought on Friday \ud83d\udc4e"
+        },
+        {
+          "feedback_id": "FB-W5GLYCHA",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": "IT17",
+          "predicted": "IT17",
+          "predicted_confidence": 1.0,
+          "prob_of_incident_type": 0.8397,
+          "text": "Agent: thank you for calling saffron retail is pooja how may I help you Customer: maida had insects in in it sending the photo to customer care Agent: can you t"
+        },
+        {
+          "feedback_id": "FB-UTQN088E",
+          "channel": "staff_shift_note",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.5234,
+          "prob_of_incident_type": 0.5234,
+          "text": "shift b - cust returned saffron select chakki atta w/ worms inside, sample kept for qa"
+        },
+        {
+          "feedback_id": "FB-I76GH05I",
+          "channel": "in_app",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.5182,
+          "prob_of_incident_type": 0.5182,
+          "text": "poha mein ek keeda mila, customer care ko photo bhej rahii hoon. \ud83d\ude24"
+        },
+        {
+          "feedback_id": "FB-V9BV7PKD",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": "IT17",
+          "predicted": "IT17",
+          "predicted_confidence": 1.0,
+          "prob_of_incident_type": 0.7547,
+          "text": "Agent: good afternoon saffron customer care sneha speaking Customer: found worms in in [inaudible] the rava packet I bought on sunday Agent: which branch was th"
+        },
+        {
+          "feedback_id": "FB-ZSPYDV8J",
+          "channel": "online_review",
+          "store_id_blank": true,
+          "true_label": "IT17",
+          "predicted": "IT17",
+          "predicted_confidence": 1.0,
+          "prob_of_incident_type": 0.7859,
+          "text": "Quality control is zero, things inside packets. Fix this asap. At your Kankarbagh branch."
+        },
+        {
+          "feedback_id": "FB-9G8O5CMV",
+          "channel": "online_review",
+          "store_id_blank": true,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6116,
+          "prob_of_incident_type": 0.6116,
+          "text": "Kharab experience ke baad review likh rahi hoon. rice mein ek keeda mila, customer care ko pgoto bhej rahi hoon. rice ke andar ek keeda tha, pooa packet bekaar."
+        },
+        {
+          "feedback_id": "FB-2S6MLX7D",
+          "channel": "call_centre_ticket",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.4882,
+          "prob_of_incident_type": 0.4882,
+          "text": "Agent: Welcome to Saffron Retail support, my name is Vikram, how can I assist you today? Customer: There were worms inside the poha, the whole packet is wasted."
+        },
+        {
+          "feedback_id": "FB-8A0DC9HN",
+          "channel": "staff_shift_note",
+          "store_id_blank": false,
+          "true_label": null,
+          "predicted": "IT17",
+          "predicted_confidence": 0.6742,
+          "prob_of_incident_type": 0.6742,
+          "text": "sm note: cust ko saffron select basmati rice pkt mein ek keeda mila, vendor ko batana hain, informed sm"
+        }
+      ],
+      "top3_unsuppressed": [
+        {
+          "store": "ST-D69EG",
+          "type": "IT17",
+          "n": 25,
+          "n_conf": 10,
+          "score": 28.415
+        },
+        {
+          "store": "ST-D69EG",
+          "type": "IT23",
+          "n": 6,
+          "n_conf": 5,
+          "score": 4.939
+        },
+        {
+          "store": "ST-B1HRP",
+          "type": "IT20",
+          "n": 6,
+          "n_conf": 3,
+          "score": 4.743
+        }
+      ],
+      "candidate": {
+        "n": 25,
+        "n_conf": 10,
+        "channels": 4,
+        "days": 7,
+        "expected": 1.0843,
+        "surprise": 18.6337,
+        "ramp": 17.5625,
+        "chain_ratio": 0.4137,
+        "downweight": 1.0,
+        "score": 28.4149
+      },
+      "rank_among_all": 1,
+      "rank_among_eligible": 1,
+      "gates": [
+        "flagged"
+      ]
+    }
+  ]
+}

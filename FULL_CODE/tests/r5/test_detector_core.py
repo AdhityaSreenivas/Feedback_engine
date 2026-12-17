@@ -102,10 +102,13 @@ def test_walk_forward_training_in_public_replay(bundle):
     assert res.flags.empty  # no prior weeks -> no baseline -> no flags
 
 
-def test_default_config_is_the_bench_selected_one():
+def test_default_config_is_the_bench_selected_and_held_out_confirmed_one():
     import json
 
     from .conftest import FULL_CODE_ROOT
 
-    tuned = json.loads((FULL_CODE_ROOT / "experiments" / "r5" / "phase3" / "tuning.json").read_text())
+    phase3 = FULL_CODE_ROOT / "experiments" / "r5" / "phase3"
+    tuned = json.loads((phase3 / "tuning_v2.json").read_text())
+    heldout = json.loads((phase3 / "heldout_v2.json").read_text())
+    assert heldout["adopt"] and heldout["selected_on_tuning"] == tuned["selected"]
     assert DetectorConfig().to_dict() == tuned["selected_config"]

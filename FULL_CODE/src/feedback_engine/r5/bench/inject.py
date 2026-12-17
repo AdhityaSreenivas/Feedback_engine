@@ -86,14 +86,31 @@ def _week_start(bundle: R5Bundle, week: int) -> pd.Timestamp:
     return pd.Timestamp(cal.loc[cal["week_index"] == week, "week_start"].iloc[0])
 
 
-def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict) -> Injected:
-    """``organic_weekly``: issue type -> Series(week -> count of organic records predicted as that type)."""
-    """Return a new bundle with the scenario's records added (original rows untouched)."""
+def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict, holdout_frac: float = 0.0) -> Injected:
+    """Return a new bundle with the scenario's records added (original rows untouched).
+
+    ``organic_weekly``: issue type -> Series(week -> count of organic records predicted as that type).
+    ``holdout_frac`` > 0 makes the incident *novel*: that share (at least 5) of the labelled records of each
+    injected type is set aside, their labels are removed from the returned bundle, and the injected texts
+    are paraphrased only from them, so the classifier has never trained on the source texts.
+    """
     rng = np.random.default_rng(sc.seed)
     labels = bundle.labels
-    texts_by_type = (
-        bundle.feedback.merge(labels[["feedback_id", "issue_type_id"]], on="feedback_id").groupby("issue_type_id")["text"].apply(list)
-    )
+    joined = bundle.feedback.merge(labels[["feedback_id", "issue_type_id"]], on="feedback_id")
+    joined["issue_type_id"] = joined["issue_type_id"].str.strip().str.upper()
+    dropped: set = set()
+    if holdout_frac > 0:
+        pool_rng = np.random.default_rng(sc.seed + 7_919)
+        parts = []
+        for t in sorted({sc.issue_type, sc.decoy_type} - {None}):
+            ids = sorted(joined.loc[joined["issue_type_id"] == t, "feedback_id"])
+            k = min(len(ids) - 2, max(5, int(round(holdout_frac * len(ids)))))
+            chosen = set(pool_rng.choice(ids, k, replace=False))
+            dropped |= chosen
+            parts.append(joined[joined["feedback_id"].isin(chosen)])
+        texts_by_type = pd.concat(parts).groupby("issue_type_id")["text"].apply(list)
+    else:
+        texts_by_type = joined.groupby("issue_type_id")["text"].apply(list)
     labelled_texts = set(bundle.feedback.loc[bundle.feedback["feedback_id"].isin(labels["feedback_id"]), "text"])
     names = bundle.stores.set_index("store_id")["store_name"]
     taken = set(bundle.feedback["feedback_id"])
@@ -145,7 +162,8 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict) -> Injected:
     extra = pd.DataFrame(rows)
     extra["rating"] = extra["rating"].astype("Int64")
     fb = pd.concat([bundle.feedback, extra], ignore_index=True)
-    new_bundle = R5Bundle(fb, bundle.labels, bundle.stores, bundle.taxonomy, bundle.calendar, bundle.data_dir)
+    kept_labels = bundle.labels[~bundle.labels["feedback_id"].isin(dropped)].reset_index(drop=True)
+    new_bundle = R5Bundle(fb, kept_labels, bundle.stores, bundle.taxonomy, bundle.calendar, bundle.data_dir)
 
     # Naive detection week (organiser rule) on chain-wide counts of the incident type.
     weeks = sorted(bundle.calendar["week_index"].astype(int))

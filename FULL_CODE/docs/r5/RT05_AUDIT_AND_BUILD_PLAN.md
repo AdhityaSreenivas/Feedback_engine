@@ -339,3 +339,20 @@ These are decisions made while building the detector. None of them changes the r
 - The order is by creation time, text, channel and labels.
 - Ties are broken on store name, creation time and text, never on ids.
 - The calibrated SVM's internal folds depend on row order, so without this a shuffled disguised copy could change the flags.
+
+### Phase 3.1 and Phase 4 notes, 2026-12-18
+**Evidence threshold changed from 0.7 to 0.5.**
+- The EX-1 diagnostic (`experiments/r5/phase3/EX1_DIAGNOSTIC.md`) showed that the 0.7 gate blocked a top-ranked candidate.
+- It also showed that the Phase 3 bench was overconfident, because it injected paraphrases of trained texts.
+- The corrected bench withholds the source texts' labels.
+- The change was decided on fresh held-out seeds (2001–2036): 0.417 → 0.491, with decoy scenarios better and the budget unchanged.
+- The Phase 3 held-out seeds are spent.
+- The safety-priority boost for high-floor types was tested and not adopted.
+- No rule refers to EX-1's type, store or weeks.
+
+**Phase 4 product.**
+- `r5/product/view_model.py` is the single view-model for the five PDFs and the dashboard.
+- The ranking, trend and escalation rules are as in §7.
+- Trend labels are plain text (UP, DOWN, FLAT, NEW) so that the PDF base fonts render exactly what the dashboard shows.
+- The existing deterministic safety lexicon is a second opinion that never changes a prediction.
+- Dashboard statuses are session-only.
