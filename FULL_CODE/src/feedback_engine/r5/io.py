@@ -92,7 +92,8 @@ def _load_feedback(path: Path) -> pd.DataFrame:
     if (numeric.isna() & (rating != "")).any():
         raise BundleError(f"{path.name}: non-numeric rating value(s)")
     fb["rating"] = numeric.astype("Int64")
-    fb["store_id"] = fb["store_id"].str.strip().str.upper()
+    # Upper-cased only, never stripped: this mirrors evaluate.py exactly (a whitespace-only id is non-empty there).
+    fb["store_id"] = fb["store_id"].str.upper()
     return fb
 
 
@@ -123,7 +124,7 @@ def load_bundle(feedback_path: str | Path, *, require_labels: bool = True) -> R5
         labels = None
 
     stores = _read(data_dir / STORES_FILE, STORE_COLUMNS)
-    stores["store_id"] = stores["store_id"].str.strip().str.upper()
+    stores["store_id"] = stores["store_id"].str.upper()  # as evaluate.py: upper-cased, not stripped
     if stores["store_id"].duplicated().any():
         raise BundleError(f"{STORES_FILE}: duplicate store_id values")
     for col in ("size_sqft", "avg_weekly_footfall"):
