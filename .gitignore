@@ -28,3 +28,13 @@ outputs/*
 *.parquet
 *.pkl
 *.joblib
+
+# RT-05 (R5) organiser data and contract entries
+# data/r5/ holds a local copy of the organiser pack and is never committed.
+# The contract's root-level `data/` rule is added with the FULL_CODE/ move (Phase 1.1);
+# it is not added here because it would override the data/raw negations above.
+# Never add a rule that matches submission/*.csv.
+data/r5/
+models/
+.env
+node_modules/
