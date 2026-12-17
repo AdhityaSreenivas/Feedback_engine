@@ -10,7 +10,7 @@ class DetectorConfig:
     # Budget and evidence
     max_flags_per_week: int = 3  # organiser budget: <= 3 per week on average keeps the flood factor at 1
     min_evidence: int = 2  # cited records needed (organiser rule)
-    evidence_min_confidence: float = 0.5  # issue-type probability a record needs to count as evidence
+    evidence_min_confidence: float = 0.7  # issue-type probability a record needs to count as evidence (bench-selected; was 0.5)
     min_score: float = 0.0  # candidates below this score are never flagged
 
     # Expected counts: footfall exposure x chain rate of the type, shrunk to the store's own history

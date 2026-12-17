@@ -100,3 +100,12 @@ def test_walk_forward_training_in_public_replay(bundle):
     res = run_week(bundle, first_monday)
     assert 0 < res.n_training_labels < len(bundle.labels)
     assert res.flags.empty  # no prior weeks -> no baseline -> no flags
+
+
+def test_default_config_is_the_bench_selected_one():
+    import json
+
+    from .conftest import FULL_CODE_ROOT
+
+    tuned = json.loads((FULL_CODE_ROOT / "experiments" / "r5" / "phase3" / "tuning.json").read_text())
+    assert DetectorConfig().to_dict() == tuned["selected_config"]

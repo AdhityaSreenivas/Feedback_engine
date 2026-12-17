@@ -99,6 +99,7 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict) -> Injected:
     taken = set(bundle.feedback["feedback_id"])
 
     rows, truth = [], {}
+    calendar_end = pd.Timestamp(bundle.calendar["week_start"].max()) + pd.Timedelta(days=7) - pd.Timedelta(seconds=1)
 
     def add(store: str, week: int, itype: str, n: int, channel_copy: bool) -> list[str]:
         if week not in set(bundle.calendar["week_index"].astype(int)):
@@ -122,7 +123,8 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict) -> Injected:
             if channel_copy:  # the same complaint reported again on another channel
                 fid2 = _new_ids(1, taken, rng)[0]
                 ch2 = CHANNELS[(CHANNELS.index(ch) + 1 + int(rng.integers(len(CHANNELS) - 1))) % len(CHANNELS)]
-                rows.append({"feedback_id": fid2, "channel": ch2, "created_at": ts + pd.Timedelta(hours=int(rng.integers(1, 48))),
+                ts2 = min(ts + pd.Timedelta(hours=int(rng.integers(1, 48))), calendar_end)  # never past the calendar
+                rows.append({"feedback_id": fid2, "channel": ch2, "created_at": ts2,
                              "store_id": store, "rating": pd.NA, "text": _paraphrase(text, rng)})
                 truth[fid2] = itype
         return ids
