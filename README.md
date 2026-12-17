@@ -186,6 +186,21 @@ The five regional briefs for one week (each must be exactly one page, or the scr
 - **P2 emerging store issue:** a detector flag, routed to the owner function.
 - **P3 weekly operational:** the regional top 5.
 
+**Incident association (one incident shown once).**
+- **What it does:** it links records that look like the same incident, within the as-of week and the 7
+  days before it. It reads no data after the as-of Sunday.
+- **The five states:**
+  - `EXACT_TEXT_REPEAT`
+  - `PROBABLE_CROSS_CHANNEL_COPY`: same store and issue, another channel, within 3 days, high text
+    similarity
+  - `POSSIBLE_SAME_INCIDENT`
+  - `INDEPENDENT_LOOKING`
+  - `UNRESOLVED` (no attributable store)
+- **Incident cards:** the Incident Explorer page shows each group as one card listing every underlying
+  feedback id, labelled probable or possible, never confirmed.
+- **Nothing is removed:** it is a separate link table. Predictions, flags and evidence lists keep every
+  row.
+
 **Regional top 5.**
 - **Rate:** actionable records per 1,000 weekly footfall of the region's stores.
 - **Ranking:** by rate × mean severity weight (low 1, medium 2, high 4, critical 8). Ties go to more P1
@@ -292,6 +307,8 @@ Novel-text bench (Phase 3.1; the held-out step refuses to run again once its res
 | Detector, Phase 3 held-out seeds (familiar-text bench; **spent**) | 0.472 | `experiments/r5/phase3/heldout.json` |
 | Detector on the public data, untouched `evaluate.py` | Lead score **0.5000**: EX-1 flagged one week before its naive week (lead +1; it was 0 before Phase 3.1, and +2 was possible); 36 flags in the 13 scored weeks (2.77 a week, flood factor 1.0), 36 valid, 0 rejected. Primary 0.8000, but its classification part (1.0) is in-sample, so **this primary is not an estimate** | `experiments/r5/phase3/score_public.json`, `EX1_DIAGNOSTIC.md` |
 | Evidence validity under true labels (estimate) | Expected 99.9% of the 75 flags pass the hidden check (d); local validity is optimistic because our predictions equal the true labels on labelled rows | `experiments/r5/phase3/evidence_oof.json` (5-fold out-of-fold precision by confidence) |
+| Incident association, blinded pair sample | Probable links: 23 of 28 sampled pairs judged the same incident (3 unclear, 2 not). Possible links: 6 of 30 (10 unclear), which is why they are labelled only "possible" and hidden by default. Unlinked same-store, same-issue pairs: 0 of 20. **Judged by the AI assistant, blinded to the link state, not by a person** | `FULL_CODE/experiments/r5/phase4/association_manual_sample.json`, blind sheet and key beside it |
+| Incident association, injected cross-channel copies | 88.4% of 829 known copy pairs linked as probable or exact. 76.3% of probable or exact links touching an injected record were true copy pairs; most of the rest link two different injected customers whose texts were paraphrased from the same source text | `experiments/r5/phase4/association_bench.json` |
 | Detector runtime | 10.9 s per week on average, 15.4 s at most (limit 10 minutes) | `experiments/r5/phase3/cli_run_log.json` |
 | `submission/R5_emerging_flags.csv` | 75 flags over 26 weeks (none in week 1, which has no history; 3 in every other week); equals the command run week by week | `tests/r5/test_detector_cli.py` |
 | Test suite | **226 passed** (136 pre-R5 + 90 R5) | `pytest -q` from `FULL_CODE/` |

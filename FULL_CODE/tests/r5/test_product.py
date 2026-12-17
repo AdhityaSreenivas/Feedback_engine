@@ -125,3 +125,61 @@ def test_pii_masking():
     assert mask_pii("Agent: my name is Priya, how can I help") == "Agent: my name is [name], how can I help"
     assert mask_pii("this is sneha how may I help") == "this is [name] how may I help"
     assert mask_pii("main kal gaya tha") == "main kal gaya tha"
+
+
+# ---------------------------------------------------------------- incident association (plan 6.5)
+def test_association_keeps_every_record_and_lineage(view, inputs):
+    from feedback_engine.r5.product.association import STATE_ORDER
+
+    a = view.association
+    # One state per record of the week; nothing added or dropped.
+    assert sorted(a.record_state["feedback_id"]) == sorted(view.records["feedback_id"])
+    assert a.record_state["feedback_id"].is_unique
+    assert set(a.record_state["association_state"]) <= set(STATE_ORDER)
+    # Cards list every linked record exactly once, and only linked records.
+    members = [f for ids in a.cards["feedback_ids"] for f in ids.split(";")]
+    assert len(members) == len(set(members))
+    assert set(members) == set(a.links["feedback_id_a"]) | set(a.links["feedback_id_b"])
+    assert set(a.cards["label"]) <= {"probable", "possible"}
+    # Flags and predictions are untouched by association.
+    b, pred, flags, week = inputs
+    wk = flags[flags["as_of_week_start"] == view.week_start]
+    assert len(view.flags) == len(wk)
+    assert sorted(view.flags["evidence_feedback_ids"]) == sorted(wk["evidence_feedback_ids"])
+
+
+def test_association_is_causal(inputs, view):
+    b, pred, flags, week = inputs
+    _, next_monday = as_of_window(week)
+    cut = type(b)(**{**b.__dict__, "feedback": b.feedback[b.feedback["created_at"] < next_monday]})
+    v2 = build_week_view(cut, pred, flags, week, precision_statement="precision text")
+    pd.testing.assert_frame_equal(view.association.links, v2.association.links)
+    pd.testing.assert_frame_equal(view.association.record_state, v2.association.record_state)
+
+
+def test_association_states_on_a_toy_example():
+    from feedback_engine.r5.product.association import EXACT, INDEPENDENT, POSSIBLE, PROBABLE, UNRESOLVED, associate
+
+    t0 = pd.Timestamp("2030-01-07 10:00")
+    rec = pd.DataFrame(
+        {
+            "feedback_id": ["A", "B", "C", "D", "E", "F"],
+            "created_at": [t0, t0 + pd.Timedelta(hours=5), t0 + pd.Timedelta(days=1), t0 + pd.Timedelta(days=2), t0, t0],
+            "channel": ["in_app", "online_review", "in_app", "in_app", "in_app", "in_app"],
+            "text": ["freezer broken, all ice cream melted at the store", "Freezer broken all ice cream melted at the store!",
+                     "freezer broken, all ice cream melted at the store", "the parking lot lights are off",
+                     "app crashes at checkout", "app crashes at checkout"],
+            "attributed_store_id": ["S1", "S1", "S1", "S1", "", ""],
+            "issue_type_id": ["T1", "T1", "T1", "T1", "T2", "T2"],
+        }
+    )
+    a = associate(rec, t0.normalize())
+    st = dict(zip(a.record_state["feedback_id"], a.record_state["association_state"]))
+    assert st["A"] == EXACT and st["C"] == EXACT  # identical normalised text, same store
+    assert st["B"] == PROBABLE  # other channel, hours apart, near-identical
+    assert st["D"] == INDEPENDENT
+    assert st["E"] == EXACT and st["F"] == EXACT  # unattributed rows link only on exact text
+    links = set(map(tuple, a.links[["feedback_id_a", "feedback_id_b", "state"]].values.tolist()))
+    assert ("A", "B", PROBABLE) in links
+    assert not any(s == POSSIBLE and "D" in (x, y) for x, y, s in links)
+    assert UNRESOLVED not in st.values()

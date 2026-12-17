@@ -28,6 +28,7 @@ PAGES = [
     "Emerging Issues",
     "Safety Review Queue",
     "Team Action Queues",
+    "Incident Explorer",
     "Store Network",
     "Model & Evaluation Lab",
     "As-of Replay",
@@ -158,6 +159,26 @@ def main() -> None:
                 editable(view.team_queues[owner], f"tq-{owner}-{week}", ["Open", "In progress", "Resolved"])
         st.subheader("Chain-level records (no attributable store)")
         st.dataframe(view.chain_level, hide_index=True, use_container_width=True)
+
+    elif page == "Incident Explorer":
+        st.header(f"Incident explorer - week of {view.week_start}")
+        st.write("Records that look like the same incident are grouped into one card. Every underlying feedback id is "
+                 "listed and nothing is removed from the predictions, flags or evidence. Links are **probable** or "
+                 "**possible**, never confirmed: the data has no reporter identity.")
+        a = view.association
+        counts = a.record_state["association_state"].value_counts()
+        st.dataframe(counts.rename("records this week"), use_container_width=True)
+        show_possible = st.checkbox("Also show possible (low-confidence) cards", value=False)
+        cards = a.cards if show_possible else a.cards[a.cards["label"] == "probable"]
+        st.caption(f"{len(cards)} cards shown. Blinded check: probable links judged the same incident in 23 of 28 "
+                   "sampled pairs, possible links in 6 of 30 (see the README).")
+        fb_idx = b.feedback.set_index("feedback_id")
+        for c in cards.itertuples():
+            ids = c.feedback_ids.split(";")
+            with st.expander(f"{c.label.upper()} - {c.issue_type_id} - store {c.store or 'unattributed'} - {c.n_records} records "
+                             f"({c.channels})"):
+                st.dataframe(fb_idx.loc[ids, ["created_at", "channel", "text"]].reset_index(), hide_index=True, use_container_width=True)
+                st.dataframe(a.links[a.links["feedback_id_a"].isin(ids)], hide_index=True, use_container_width=True)
 
     elif page == "Store Network":
         st.header(f"Store network - week of {view.week_start}")
