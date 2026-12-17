@@ -1,3 +1,8 @@
+> **Note (RT-05 migration, Dec 2026):** this README describes the **pre-R5** Feedback Engine (Level 1/2
+> system with synthetic demo data and the old channel and taxonomy schema). For the RT-05 submission,
+> its status, setup and verified results, see the [root README](../README.md). Commands below that
+> assume the repository root now run from `FULL_CODE/`, with the virtual environment at `../.venv`.
+
 <div align="center">
 
 ![Feedback Engine — Voice-of-Store Intelligence Platform](docs/assets/social_preview.png)
