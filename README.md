@@ -4,9 +4,10 @@ Feedback Engine turns noisy store feedback (app reviews, online reviews, call-ce
 shift notes) into labelled, routed issues, one-page regional briefs, and early warnings of problems that
 are starting at a single store. This repository is our submission for **RT-05 (R5): Voice of Store**.
 
-> **Status: work in progress (Phases 0–2 of 6 complete).** The data contracts, evaluator-exact validators
-> and the classifier are built and tested, and `submission/R5_predictions.csv` is generated. The weekly
-> emerging-issue detector is **not built yet**. Every number below is labelled with how it was obtained.
+> **Status: work in progress (Phases 0–3 of 6 complete).** The data contracts, evaluator-exact validators,
+> the classifier and the weekly emerging-issue detector are built and tested, and all three graded files
+> are in `submission/`. Regional briefs and the product dashboard are not built yet. Every number below is
+> labelled with how it was obtained.
 
 ---
 
@@ -39,7 +40,7 @@ and the demo.
 | Store attribution | Two functions: an exact copy of the evaluator's evidence rule, and a cautious word-boundary version for display | **Built** (`r5/attribution.py`) |
 | Submission validators | Check predictions, flags and the detector command exactly as the evaluator does, plus stricter checks | **Built** (`r5/submission.py`) |
 | Classifier | TF-IDF features; issue ensemble (LR + calibrated SVM + Complement NB); severity model + taxonomy floors; actionable rules + specificity model | **Built** (`r5/features.py`, `heads.py`; [model card](FULL_CODE/docs/r5/MODEL_CARD.md)) |
-| Weekly detector | Footfall-adjusted expected counts, soft chain-wide context, evidence gating, at most 3 flags a week | Planned (Phase 3) |
+| Weekly detector | Footfall-adjusted expected counts shrunk to each store's history, a ramp term, soft chain-wide context, evidence gating, at most 3 flags a week | **Built** (`r5/detector/`, `FULL_CODE/detect.py`) |
 | Briefs and dashboard | Five one-page regional PDFs and a Streamlit app from one shared view-model | Planned (Phase 4). A pre-R5 dashboard exists but uses the old schema |
 
 The full design, with its reasoning, is in
@@ -52,15 +53,17 @@ The full design, with its reasoning, is in
 | 0. Ground truth | Organiser reference copies with SHA-256 manifest, data audit, baseline reproduction, plan | Done |
 | 1. Layout and contracts | `FULL_CODE/` layout, data loader, taxonomy, store attribution, submission validators | Done |
 | 2. Classification | Chronological validation harness, classifier heads, `R5_predictions.csv` | Done |
-| 3. Detector | Evidence validator, injection bench, `FULL_CODE` detector CLI, `R5_emerging_flags.csv` | Planned |
+| 3. Detector | Weekly causal detector, injection bench, `FULL_CODE/detect.py`, `R5_emerging_flags.csv` | Done |
 | 4. Product | Regional briefs, dashboard pages, safety review queue | Planned |
 | 5. Package | Final README, zip from a fresh clone, rehearsal on a disguised copy | Planned |
 
 ## 4. Tech stack
 
 - Python 3.11 (`requires-python >= 3.11`; verified with 3.11.18)
-- R5 runtime code: **pandas and numpy only**, so the future detector stays light, offline and fast
-- Classifier: scikit-learn (TF-IDF, logistic regression, LinearSVC, Complement NB) and scipy
+- R5 runtime code: **pandas, numpy, scipy and scikit-learn only**; the detector runs offline in about
+  11 seconds a week (15 at most)
+- Classifier: scikit-learn (TF-IDF, logistic regression, LinearSVC, Complement NB); detector tail
+  probabilities: scipy
 - Pre-R5 system (kept in `FULL_CODE/`): polars, duckdb, pydantic, LightGBM, ReportLab PDFs, Streamlit
 - Tests: pytest; CI: GitHub Actions (`.github/workflows/ci.yml`)
 
@@ -72,7 +75,7 @@ The full design, with its reasoning, is in
 ├── .gitignore           ignores data/, models/, .env, .venv/, node_modules/ (never submission/*.csv)
 ├── .github/             CI workflow (development only; left out of the submission zip)
 ├── data/                NOT committed: put the organiser CSVs here
-├── submission/          graded files: R5_predictions.csv (Phase 2); flags and detector command come in Phase 3
+├── submission/          graded files: R5_predictions.csv, R5_emerging_flags.csv, detector_cmd.txt
 └── FULL_CODE/
     ├── src/feedback_engine/r5/   R5 code: io, weeks, taxonomy, attribution, submission, features, heads, experiment
     ├── src/feedback_engine/...   pre-R5 modules (ingestion, models, routing, policy, dashboard, ...)
@@ -167,16 +170,36 @@ make demo
 ../.venv/bin/streamlit run src/feedback_engine/dashboard/app.py --server.headless true --server.port 8599
 ```
 
-### Detector command (planned)
+### Detector command
 
-The weekly detector will run as the organiser requires, from the repository root:
+`submission/detector_cmd.txt` holds the organiser-shaped command. Run it from the repository root (the
+organiser placeholders are `{feedback}`, `{asof}` and `{out}`):
 
+```bash
+.venv/bin/python FULL_CODE/detect.py --feedback data/feedback.csv --as-of 2026-07-13 --out week.csv
 ```
-python FULL_CODE/<script>.py --feedback {feedback} --as-of {asof} --out {out}
+
+It writes the flags for the Monday–Sunday week containing `--as-of`. It uses only feedback created up to
+that Sunday, reads every file from the folder of `--feedback`, trains its classifier at run time from
+`feedback_labels_train.csv` in that folder, needs no network and no install step, and logs its runtime.
+
+Rebuild `submission/R5_emerging_flags.csv` by running that exact command once per calendar week (about
+5 minutes), then score everything with the untouched organiser evaluator:
+
+```bash
+.venv/bin/python FULL_CODE/scripts/r5/make_flags.py
 ```
 
-It does not exist yet (Phase 3). `submission/detector_cmd.txt` will name the script, and
-`r5/submission.validate_detector_cmd` already checks the exact shape.
+```bash
+.venv/bin/python FULL_CODE/reference/r5_pack/evaluate.py --submission submission/R5_predictions.csv --truth data/feedback_labels_train.csv --flags submission/R5_emerging_flags.csv --incidents data/emerging_incidents_train.csv --feedback data/feedback.csv --stores data/store_master.csv
+```
+
+Detector bench (injected incidents; tuning seeds about 15 minutes, held-out seeds about 5 minutes and
+refused once their result exists), run from `FULL_CODE/`:
+
+```bash
+../.venv/bin/python scripts/r5/phase3_bench.py tune
+```
 
 ## 8. Evaluation methodology
 
@@ -192,9 +215,20 @@ It does not exist yet (Phase 3). `submission/detector_cmd.txt` will name the scr
   on those same labels is *in-sample* (it gives 1.0, pure memorisation) and is never quoted as
   performance. The public performance we quote is out-of-fold. The hidden-split score is unknown and
   is not claimed.
-- **Causality.** Every weekly detector run will drop feedback after its as-of Sunday before doing anything
-  else. Tests will check this on truncated files and on a disguised copy (IDs remapped, dates shifted by
-  whole weeks).
+- **Causality.** Every weekly detector run drops feedback after its as-of Sunday before doing anything
+  else, then trains on the public labels whose records remain (so a replay of the public weeks is
+  walk-forward, and the hidden weeks use every public label). Tests check that a file cut at the
+  Sunday, or one with extra future rows, gives identical flags, and that the submitted flags file equals
+  the command run week by week.
+- **Disguised rehearsal.** A test builds a disguised copy (IDs remapped, dates shifted by whole weeks,
+  rows shuffled), runs the 13 scored weeks, and gets the same flags after reversing the mapping; a fresh
+  injected incident is caught on the copy. The command test runs with the network blocked.
+- **Detector estimate from injected incidents.** The three scored incidents are hidden, and the one public
+  example (EX-1) is too few to tune on, so it is only a sanity check. Incidents built from paraphrased
+  training texts are injected into copies of the hidden-period stream (single-store bursts, ramps,
+  multi-store spreads, cross-channel copies, small and large stores, half with a chain-wide decoy wave),
+  scaled so the organiser's naive rule fires 1–6 weeks after onset, and scored with the organiser's lead
+  rule. A pre-declared grid was tuned on 36 tuning seeds; 36 held-out seeds were then scored once.
 
 ## 9. Verified results so far
 
@@ -210,15 +244,22 @@ It does not exist yet (Phase 3). `submission/detector_cmd.txt` will name the scr
 | Precision statement, locked fold | 97.5% of 274 records marked actionable were truly actionable; 98.6% of the 70 also marked high/critical | same file |
 | Classifier on its own training labels | 1.0 (**in-sample memorisation, not an estimate**) | `experiments/r5/phase2/final_in_sample.json` |
 | `submission/R5_predictions.csv` | 39,769 rows; passes our validators and the evaluator's loader; reproduces byte for byte | `tests/r5/test_submission_predictions.py` |
-| Test suite | **205 passed** (136 pre-R5 + 69 R5) | `pytest -q` from `FULL_CODE/` |
+| Detector, held-out injected incidents (scored once; **our honest detector estimate**) | Mean incident score **0.472** (mean lead +0.83 weeks; 31 of 36 flagged no later than one week after the naive week). For scale: matching the naive rule scores 0.333, and a flag in every onset week would score 0.639 | `FULL_CODE/experiments/r5/phase3/heldout.json` |
+| Detector, tuning injected incidents (used for selection) | 0.4954 for the selected settings, 0.4907 for the defaults | `experiments/r5/phase3/tuning.json` |
+| Detector on the public data, untouched `evaluate.py` | Lead score **0.3333**: EX-1 flagged in its naive week (lead 0); 36 flags in the 13 scored weeks (2.77 a week, flood factor 1.0), 36 valid, 0 rejected. Primary 0.7333, but its classification part (1.0) is in-sample, so **this primary is not an estimate** | `experiments/r5/phase3/score_public.json` |
+| Evidence validity under true labels (estimate) | Expected 99.99% of the 75 flags pass the hidden check (d); local validity is optimistic because our predictions equal the true labels on labelled rows | `experiments/r5/phase3/evidence_oof.json` (5-fold out-of-fold precision by confidence) |
+| Detector runtime | 10.9 s per week on average, 15.4 s at most (limit 10 minutes) | `experiments/r5/phase3/cli_run_log.json` |
+| `submission/R5_emerging_flags.csv` | 75 flags over 26 weeks (none in week 1, which has no history; 3 in every other week); equals the command run week by week | `tests/r5/test_detector_cli.py` |
+| Test suite | **218 passed** (136 pre-R5 + 82 R5) | `pytest -q` from `FULL_CODE/` |
 
-Classification is 60% of the primary score; the other 40% (lead time) needs the detector, so no primary
-score of ours exists yet. Critical-severity recall is the weakest output (9 of 19 true criticals across
-the three folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
+Critical-severity recall is the weakest classifier output (9 of 19 true criticals across the three
+folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
 
 ## 10. Limitations and known gaps
 
-- The weekly detector, the flags file, `detector_cmd.txt` and the R5 regional briefs are not built yet.
+- The R5 regional briefs, product dashboard pages and safety review queue are not built yet (Phase 4).
+- The detector's lead-time estimate comes from synthetic injected incidents; the three hidden incidents
+  may be shaped differently. On EX-1 the best possible lead is +2 (three records can be attributed to its store in the week after onset, only one in the onset week); we reach 0. Chain-wide decoy waves still take about half a flag in their week.
 - Exact critical-severity recall is low (about half); safety review is therefore driven by the taxonomy's high-floor types, not by the critical label alone.
 - The Streamlit dashboard and PDF briefs in `FULL_CODE/` belong to the pre-R5 system: they use the old
   schema and show **synthetic demonstration data**, not RT-05 data.

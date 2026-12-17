@@ -146,3 +146,96 @@ refuses to run again once `locked_fold.json` exists.
 
 JSON note: `severity_confusion` is stored as `{predicted: {true: count}}` (pandas `to_dict` of a
 true × predicted table).
+
+## 8. Weekly emerging-issue detector (Phase 3)
+
+**What it does.** For each as-of week, `FULL_CODE/detect.py` (code in `r5/detector/`):
+
+1. Drops every feedback row created after the as-of Sunday, before anything else.
+2. Trains the classifier above on the public labels whose records remain, then predicts every row.
+   A replay of the public weeks is therefore walk-forward; the hidden weeks use all 3,000 labels.
+3. Attributes rows to stores with the evaluator-exact rule, so blank-store rows that name a locality
+   count, and counts records per store, operational issue type and week.
+4. Scores each store and type in the as-of week:
+   - **Expected count.** Store footfall × the chain's rate for the type over the previous up to 8 weeks,
+     shrunk toward the store's own history with a Gamma prior worth 4 weeks.
+   - **Surprise.** The upper-tail negative-binomial surprise, plus half a two-week ramp term.
+   - **Soft down-weight.** Applied when the type is rising across the rest of the chain, with the store
+     itself excluded. It is never a veto: a store whose excess over its own baseline is clearly larger
+     keeps its full score.
+   - **Corroboration bonus.** Added for distinct channels and distinct days. There is no reporter
+     identity in the data, so none is claimed.
+5. Flags the top candidates, at most 3 a week (configurable). Each flag needs at least 2 records
+   predicted as the type with probability ≥ 0.7. A store and type flagged in the last 4 weeks is not
+   flagged again unless its evidence is 1.5 times larger and at least 2 records more.
+6. Cites every same-store, same-week record predicted as that type, most confident first. Every flag
+   passes the evaluator-exact evidence check before it is written.
+
+All thresholds are in `r5/detector/config.py`. There are no literal ids, dates or week numbers in runtime
+code (tested).
+
+**How it was chosen.**
+- **Injection bench (`r5/bench/`).** Paraphrased training texts of a type are added to copies of the
+  hidden-period stream.
+- **Kinds:** single-store burst, ramp, three-store spread, cross-channel copies, Express store, Hyper
+  store. Half of the scenarios also add a chain-wide one-week decoy wave of another type, of 60–120
+  records.
+- **Scaling and scoring:** magnitudes are scaled until the organiser's naive rule fires 1–6 weeks after
+  onset. Lead is scored with the organiser's rule.
+- **Selection.** A pre-declared grid of 16 settings ran on 36 tuning seeds. Only one setting beat the
+  defaults: evidence confidence 0.7, at 0.4954 against 0.4907, which is one scenario one week earlier. It
+  was adopted, and no combination was possible.
+- **Held-out run.** 36 held-out seeds were then scored once.
+
+| Injected incidents | Mean incident score | Mean lead (weeks) | Flagged by naive week + 1 |
+|---|---|---|---|
+| Tuning seeds, selected settings | 0.4954 | +0.97 | 29 / 36 |
+| **Held-out seeds, selected settings** | **0.4722** | **+0.83** | **31 / 36** |
+| Held-out reference: always match the naive rule | 0.3333 | 0 | — |
+| Held-out reference: flag every onset week | 0.6389 | +1.97 | — |
+
+Held-out results by kind:
+
+| Kind | Mean incident score |
+|---|---|
+| Burst | 0.42 |
+| Cross-channel | 0.44 |
+| Express | 0.53 |
+| Hyper | 0.36 |
+| Ramp | 0.53 |
+| Spread | 0.56 |
+
+Scenarios with a decoy scored 0.46. In its week, a decoy took 0.5 of the 3 flags on average.
+
+**On the public data** (untouched `evaluate.py`; EX-1 is a sanity check only, never tuned on):
+- **EX-1 result.** EX-1 is flagged in its naive week, a lead of 0 and an incident score of 0.333.
+- **Best possible.** The best possible lead was +2: one record is attributable to the store in the onset
+  week and three in the following week.
+- **Flags.** There were 36 flags in the 13 scored weeks (2.77 a week, flood factor 1.0). All 36 were
+  valid and none was rejected.
+- **Not an estimate.** The primary score of 0.7333 is not an estimate: its classification part (1.0) is
+  in-sample.
+
+**Evidence validity.**
+- **Why the local check is optimistic.** Locally, check (d) uses our predictions, which equal the true
+  labels on labelled rows, so it overstates validity.
+- **The estimate.** Using 5-fold out-of-fold precision by confidence band (0.98 at 0.5–0.7, ≥ 0.999
+  above 0.7), the expected share of the 75 flags passing the hidden check is 99.99%. Flags cite 5.6
+  records on average.
+
+**Runtime and rehearsal.**
+- **Runtime:** 10.9 s per week on average and 15.4 s at most, against a 10-minute limit.
+- **Tests:**
+  - CLI output equals the library with the network blocked.
+  - The submitted file equals the command run week by week.
+  - A file cut at the Sunday gives identical flags, and so does one with extra future rows.
+  - A disguised copy gives identical flags after reversing the mapping.
+  - A fresh injected incident is caught on the disguised copy.
+
+**Limits.**
+- **Synthetic estimate.** The lead estimate comes from synthetic injected incidents; the three hidden
+  incidents may differ.
+- **Hyper stores.** Large stores have high baselines, so small incidents there are the hardest to see.
+- **Full budget.** All 3 flags are used every week (except week 1, which has no history). Flags that
+  match no incident cost nothing in the score, but they do in reviewer attention; the product view
+  ranks them.
