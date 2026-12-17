@@ -75,6 +75,8 @@ class R5Classifier:
     sev_model: LogisticRegression | None = None
     act_model: LogisticRegression | None = None
     chain_level_types: frozenset[str] = frozenset()
+    issue_kinds: list[str] = field(default_factory=list)
+    act_constant: float = 0.0
     text_to_issue: dict[str, str] = field(default_factory=dict)
 
     # ------------------------------------------------------------------ helpers
@@ -100,6 +102,11 @@ class R5Classifier:
         y_issue = train["issue_type_id"].to_numpy()
 
         kinds = ["lr", "svm", "cnb"] if cfg.issue_model == "ensemble" else [cfg.issue_model]
+        # The calibrated SVM needs >= 3 examples per class (3-fold calibration). With tiny training sets
+        # (early weeks of a walk-forward replay) it is dropped from the ensemble, or replaced by LR.
+        if pd.Series(y_issue).value_counts().min() < 3:
+            kinds = [k for k in kinds if k != "svm"] or ["lr"]
+        self.issue_kinds = kinds
         self.issue_models = [_issue_estimator(HeadConfig(**{**cfg.to_dict(), "issue_model": k})).fit(X, y_issue) for k in kinds]
         self.issue_classes = self.issue_models[0].classes_
 
@@ -118,6 +125,8 @@ class R5Classifier:
 
         # severity head (impact); floors applied at predict time
         Xs = sp.hstack([X, self._issue_onehot(y_issue)]).tocsr() if cfg.sev_use_issue else X
+        if train["severity"].nunique() < 2:
+            raise ValueError("severity head needs at least two severity levels in the training labels")
         self.sev_model = LogisticRegression(
             C=cfg.sev_C, class_weight="balanced" if cfg.sev_balanced else None, max_iter=3000, random_state=SEED
         ).fit(Xs, train["severity"].str.lower().to_numpy())
@@ -130,9 +139,13 @@ class R5Classifier:
         self.chain_level_types = frozenset(unattributed_op.loc[unattributed_op["a"] == 1, "t"].unique())
         routable = op & (attributed | np.isin(y_issue, list(self.chain_level_types)))
         Xa = sp.hstack([X, self._issue_onehot(y_issue)]).tocsr()
-        self.act_model = LogisticRegression(C=cfg.act_C, class_weight="balanced", max_iter=3000, random_state=SEED).fit(
-            Xa[routable], act[routable]
-        )
+        if len(np.unique(act[routable])) == 2:
+            self.act_model = LogisticRegression(C=cfg.act_C, class_weight="balanced", max_iter=3000, random_state=SEED).fit(
+                Xa[routable], act[routable]
+            )
+        else:  # degenerate tiny training set: constant probability
+            self.act_model = None
+            self.act_constant = float(act[routable].mean()) if routable.any() else 0.0
         return self
 
     # ------------------------------------------------------------------ predict
@@ -162,7 +175,10 @@ class R5Classifier:
         Xa = sp.hstack([X, self._issue_onehot(issue)]).tocsr()
         p_act = np.zeros(len(rows))
         if routable.any():
-            p_act[routable] = self.act_model.predict_proba(Xa[routable])[:, list(self.act_model.classes_).index(1)]
+            if self.act_model is None:
+                p_act[routable] = self.act_constant
+            else:
+                p_act[routable] = self.act_model.predict_proba(Xa[routable])[:, list(self.act_model.classes_).index(1)]
         actionable = (routable & (p_act >= cfg.act_threshold)).astype(int)
 
         return pd.DataFrame(

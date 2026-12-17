@@ -1,0 +1,162 @@
+{
+  "command": "python FULL_CODE/detect.py --feedback {feedback} --as-of {asof} --out {out}",
+  "weeks": [
+    {
+      "as_of": "2026-03-30",
+      "flags": 0,
+      "seconds_wall": 1.9,
+      "detector_stderr": "as_of=2026-03-30 flags=0 rows_used=1447 training_labels=209 seconds=1.0"
+    },
+    {
+      "as_of": "2026-04-06",
+      "flags": 3,
+      "seconds_wall": 3.1,
+      "detector_stderr": "as_of=2026-04-06 flags=3 rows_used=2853 training_labels=418 seconds=2.2"
+    },
+    {
+      "as_of": "2026-04-13",
+      "flags": 3,
+      "seconds_wall": 4.1,
+      "detector_stderr": "as_of=2026-04-13 flags=3 rows_used=4331 training_labels=642 seconds=3.2"
+    },
+    {
+      "as_of": "2026-04-20",
+      "flags": 3,
+      "seconds_wall": 4.9,
+      "detector_stderr": "as_of=2026-04-20 flags=3 rows_used=5780 training_labels=877 seconds=4.0"
+    },
+    {
+      "as_of": "2026-04-27",
+      "flags": 3,
+      "seconds_wall": 5.8,
+      "detector_stderr": "as_of=2026-04-27 flags=3 rows_used=7287 training_labels=1095 seconds=5.0"
+    },
+    {
+      "as_of": "2026-05-04",
+      "flags": 3,
+      "seconds_wall": 6.7,
+      "detector_stderr": "as_of=2026-05-04 flags=3 rows_used=8751 training_labels=1314 seconds=5.9"
+    },
+    {
+      "as_of": "2026-05-11",
+      "flags": 3,
+      "seconds_wall": 7.8,
+      "detector_stderr": "as_of=2026-05-11 flags=3 rows_used=10233 training_labels=1525 seconds=6.9"
+    },
+    {
+      "as_of": "2026-05-18",
+      "flags": 3,
+      "seconds_wall": 8.5,
+      "detector_stderr": "as_of=2026-05-18 flags=3 rows_used=11737 training_labels=1762 seconds=7.7"
+    },
+    {
+      "as_of": "2026-05-25",
+      "flags": 3,
+      "seconds_wall": 9.8,
+      "detector_stderr": "as_of=2026-05-25 flags=3 rows_used=13371 training_labels=2043 seconds=8.9"
+    },
+    {
+      "as_of": "2026-06-01",
+      "flags": 3,
+      "seconds_wall": 10.5,
+      "detector_stderr": "as_of=2026-06-01 flags=3 rows_used=14771 training_labels=2266 seconds=9.6"
+    },
+    {
+      "as_of": "2026-06-08",
+      "flags": 3,
+      "seconds_wall": 11.0,
+      "detector_stderr": "as_of=2026-06-08 flags=3 rows_used=16291 training_labels=2525 seconds=10.1"
+    },
+    {
+      "as_of": "2026-06-15",
+      "flags": 3,
+      "seconds_wall": 11.7,
+      "detector_stderr": "as_of=2026-06-15 flags=3 rows_used=17715 training_labels=2752 seconds=10.9"
+    },
+    {
+      "as_of": "2026-06-22",
+      "flags": 3,
+      "seconds_wall": 12.9,
+      "detector_stderr": "as_of=2026-06-22 flags=3 rows_used=19235 training_labels=3000 seconds=12.0"
+    },
+    {
+      "as_of": "2026-06-29",
+      "flags": 3,
+      "seconds_wall": 13.1,
+      "detector_stderr": "as_of=2026-06-29 flags=3 rows_used=20710 training_labels=3000 seconds=12.1"
+    },
+    {
+      "as_of": "2026-07-06",
+      "flags": 3,
+      "seconds_wall": 13.3,
+      "detector_stderr": "as_of=2026-07-06 flags=3 rows_used=22150 training_labels=3000 seconds=12.2"
+    },
+    {
+      "as_of": "2026-07-13",
+      "flags": 3,
+      "seconds_wall": 13.4,
+      "detector_stderr": "as_of=2026-07-13 flags=3 rows_used=23728 training_labels=3000 seconds=12.4"
+    },
+    {
+      "as_of": "2026-07-20",
+      "flags": 3,
+      "seconds_wall": 13.5,
+      "detector_stderr": "as_of=2026-07-20 flags=3 rows_used=25278 training_labels=3000 seconds=12.6"
+    },
+    {
+      "as_of": "2026-07-27",
+      "flags": 3,
+      "seconds_wall": 13.7,
+      "detector_stderr": "as_of=2026-07-27 flags=3 rows_used=26794 training_labels=3000 seconds=12.8"
+    },
+    {
+      "as_of": "2026-08-03",
+      "flags": 3,
+      "seconds_wall": 13.9,
+      "detector_stderr": "as_of=2026-08-03 flags=3 rows_used=28309 training_labels=3000 seconds=13.0"
+    },
+    {
+      "as_of": "2026-08-10",
+      "flags": 3,
+      "seconds_wall": 14.2,
+      "detector_stderr": "as_of=2026-08-10 flags=3 rows_used=30298 training_labels=3000 seconds=13.3"
+    },
+    {
+      "as_of": "2026-08-17",
+      "flags": 3,
+      "seconds_wall": 14.4,
+      "detector_stderr": "as_of=2026-08-17 flags=3 rows_used=31888 training_labels=3000 seconds=13.5"
+    },
+    {
+      "as_of": "2026-08-24",
+      "flags": 3,
+      "seconds_wall": 14.8,
+      "detector_stderr": "as_of=2026-08-24 flags=3 rows_used=33540 training_labels=3000 seconds=13.7"
+    },
+    {
+      "as_of": "2026-08-31",
+      "flags": 3,
+      "seconds_wall": 15.0,
+      "detector_stderr": "as_of=2026-08-31 flags=3 rows_used=35043 training_labels=3000 seconds=13.9"
+    },
+    {
+      "as_of": "2026-09-07",
+      "flags": 3,
+      "seconds_wall": 15.1,
+      "detector_stderr": "as_of=2026-09-07 flags=3 rows_used=36549 training_labels=3000 seconds=14.1"
+    },
+    {
+      "as_of": "2026-09-14",
+      "flags": 3,
+      "seconds_wall": 15.2,
+      "detector_stderr": "as_of=2026-09-14 flags=3 rows_used=38216 training_labels=3000 seconds=14.3"
+    },
+    {
+      "as_of": "2026-09-21",
+      "flags": 3,
+      "seconds_wall": 15.4,
+      "detector_stderr": "as_of=2026-09-21 flags=3 rows_used=39769 training_labels=3000 seconds=14.5"
+    }
+  ],
+  "max_seconds": 15.4
+}

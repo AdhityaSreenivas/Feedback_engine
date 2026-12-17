@@ -1,0 +1,17 @@
+{
+  "oof_issue_accuracy": 0.9467,
+  "oof_precision_by_confidence_band": {
+    "[0.0, 0.5)": 0.7875,
+    "[0.5, 0.7)": 0.9826,
+    "[0.7, 0.9)": 0.9989,
+    "[0.9, 1.01)": 1.0
+  },
+  "expected_valid_fraction": {
+    "test": 0.9999,
+    "train": 1.0
+  },
+  "flags_with_p_valid_below_0.9": 0,
+  "n_flags": 75,
+  "mean_cited_records": 5.56,
+  "share_of_cited_records_labelled": 0.1151
+}

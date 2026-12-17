@@ -319,3 +319,23 @@ All 12 points and the final acceptance rule were already reflected. Four places 
 | 6 | "Locked fold run once per candidate shortlist" still let the locked fold pick between candidates | §6.1 item 7: run once on the single configuration chosen on the development folds |
 
 Evidence paths were also updated to the committed locations (§3, header), the test-suite note was revised (§4), and Phase 0 / open question 1 were marked approved.
+
+### Phase 3 build notes, 2026-12-18
+These are decisions made while building the detector. None of them changes the rules above.
+
+**Evidence threshold.** A record counts toward a flag's minimum of 2 when its issue type is predicted with probability 0.7 or more.
+- This is the only bench grid point that beat the defaults on the tuning seeds.
+- The cited list still contains every same-store, same-week record of that type.
+
+**Repeat suppression.** It is recomputed inside each run.
+- The run replays its own selection over the previous 8 weeks, with the same model and the same data.
+- The CLI therefore needs no state file, and per-week runs equal the full-period file.
+
+**Injection bench.** Injected magnitudes are scaled until the organiser's naive rule fires 1 to 6 weeks after onset.
+- That rule is computed on organic counts, using the full-label model's predicted types for unlabelled rows, plus the injected records.
+- This keeps every scenario one that the naive detector would eventually catch, as the scored incidents are.
+
+**Disguise invariance.** Training rows are put in a canonical order.
+- The order is by creation time, text, channel and labels.
+- Ties are broken on store name, creation time and text, never on ids.
+- The calibrated SVM's internal folds depend on row order, so without this a shuffled disguised copy could change the flags.

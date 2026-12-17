@@ -36,3 +36,22 @@ def diff_from_base(cfg: HeadConfig) -> dict:
 
 
 ALL = {BASE.name: BASE, **CHALLENGERS}
+
+
+# The configuration selected on the development folds (experiments/r5/phase2/dev_summary.json).
+# Pinned here so runtime code (the weekly detector) never reads experiment files; a test checks they match.
+SELECTED = HeadConfig(
+    name='combined[act_threshold=0.4+issue_C=30.0+issue_model=ensemble+sev_C=16.0+sev_balanced=True+sev_use_issue=False]',
+    issue_model='ensemble',
+    issue_C=30.0,
+    sev_C=16.0,
+    sev_balanced=True,
+    sev_use_issue=False,
+    act_C=4.0,
+    act_threshold=0.4,
+    use_customer_turns=True,
+    exact_text_propagation=True,
+    self_training=False,
+    self_training_threshold=0.9,
+    min_df=1,
+)
