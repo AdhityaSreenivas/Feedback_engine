@@ -356,3 +356,23 @@ These are decisions made while building the detector. None of them changes the r
 - Trend labels are plain text (UP, DOWN, FLAT, NEW) so that the PDF base fonts render exactly what the dashboard shows.
 - The existing deterministic safety lexicon is a second opinion that never changes a prediction.
 - Dashboard statuses are session-only.
+
+### Phase 4.4 and Phase 5 notes, 2026-12-18
+
+**Phase 4.4 incident association (§6.5).**
+- `r5/product/association.py` builds a link table over the as-of week and the 7 days before it, reading nothing after the as-of Sunday.
+- Similarity is character 3–5-gram TF-IDF cosine on the customer text. Probable means another channel, within 3 days, similarity ≥ 0.60; possible means within 7 days, similarity ≥ 0.30. These thresholds were set before validation and not tuned afterwards.
+- Linked records form cards that list every feedback id. Predictions, flags and evidence lists are untouched (tested).
+- Validation, blinded pair sample from four hidden-period weeks, judged by the AI assistant blinded to the state (not a person):
+  - probable: 23 of 28 judged the same incident (3 unclear, 2 not);
+  - possible: 6 of 30 (10 unclear);
+  - unlinked same-store, same-issue pairs: 0 of 20.
+- Validation, bench with known cross-channel copies: 88.4% of 829 copy pairs linked as probable or exact; 76.3% of probable or exact links touching an injected record were true copy pairs.
+
+**Phase 5 packaging.**
+- `make_zip.sh TEAMID [REF]` builds the zip from a fresh clone with `git archive`. Only `README.md`, `.gitignore`, `submission/` and `FULL_CODE/` are included. The team id is still a placeholder (open question 3).
+- `rehearse_zip.py` runs the organisers' check on the zip, offline. On the zip of the Phase 5 branch it rebuilt all 75 flags identically, at 15.4 s a week at most, and the untouched evaluator ran cleanly.
+- Every README command was re-run from a fresh clone after the documented setup; all exited 0. The two submission CSVs were rebuilt byte for byte and both benches reproduced their committed results.
+- That re-run found one reproducibility gap: the novel-text bench's "current" candidate followed the detector default, which had changed to the adopted 0.5. It is now pinned to the Phase 3 setting (0.7), and a re-run of the first seeds matches the committed rows exactly.
+- The disguised 13-week rehearsal (5.3) is the test `test_disguised_rehearsal_gives_the_same_flags`.
+- The demo script and judge Q&A are in `docs/r5/`.

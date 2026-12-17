@@ -109,7 +109,9 @@ def v2_candidates() -> dict:
     """Phase 3.1 candidates, declared before any v2 run: the current settings, the calibration-justified
     evidence threshold (out-of-fold precision is 0.98 for confidences 0.5-0.7), a safety-priority boost for
     high-floor taxonomy types, and both."""
-    cur = DetectorConfig()
+    # "current" is pinned to the Phase 3 setting this experiment started from (evidence 0.7), so a re-run
+    # reproduces the committed result after the default changed to the adopted 0.5.
+    cur = replace(DetectorConfig(), evidence_min_confidence=0.7, safety_boost=0.0)
     return {"current": cur, "evidence_0.5": replace(cur, evidence_min_confidence=0.5),
             "safety_boost_0.25": replace(cur, safety_boost=0.25),
             "evidence_0.5+safety_boost_0.25": replace(cur, evidence_min_confidence=0.5, safety_boost=0.25)}

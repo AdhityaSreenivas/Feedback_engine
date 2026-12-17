@@ -4,10 +4,11 @@ Feedback Engine turns noisy store feedback (app reviews, online reviews, call-ce
 shift notes) into labelled, routed issues, one-page regional briefs, and early warnings of problems that
 are starting at a single store. This repository is our submission for **RT-05 (R5): Voice of Store**.
 
-> **Status: work in progress (Phases 0–4 of 6 complete).** The data contracts, evaluator-exact validators,
-> the classifier, the weekly emerging-issue detector, the five one-page regional briefs and the RT-05
-> dashboard are built and tested, and all three graded files are in `submission/`. Packaging and the final
-> review come in Phase 5. Every number below is labelled with how it was obtained.
+> **Status: submission-ready (Phases 0–5 of 6 complete).** The classifier, the weekly emerging-issue
+> detector, the five one-page regional briefs, the RT-05 dashboard and the incident association are built
+> and tested; all three graded files are in `submission/`; the submission zip is built from a fresh clone
+> and rehearsed offline. Phase 6 (on-site drills) remains. Every number below says how it was obtained,
+> and section 9 separates verified, estimated and unknown results.
 
 ---
 
@@ -41,7 +42,9 @@ and the demo.
 | Submission validators | Check predictions, flags and the detector command exactly as the evaluator does, plus stricter checks | **Built** (`r5/submission.py`) |
 | Classifier | TF-IDF features; issue ensemble (LR + calibrated SVM + Complement NB); severity model + taxonomy floors; actionable rules + specificity model | **Built** (`r5/features.py`, `heads.py`; [model card](FULL_CODE/docs/r5/MODEL_CARD.md)) |
 | Weekly detector | Footfall-adjusted expected counts shrunk to each store's history, a ramp term, soft chain-wide context, evidence gating, at most 3 flags a week | **Built** (`r5/detector/`, `FULL_CODE/detect.py`) |
-| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and a 7-page Streamlit dashboard; P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
+| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and an 8-page Streamlit dashboard; P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
+| Incident association | Links records that look like the same incident (exact repeat, probable cross-channel copy, possible same incident) into cards; never removes a row | **Built** (`r5/product/association.py`) |
+| Packaging | Builds `TEAMID_R5.zip` from a fresh clone and rehearses it offline with the untouched evaluator | **Built** (`FULL_CODE/scripts/r5/make_zip.sh`, `rehearse_zip.py`) |
 
 The full design, with its reasoning, is in
 [FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md).
@@ -54,8 +57,9 @@ The full design, with its reasoning, is in
 | 1. Layout and contracts | `FULL_CODE/` layout, data loader, taxonomy, store attribution, submission validators | Done |
 | 2. Classification | Chronological validation harness, classifier heads, `R5_predictions.csv` | Done |
 | 3. Detector | Weekly causal detector, injection bench, `FULL_CODE/detect.py`, `R5_emerging_flags.csv` | Done |
-| 4. Product | Regional briefs, dashboard pages, safety review queue | Done |
-| 5. Package | Final README, zip from a fresh clone, rehearsal on a disguised copy | Planned |
+| 4. Product | Regional briefs, dashboard pages, safety review queue, incident association | Done |
+| 5. Package | README accuracy review (every command re-run from a fresh clone), zip from a fresh clone, offline zip rehearsal, demo script, judge Q&A | Done |
+| 6. On-site | Drills for the live cut-over (new data folder, re-run the detector, rebuild the files) | Planned |
 
 ## 4. Tech stack
 
@@ -75,16 +79,20 @@ The full design, with its reasoning, is in
 ├── .gitignore           ignores data/, models/, .env, .venv/, node_modules/ (never submission/*.csv)
 ├── .github/             CI workflow (development only; left out of the submission zip)
 ├── data/                NOT committed: put the organiser CSVs here
+├── dist/                NOT committed: the built submission zip
 ├── submission/          graded files: R5_predictions.csv, R5_emerging_flags.csv, detector_cmd.txt
 └── FULL_CODE/
     ├── src/feedback_engine/r5/   R5 code: io, weeks, taxonomy, attribution, submission, features, heads, experiment
     ├── src/feedback_engine/...   pre-R5 modules (ingestion, models, routing, policy, dashboard, ...)
-    ├── tests/r5/                 R5 tests (evaluator parity, disguised copy, validators)
+    ├── detect.py                 the detector command (submission/detector_cmd.txt runs it)
+    ├── r5_app.py                 the RT-05 dashboard
+    ├── tests/r5/                 R5 tests (evaluator parity, disguised copy, validators, detector, product)
     ├── tests/                    pre-R5 test suite
     ├── reference/r5_pack/        untouched organiser evaluate.py, baseline.py, README, SHA256SUMS.txt
-    ├── scripts/r5/               data audit, baseline reproduction, classifier selection and training
-    ├── experiments/r5/           committed outputs: phase0/ (audit, baseline), phase2/ (fold results, locked fold, in-sample)
-    ├── docs/r5/                  audit and build plan, model card
+    ├── scripts/r5/               audit, baseline, classifier, detector bench, flags, briefs, zip build and rehearsal
+    ├── experiments/r5/           committed results: phase0/ (audit, baseline), phase2/ (classifier folds),
+    │                             phase3/ (detector bench, EX-1 diagnostic, public score), phase4/ (association checks)
+    ├── docs/r5/                  build plan, model card, demo script, judge Q&A, sample briefs
     └── README.md                 documentation of the pre-R5 system
 ```
 
@@ -101,7 +109,13 @@ python3.11 -m venv .venv
 ```
 
 The virtual environment lives at the repository root; `FULL_CODE/Makefile` and
-`FULL_CODE/scripts/setup_dev.sh` expect it at `../.venv`.
+`FULL_CODE/scripts/setup_dev.sh` expect it at `../.venv`. The install step is the only one that uses the
+network.
+
+**Models: nothing to download.** Every model is trained at run time with scikit-learn from
+`feedback_labels_train.csv` in the data folder. No model file is committed and no pretrained or embedding
+model is used. The detector needs only pandas, numpy, scipy and scikit-learn in the Python that runs it; it
+adds `FULL_CODE/src` to its own import path, so it does not need the editable install.
 
 ### Data placement
 
@@ -120,9 +134,10 @@ The R5 loader reads every file from the folder that contains the feedback file, 
 It never reads `emerging_incidents_train.csv`, which is used only for local scoring. Tests that need the
 real data skip cleanly when `data/` is empty; set `R5_DATA_DIR` to use another folder.
 
-## 7. Commands that work today
+## 7. Commands
 
-Run these from `FULL_CODE/`. Each was run successfully on the current branch.
+Every command in this section was re-run from a fresh clone, after the setup above, on 2026-12-18 (see
+section 9). Run the commands in this first group from `FULL_CODE/`.
 
 Full test suite:
 
@@ -165,7 +180,8 @@ labels and rewrite `../submission/R5_predictions.csv` (about 15 seconds):
 Run these from the repository root. The dashboard reads `data/` (or `R5_DATA_DIR`) and the files in
 `submission/`; open http://localhost:8599. Pages: Regional Brief (with a one-page PDF download), Emerging
 Issues (why each flag was raised), Safety Review Queue, Team Action Queues (five owners, status
-workflow), Store Network, Model & Evaluation Lab, and As-of Replay (reruns the detector live for a week
+workflow), Incident Explorer (records that look like the same incident, as cards), Store Network,
+Model & Evaluation Lab, and As-of Replay (reruns the detector live for a week
 and checks it against the submitted flags).
 
 ```bash
@@ -255,6 +271,32 @@ Novel-text bench (Phase 3.1; the held-out step refuses to run again once its res
 ../.venv/bin/python scripts/r5/phase3_bench.py tune2
 ```
 
+### Building the submission zip
+
+From the repository root. `TEAMID` is a placeholder until the organisers give us our team id. The script
+clones the repository into a temporary folder, checks out `main` (or the ref given as the second
+argument) and zips only the tracked `README.md`, `.gitignore`, `submission/` and `FULL_CODE/`, so `.git/`,
+`.github/`, `data/` and `.venv/` stay out. It writes `dist/TEAMID_R5.zip` and uploads nothing.
+
+```bash
+bash FULL_CODE/scripts/r5/make_zip.sh TEAMID
+```
+
+Rehearse the organisers' check on that zip (about 6 minutes). It unzips into a temporary folder, copies
+the CSVs from `data/` into the unzipped `data/`, runs the one line of `submission/detector_cmd.txt` from
+the unzipped top folder for every calendar week with the network blocked, checks the rebuilt flags equal
+the submitted file, and runs the untouched `evaluate.py`. The report is written next to the zip.
+
+```bash
+.venv/bin/python FULL_CODE/scripts/r5/rehearse_zip.py dist/TEAMID_R5.zip --data data
+```
+
+### Demo
+
+The live demo walk-through is in [FULL_CODE/docs/r5/DEMO_SCRIPT.md](FULL_CODE/docs/r5/DEMO_SCRIPT.md):
+start the dashboard command above, pick the week 2026-07-13, and follow the pages in order. Answers to
+likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/JUDGE_QA.md).
+
 ## 8. Evaluation methodology
 
 - **Official scorer, untouched.** `FULL_CODE/reference/r5_pack/evaluate.py` and `baseline/baseline.py`
@@ -269,7 +311,8 @@ Novel-text bench (Phase 3.1; the held-out step refuses to run again once its res
   on those same labels is *in-sample* (it gives 1.0, pure memorisation) and is never quoted as
   performance. The public performance we quote is out-of-fold. The hidden-split score is unknown and
   is not claimed.
-- **Causality.** Every weekly detector run drops feedback after its as-of Sunday before doing anything
+- **Causality (as-of).** Each week's flags use only feedback created up to that week's Sunday
+  23:59:59, never later data. Every weekly detector run drops feedback after its as-of Sunday before doing anything
   else, then trains on the public labels whose records remain (so a replay of the public weeks is
   walk-forward, and the hidden weeks use every public label). Tests check that a file cut at the
   Sunday, or one with extra future rows, gives identical flags, and that the submitted flags file equals
@@ -288,7 +331,16 @@ Novel-text bench (Phase 3.1; the held-out step refuses to run again once its res
   withholds the labels of the source texts. Candidates were tuned on the tuning seeds and decided once on
   a fresh held-out set (seeds 2001–2036). The first held-out set is reported as spent.
 
-## 9. Verified results so far
+## 9. Results: verified, estimated and unknown
+
+- **Verified** (measured directly, reproducible from this repository): the baseline reproduction,
+  evaluator parity, the format and reproducibility of the three submission files, the detector runtime,
+  causality and disguise tests, and the zip rehearsal.
+- **Estimated** (out-of-fold or held-out, so they predict unseen data with some error): the classifier's
+  locked-fold composite and precision statement, the detector's held-out bench score, the expected
+  evidence validity, and the association checks.
+- **Unknown:** the score on the hidden labels and the three hidden incidents. We do not claim one. The
+  public-data primary of 0.800 is **not** an estimate, because its classification part is in-sample.
 
 | Result | Value | How it was obtained |
 |---|---|---|
@@ -311,7 +363,9 @@ Novel-text bench (Phase 3.1; the held-out step refuses to run again once its res
 | Incident association, injected cross-channel copies | 88.4% of 829 known copy pairs linked as probable or exact. 76.3% of probable or exact links touching an injected record were true copy pairs; most of the rest link two different injected customers whose texts were paraphrased from the same source text | `experiments/r5/phase4/association_bench.json` |
 | Detector runtime | 10.9 s per week on average, 15.4 s at most (limit 10 minutes) | `experiments/r5/phase3/cli_run_log.json` |
 | `submission/R5_emerging_flags.csv` | 75 flags over 26 weeks (none in week 1, which has no history; 3 in every other week); equals the command run week by week | `tests/r5/test_detector_cli.py` |
-| Test suite | **226 passed** (136 pre-R5 + 90 R5) | `pytest -q` from `FULL_CODE/` |
+| Submission zip rehearsal | `TEAMID_R5.zip` (top level only `README.md`, `.gitignore`, `submission/`, `FULL_CODE/`): detector command run from the unzipped folder for all 26 weeks with the network blocked and imports pinned to the unzipped code; rebuilt 75 flags **identical** to the submitted file; 15.4 s a week at most; untouched `evaluate.py` exits cleanly with the same scores as above | `rehearse_zip.py` (report written next to the zip) |
+| README commands | Every command in sections 6 and 7 re-run from a fresh clone on 2026-12-18 after the documented setup (venv and install: 30 s). All exited 0. Classifier selection, `final` and `make_flags.py` rewrote `R5_predictions.csv` and `R5_emerging_flags.csv` **byte for byte**; both detector benches reproduced their committed results (only timing fields differ); the baseline reproduced 0.4808; the held-out steps refused to run again, as designed | Phase 5 note in the [build plan](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md) |
+| Test suite | 229 tests. In a fresh setup: **221 passed, 8 skipped** (7 need the optional `[muril]` extra of the pre-R5 code; 1 needs the organiser pack folder beside the repository) | `pytest -q` from `FULL_CODE/` |
 
 Critical-severity recall is the weakest classifier output (9 of 19 true criticals across the three
 folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
@@ -334,10 +388,16 @@ folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
   claim "distinct reporters"; related records are described as *probable* or *possible* matches.
 - GitHub Actions runs on `main` and `r5/**` branches. Locally, its "no torch" check fails only when the
   optional MuRIL extras are installed in the venv.
-- The final documentation and accuracy review of this README happens in Phase 5.
+- The incident-association sample was judged by the AI assistant that built the system, blinded to the
+  link state; a human review of the same blind sheet (`experiments/r5/phase4/association_blind_sheet.csv`)
+  is still to do.
+- The *Participant Coding Guidelines* (rule 12 lists what this README must cover) are not in this
+  repository; this README follows the list in the organiser pack's README and the owner's brief.
 
 ## 11. Further documentation
 
 - [FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md): audit findings and the full build plan
+- [FULL_CODE/docs/r5/MODEL_CARD.md](FULL_CODE/docs/r5/MODEL_CARD.md): classifier and detector model card
+- [FULL_CODE/docs/r5/DEMO_SCRIPT.md](FULL_CODE/docs/r5/DEMO_SCRIPT.md) and [JUDGE_QA.md](FULL_CODE/docs/r5/JUDGE_QA.md): demo walk-through and judge Q&A
 - [FULL_CODE/reference/r5_pack/PACK_README.md](FULL_CODE/reference/r5_pack/PACK_README.md): the organiser's challenge description
 - [FULL_CODE/README.md](FULL_CODE/README.md): the pre-R5 Feedback Engine system
