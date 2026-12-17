@@ -4,10 +4,10 @@ Feedback Engine turns noisy store feedback (app reviews, online reviews, call-ce
 shift notes) into labelled, routed issues, one-page regional briefs, and early warnings of problems that
 are starting at a single store. This repository is our submission for **RT-05 (R5): Voice of Store**.
 
-> **Status: work in progress (Phases 0–3 of 6 complete).** The data contracts, evaluator-exact validators,
-> the classifier and the weekly emerging-issue detector are built and tested, and all three graded files
-> are in `submission/`. Regional briefs and the product dashboard are not built yet. Every number below is
-> labelled with how it was obtained.
+> **Status: work in progress (Phases 0–4 of 6 complete).** The data contracts, evaluator-exact validators,
+> the classifier, the weekly emerging-issue detector, the five one-page regional briefs and the RT-05
+> dashboard are built and tested, and all three graded files are in `submission/`. Packaging and the final
+> review come in Phase 5. Every number below is labelled with how it was obtained.
 
 ---
 
@@ -41,7 +41,7 @@ and the demo.
 | Submission validators | Check predictions, flags and the detector command exactly as the evaluator does, plus stricter checks | **Built** (`r5/submission.py`) |
 | Classifier | TF-IDF features; issue ensemble (LR + calibrated SVM + Complement NB); severity model + taxonomy floors; actionable rules + specificity model | **Built** (`r5/features.py`, `heads.py`; [model card](FULL_CODE/docs/r5/MODEL_CARD.md)) |
 | Weekly detector | Footfall-adjusted expected counts shrunk to each store's history, a ramp term, soft chain-wide context, evidence gating, at most 3 flags a week | **Built** (`r5/detector/`, `FULL_CODE/detect.py`) |
-| Briefs and dashboard | Five one-page regional PDFs and a Streamlit app from one shared view-model | Planned (Phase 4). A pre-R5 dashboard exists but uses the old schema |
+| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and a 7-page Streamlit dashboard; P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
 
 The full design, with its reasoning, is in
 [FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md).
@@ -54,7 +54,7 @@ The full design, with its reasoning, is in
 | 1. Layout and contracts | `FULL_CODE/` layout, data loader, taxonomy, store attribution, submission validators | Done |
 | 2. Classification | Chronological validation harness, classifier heads, `R5_predictions.csv` | Done |
 | 3. Detector | Weekly causal detector, injection bench, `FULL_CODE/detect.py`, `R5_emerging_flags.csv` | Done |
-| 4. Product | Regional briefs, dashboard pages, safety review queue | Planned |
+| 4. Product | Regional briefs, dashboard pages, safety review queue | Done |
 | 5. Package | Final README, zip from a fresh clone, rehearsal on a disguised copy | Planned |
 
 ## 4. Tech stack
@@ -160,6 +160,39 @@ labels and rewrite `../submission/R5_predictions.csv` (about 15 seconds):
 ../.venv/bin/python scripts/r5/phase2_classifier.py final
 ```
 
+### RT-05 dashboard and regional briefs
+
+Run these from the repository root. The dashboard reads `data/` (or `R5_DATA_DIR`) and the files in
+`submission/`; open http://localhost:8599. Pages: Regional Brief (with a one-page PDF download), Emerging
+Issues (why each flag was raised), Safety Review Queue, Team Action Queues (five owners, status
+workflow), Store Network, Model & Evaluation Lab, and As-of Replay (reruns the detector live for a week
+and checks it against the submitted flags).
+
+```bash
+.venv/bin/streamlit run FULL_CODE/r5_app.py --server.headless true --server.port 8599
+```
+
+The five regional briefs for one week (each must be exactly one page, or the script exits non-zero):
+
+```bash
+.venv/bin/python FULL_CODE/scripts/r5/make_briefs.py --as-of 2026-09-21 --out FULL_CODE/outputs/r5/briefs
+```
+
+**Escalation rule.** It is shown on every brief and in the dashboard.
+- **P1 safety review:** any record predicted in a type whose taxonomy severity floor is high or above
+  (with severity at least high), or any record predicted critical. One record is enough, and it stays
+  Unverified until a person confirms it. The "same day" review target is our configurable
+  recommendation, not an organiser SLA.
+- **P2 emerging store issue:** a detector flag, routed to the owner function.
+- **P3 weekly operational:** the regional top 5.
+
+**Regional top 5.**
+- **Rate:** actionable records per 1,000 weekly footfall of the region's stores.
+- **Ranking:** by rate × mean severity weight (low 1, medium 2, high 4, critical 8). Ties go to more P1
+  records, then more affected stores, then the lower issue id.
+- **Trend:** compares this week's rate with last week's. "UP" or "DOWN" means a change of more than
+  20%, and "NEW" means the issue had no records last week.
+
 Pre-R5 dashboard on synthetic demo data (generate the demo first, then open http://localhost:8599):
 
 ```bash
@@ -201,6 +234,12 @@ refused once their result exists), run from `FULL_CODE/`:
 ../.venv/bin/python scripts/r5/phase3_bench.py tune
 ```
 
+Novel-text bench (Phase 3.1; the held-out step refuses to run again once its result exists):
+
+```bash
+../.venv/bin/python scripts/r5/phase3_bench.py tune2
+```
+
 ## 8. Evaluation methodology
 
 - **Official scorer, untouched.** `FULL_CODE/reference/r5_pack/evaluate.py` and `baseline/baseline.py`
@@ -229,6 +268,10 @@ refused once their result exists), run from `FULL_CODE/`:
   multi-store spreads, cross-channel copies, small and large stores, half with a chain-wide decoy wave),
   scaled so the organiser's naive rule fires 1–6 weeks after onset, and scored with the organiser's lead
   rule. A pre-declared grid was tuned on 36 tuning seeds; 36 held-out seeds were then scored once.
+- **Phase 3.1 bench correction.** A diagnostic of the public example showed that the first bench had used
+  paraphrases of texts the classifier had trained on, which made it overconfident. The corrected bench
+  withholds the labels of the source texts. Candidates were tuned on the tuning seeds and decided once on
+  a fresh held-out set (seeds 2001–2036). The first held-out set is reported as spent.
 
 ## 9. Verified results so far
 
@@ -244,25 +287,32 @@ refused once their result exists), run from `FULL_CODE/`:
 | Precision statement, locked fold | 97.5% of 274 records marked actionable were truly actionable; 98.6% of the 70 also marked high/critical | same file |
 | Classifier on its own training labels | 1.0 (**in-sample memorisation, not an estimate**) | `experiments/r5/phase2/final_in_sample.json` |
 | `submission/R5_predictions.csv` | 39,769 rows; passes our validators and the evaluator's loader; reproduces byte for byte | `tests/r5/test_submission_predictions.py` |
-| Detector, held-out injected incidents (scored once; **our honest detector estimate**) | Mean incident score **0.472** (mean lead +0.83 weeks; 31 of 36 flagged no later than one week after the naive week). For scale: matching the naive rule scores 0.333, and a flag in every onset week would score 0.639 | `FULL_CODE/experiments/r5/phase3/heldout.json` |
-| Detector, tuning injected incidents (used for selection) | 0.4954 for the selected settings, 0.4907 for the defaults | `experiments/r5/phase3/tuning.json` |
-| Detector on the public data, untouched `evaluate.py` | Lead score **0.3333**: EX-1 flagged in its naive week (lead 0); 36 flags in the 13 scored weeks (2.77 a week, flood factor 1.0), 36 valid, 0 rejected. Primary 0.7333, but its classification part (1.0) is in-sample, so **this primary is not an estimate** | `experiments/r5/phase3/score_public.json` |
-| Evidence validity under true labels (estimate) | Expected 99.99% of the 75 flags pass the hidden check (d); local validity is optimistic because our predictions equal the true labels on labelled rows | `experiments/r5/phase3/evidence_oof.json` (5-fold out-of-fold precision by confidence) |
+| Detector, fresh held-out injected incidents, novel-text bench (scored once; **our honest detector estimate**) | Mean incident score **0.491** (mean lead +0.94 weeks; 31 of 36 flagged no later than one week after the naive week). The previous ≥ 0.7 evidence setting scored 0.417 on the same seeds; matching the naive rule scores 0.333 | `FULL_CODE/experiments/r5/phase3/heldout_v2.json` |
+| Detector, tuning seeds, novel-text bench (used for selection) | 0.444 adopted, 0.366 previous | `experiments/r5/phase3/tuning_v2.json` |
+| Detector, Phase 3 held-out seeds (familiar-text bench; **spent**) | 0.472 | `experiments/r5/phase3/heldout.json` |
+| Detector on the public data, untouched `evaluate.py` | Lead score **0.5000**: EX-1 flagged one week before its naive week (lead +1; it was 0 before Phase 3.1, and +2 was possible); 36 flags in the 13 scored weeks (2.77 a week, flood factor 1.0), 36 valid, 0 rejected. Primary 0.8000, but its classification part (1.0) is in-sample, so **this primary is not an estimate** | `experiments/r5/phase3/score_public.json`, `EX1_DIAGNOSTIC.md` |
+| Evidence validity under true labels (estimate) | Expected 99.9% of the 75 flags pass the hidden check (d); local validity is optimistic because our predictions equal the true labels on labelled rows | `experiments/r5/phase3/evidence_oof.json` (5-fold out-of-fold precision by confidence) |
 | Detector runtime | 10.9 s per week on average, 15.4 s at most (limit 10 minutes) | `experiments/r5/phase3/cli_run_log.json` |
 | `submission/R5_emerging_flags.csv` | 75 flags over 26 weeks (none in week 1, which has no history; 3 in every other week); equals the command run week by week | `tests/r5/test_detector_cli.py` |
-| Test suite | **218 passed** (136 pre-R5 + 82 R5) | `pytest -q` from `FULL_CODE/` |
+| Test suite | **226 passed** (136 pre-R5 + 90 R5) | `pytest -q` from `FULL_CODE/` |
 
 Critical-severity recall is the weakest classifier output (9 of 19 true criticals across the three
 folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
 
 ## 10. Limitations and known gaps
 
-- The R5 regional briefs, product dashboard pages and safety review queue are not built yet (Phase 4).
+- Dashboard status changes (Confirmed, Resolved, and so on) are kept for the browser session only; there
+  is no shared store of review decisions yet.
+- The briefs use the submitted classifier's predictions, which were trained on all public labels. For
+  the public weeks those labels are in-sample. The detector itself is strictly causal.
+- The deterministic safety lexicon is noisy, especially on Tamil and Hindi text. That is why its matches
+  are listed as *possible* items only, and never change a prediction.
 - The detector's lead-time estimate comes from synthetic injected incidents; the three hidden incidents
-  may be shaped differently. On EX-1 the best possible lead is +2 (three records can be attributed to its store in the week after onset, only one in the onset week); we reach 0. Chain-wide decoy waves still take about half a flag in their week.
+  may be shaped differently. On EX-1 the best possible lead is +2 (three records can be attributed to its store in the week after onset, only one in the onset week); we reach +1 (it was 0 before Phase 3.1). Chain-wide decoy waves still take about half a flag in their week, and large (Hyper) stores are the hardest case.
 - Exact critical-severity recall is low (about half); safety review is therefore driven by the taxonomy's high-floor types, not by the critical label alone.
-- The Streamlit dashboard and PDF briefs in `FULL_CODE/` belong to the pre-R5 system: they use the old
-  schema and show **synthetic demonstration data**, not RT-05 data.
+- The older Streamlit dashboard and PDF briefs under `src/feedback_engine/dashboard` and `reporting` belong
+  to the pre-R5 system: they use the old schema and show **synthetic demonstration data**. The RT-05
+  product is `r5/product/` and `FULL_CODE/r5_app.py`.
 - The RT-05 dataset is itself synthetic (organiser-generated). It has no reporter identity, so we never
   claim "distinct reporters"; related records are described as *probable* or *possible* matches.
 - GitHub Actions runs on `main` and `r5/**` branches. Locally, its "no torch" check fails only when the
