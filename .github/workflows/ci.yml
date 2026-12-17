@@ -2,9 +2,9 @@ name: Feedback Engine CI
 
 on:
   pull_request:
-    branches: [main, level2/overnight-build]
+    branches: [main, level2/overnight-build, "r5/**"]
   push:
-    branches: [main, level2/overnight-build]
+    branches: [main, level2/overnight-build, "r5/**"]
 
 permissions:
   contents: read
