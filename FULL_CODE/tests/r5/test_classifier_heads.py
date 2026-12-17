@@ -74,3 +74,25 @@ def test_fit_is_deterministic(data):
     p1 = R5Classifier(tax, HeadConfig()).fit(train).predict(test)
     p2 = R5Classifier(tax, HeadConfig()).fit(train).predict(test)
     pd.testing.assert_frame_equal(p1, p2)
+
+
+def test_pinned_selected_config_matches_dev_summary():
+    import json
+
+    from feedback_engine.r5.model_configs import SELECTED
+
+    from .conftest import FULL_CODE_ROOT
+
+    summary = json.loads((FULL_CODE_ROOT / "experiments" / "r5" / "phase2" / "dev_summary.json").read_text())
+    assert SELECTED.to_dict() == summary["selected_config"]
+
+
+def test_tiny_training_set_drops_svm_but_still_predicts(data):
+    b, fb, lab, tax = data
+    from feedback_engine.r5.model_configs import SELECTED
+
+    first = lab["week"].min()
+    model = R5Classifier(tax, SELECTED).fit(lab[lab["week"] == first])
+    assert "svm" not in model.issue_kinds
+    pred = model.predict(fb[fb["week"] == first])
+    assert len(pred) == int((fb["week"] == first).sum())
