@@ -1,0 +1,15 @@
+tests/test_muril_encoder.py ..........                                   [ 41%]
+tests/test_normalisation.py ..                                           [ 43%]
+tests/test_policy_guardrail.py ......                                    [ 47%]
+tests/test_policy_guardrail_qg1.py ........                              [ 53%]
+tests/test_release_demo.py .....                                         [ 57%]
+tests/test_round2_data_readiness.py ........                             [ 63%]
+tests/test_round2_integration_rehearsal.py ...................           [ 77%]
+tests/test_routing_and_escalation.py ....                                [ 80%]
+tests/test_scale_generator_and_benchmark.py ....                         [ 83%]
+tests/test_security_privacy.py .......                                   [ 88%]
+tests/test_splits_and_leakage.py .                                       [ 88%]
+tests/test_statistical_anomaly.py .......                                [ 94%]
+tests/test_statistical_calibration_audit.py ........                     [100%]
+
+============================= 136 passed in 34.89s =============================

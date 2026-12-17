@@ -1,0 +1,31 @@
+# pack: /Users/sas/Developer/zenith/R5_Voice_of_Store_Engine
+# python: Python 3.11.18
+# date: 2026-12-17T20:05:52Z
+9735dc40de9246fb9c3f7ce99f467de228518d5277f6859b95251a51200aaf1e  evaluate.py
+7709b75b18c964b9fdb968926392d66de2a3c34eafc0371ffe2d75943bbc9d07  baseline/baseline.py
+a914d5894d16aacfc2cb32f97cc79c3bc62338862ff44e9c848f058988e23dc5  data/emerging_incidents_train.csv
+d9567732974b81cf15d94e13713436760b10fb9b0f9e8a8392cb3d3a07326e71  data/feedback.csv
+4fee369de8ec54af837ade3e493b9c59660f99f5d9ad0de221ce065cd338ef14  data/feedback_labels_train.csv
+df4c659c67796a75fa43637179a50090a27f43699f3a8fcb50d9f0283274f73a  data/issue_taxonomy.csv
+42ea89914907425167f8248ac3a5e18bcc9b809eb0eadb74f6b57eb7a4ca2c09  data/store_master.csv
+a67831d8b986ff29bbf87a7c136a86ea6b55d60277ac3797e04fa5453dc35523  data/week_calendar.csv
+wrote /private/var/folders/7h/rx60121x5h7fsm8cwv3tsf840000gn/T/tmp.ZOPBL048QE/submission/R5_predictions.csv (39769 rows) and /private/var/folders/7h/rx60121x5h7fsm8cwv3tsf840000gn/T/tmp.ZOPBL048QE/submission/R5_emerging_flags.csv (66 flags)
+==============================================================================
+R5 Voice-of-Store Engine — score
+==============================================================================
+Scored records                      : 3000
+Issue type macro-F1      (x0.50)    : 0.5590
+Severity weighted-F1     (x0.25)    : 0.4475
+Actionable F1            (x0.25)    : 0.7507
+CLASSIFICATION SCORE                : 0.5791
+------------------------------------------------------------------------------
+Incident EX-1   IT17  onset 2026-04-27  naive 2026-05-18  your flag 2026-05-18  lead +0 wk  -> 0.333
+Flags scored in weeks 2026-03-30..2026-06-22: 27 (of 66 in file), 2.08/week, flood factor 1.000, flag precision 0.037
+Flag evidence check: 27 valid, 0 rejected (not counted). Evidence-id problems: {'too_few_ids': 0, 'unknown_id': 0, 'other_store': 0, 'other_week': 0, 'other_issue_type_in_your_predictions': 0}
+LEAD SCORE (raw 0.3333 x flood)  : 0.3333
+------------------------------------------------------------------------------
+Precision statement: of 2175 records you marked actionable, 68.2% truly were; of 337 you marked actionable AND high/critical, 76.8% were truly actionable.
+==============================================================================
+PRIMARY SCORE (0..1, higher is better): 0.4808
+==============================================================================
+(details written to score.json)
