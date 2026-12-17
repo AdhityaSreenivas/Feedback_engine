@@ -4,10 +4,9 @@ Feedback Engine turns noisy store feedback (app reviews, online reviews, call-ce
 shift notes) into labelled, routed issues, one-page regional briefs, and early warnings of problems that
 are starting at a single store. This repository is our submission for **RT-05 (R5): Voice of Store**.
 
-> **Status: work in progress (Phases 0–1 of 6 complete).** The data contracts, the evaluator-exact
-> validators and the project layout are built and tested. The R5 classifier and the weekly detector are
-> **not built yet**, so this README reports no model score of ours. Every number below is labelled with
-> how it was obtained.
+> **Status: work in progress (Phases 0–2 of 6 complete).** The data contracts, evaluator-exact validators
+> and the classifier are built and tested, and `submission/R5_predictions.csv` is generated. The weekly
+> emerging-issue detector is **not built yet**. Every number below is labelled with how it was obtained.
 
 ---
 
@@ -39,7 +38,7 @@ and the demo.
 | Taxonomy | Owners, severity floors and operational types read only from `issue_taxonomy.csv` | **Built** (`r5/taxonomy.py`) |
 | Store attribution | Two functions: an exact copy of the evaluator's evidence rule, and a cautious word-boundary version for display | **Built** (`r5/attribution.py`) |
 | Submission validators | Check predictions, flags and the detector command exactly as the evaluator does, plus stricter checks | **Built** (`r5/submission.py`) |
-| Classifier | TF-IDF features, logistic-regression heads for issue type, severity and actionable, with taxonomy floors | Planned (Phase 2) |
+| Classifier | TF-IDF features; issue ensemble (LR + calibrated SVM + Complement NB); severity model + taxonomy floors; actionable rules + specificity model | **Built** (`r5/features.py`, `heads.py`; [model card](FULL_CODE/docs/r5/MODEL_CARD.md)) |
 | Weekly detector | Footfall-adjusted expected counts, soft chain-wide context, evidence gating, at most 3 flags a week | Planned (Phase 3) |
 | Briefs and dashboard | Five one-page regional PDFs and a Streamlit app from one shared view-model | Planned (Phase 4). A pre-R5 dashboard exists but uses the old schema |
 
@@ -52,7 +51,7 @@ The full design, with its reasoning, is in
 |---|---|---|
 | 0. Ground truth | Organiser reference copies with SHA-256 manifest, data audit, baseline reproduction, plan | Done |
 | 1. Layout and contracts | `FULL_CODE/` layout, data loader, taxonomy, store attribution, submission validators | Done |
-| 2. Classification | Chronological validation harness, classifier heads, `R5_predictions.csv` | Planned |
+| 2. Classification | Chronological validation harness, classifier heads, `R5_predictions.csv` | Done |
 | 3. Detector | Evidence validator, injection bench, `FULL_CODE` detector CLI, `R5_emerging_flags.csv` | Planned |
 | 4. Product | Regional briefs, dashboard pages, safety review queue | Planned |
 | 5. Package | Final README, zip from a fresh clone, rehearsal on a disguised copy | Planned |
@@ -61,7 +60,7 @@ The full design, with its reasoning, is in
 
 - Python 3.11 (`requires-python >= 3.11`; verified with 3.11.18)
 - R5 runtime code: **pandas and numpy only**, so the future detector stays light, offline and fast
-- Planned modelling: scikit-learn (already a dependency)
+- Classifier: scikit-learn (TF-IDF, logistic regression, LinearSVC, Complement NB) and scipy
 - Pre-R5 system (kept in `FULL_CODE/`): polars, duckdb, pydantic, LightGBM, ReportLab PDFs, Streamlit
 - Tests: pytest; CI: GitHub Actions (`.github/workflows/ci.yml`)
 
@@ -73,16 +72,16 @@ The full design, with its reasoning, is in
 ├── .gitignore           ignores data/, models/, .env, .venv/, node_modules/ (never submission/*.csv)
 ├── .github/             CI workflow (development only; left out of the submission zip)
 ├── data/                NOT committed: put the organiser CSVs here
-├── submission/          graded files (added in Phases 2–3)
+├── submission/          graded files: R5_predictions.csv (Phase 2); flags and detector command come in Phase 3
 └── FULL_CODE/
-    ├── src/feedback_engine/r5/   R5 data layer: io, weeks, taxonomy, attribution, submission
+    ├── src/feedback_engine/r5/   R5 code: io, weeks, taxonomy, attribution, submission, features, heads, experiment
     ├── src/feedback_engine/...   pre-R5 modules (ingestion, models, routing, policy, dashboard, ...)
     ├── tests/r5/                 R5 tests (evaluator parity, disguised copy, validators)
     ├── tests/                    pre-R5 test suite
     ├── reference/r5_pack/        untouched organiser evaluate.py, baseline.py, README, SHA256SUMS.txt
-    ├── scripts/r5/               Phase 0 data audit and baseline reproduction
-    ├── experiments/r5/phase0/    committed Phase 0 outputs (audit JSON, baseline score and log)
-    ├── docs/r5/                  audit and build plan
+    ├── scripts/r5/               data audit, baseline reproduction, classifier selection and training
+    ├── experiments/r5/           committed outputs: phase0/ (audit, baseline), phase2/ (fold results, locked fold, in-sample)
+    ├── docs/r5/                  audit and build plan, model card
     └── README.md                 documentation of the pre-R5 system
 ```
 
@@ -147,6 +146,17 @@ is copied to a temporary folder and never modified.
 PYTHON="$PWD/../.venv/bin/python" scripts/r5/reproduce_baseline.sh <path-to-organiser-pack> outputs/r5/baseline
 ```
 
+Classifier: re-run selection on the development folds (about 3 minutes), then retrain on all public
+labels and rewrite `../submission/R5_predictions.csv` (about 15 seconds):
+
+```bash
+../.venv/bin/python scripts/r5/phase2_classifier.py dev
+```
+
+```bash
+../.venv/bin/python scripts/r5/phase2_classifier.py final
+```
+
 Pre-R5 dashboard on synthetic demo data (generate the demo first, then open http://localhost:8599):
 
 ```bash
@@ -175,12 +185,13 @@ It does not exist yet (Phase 3). `submission/detector_cmd.txt` will name the scr
   never edit them; tests import them read-only.
 - **Evaluator-exact evidence semantics.** Our store matching, evidence-ID parsing and evidence checks
   reproduce the evaluator's rules exactly and are tested for parity against it.
-- **Chronological validation (planned, Phase 2).** Two development folds (weeks 1–7 → 8–9 and
-  1–9 → 10–11) for tuning, and one locked confirmation fold (1–11 → 12–13) run once on the chosen
-  configuration.
-- **In-sample versus out-of-fold.** Scores from a model trained on all 3,000 public labels and scored on
-  those same labels are *in-sample* and will always be labelled that way. The public performance we quote
-  will be the out-of-fold chronological score. The hidden-split score is unknown and will not be claimed.
+- **Chronological validation.** Two development folds (weeks 1–7 → 8–9 and 1–9 → 10–11) for all tuning
+  and selection; a change is kept only if it wins on both. One locked confirmation fold (1–11 → 12–13)
+  was run once on the chosen configuration, and nothing was tuned afterwards.
+- **In-sample versus out-of-fold.** The submitted model is trained on all 3,000 public labels; scoring it
+  on those same labels is *in-sample* (it gives 1.0, pure memorisation) and is never quoted as
+  performance. The public performance we quote is out-of-fold. The hidden-split score is unknown and
+  is not claimed.
 - **Causality.** Every weekly detector run will drop feedback after its as-of Sunday before doing anything
   else. Tests will check this on truncated files and on a disguised copy (IDs remapped, dates shifted by
   whole weeks).
@@ -194,14 +205,21 @@ It does not exist yet (Phase 3). `submission/detector_cmd.txt` will name the scr
 | Store attribution vs evaluator `Evidence.belongs` | **0 mismatches** in 150,170 (record, store) pairs on the real data and 150,148 on a disguised copy | `tests/r5/test_attribution_parity.py` |
 | Evidence check vs evaluator `check_evidence` | **0 mismatches** on the baseline's 66 flags; same result on 6 synthetic flags covering every rejection reason | `tests/r5/test_submission_validators.py` |
 | Loader parity | Same accept/reject decision as the evaluator on 24 good and bad fixtures | `tests/r5/test_submission_validators.py` |
-| Test suite | **197 passed** (136 pre-R5 + 61 R5) | `pytest -q` from `FULL_CODE/` |
+| Classifier, development folds (out-of-fold, used for selection) | Classification composite **0.9074** and **0.9179** | `experiments/r5/phase2/dev_summary.json` |
+| Classifier, locked confirmation fold (out-of-fold, run once) | Composite **0.9422** (issue macro-F1 0.9247, severity wF1 0.9431, actionable F1 0.9762) | `experiments/r5/phase2/locked_fold.json` |
+| Precision statement, locked fold | 97.5% of 274 records marked actionable were truly actionable; 98.6% of the 70 also marked high/critical | same file |
+| Classifier on its own training labels | 1.0 (**in-sample memorisation, not an estimate**) | `experiments/r5/phase2/final_in_sample.json` |
+| `submission/R5_predictions.csv` | 39,769 rows; passes our validators and the evaluator's loader; reproduces byte for byte | `tests/r5/test_submission_predictions.py` |
+| Test suite | **205 passed** (136 pre-R5 + 69 R5) | `pytest -q` from `FULL_CODE/` |
 
-No classifier or detector score of ours exists yet. Exploratory numbers in the plan (for example
-"0.88–0.91 classification" from a one-off probe) are **not verified results**.
+Classification is 60% of the primary score; the other 40% (lead time) needs the detector, so no primary
+score of ours exists yet. Critical-severity recall is the weakest output (9 of 19 true criticals across
+the three folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
 
 ## 10. Limitations and known gaps
 
-- The R5 classifier, the weekly detector, `submission/` and the R5 regional briefs are not built yet.
+- The weekly detector, the flags file, `detector_cmd.txt` and the R5 regional briefs are not built yet.
+- Exact critical-severity recall is low (about half); safety review is therefore driven by the taxonomy's high-floor types, not by the critical label alone.
 - The Streamlit dashboard and PDF briefs in `FULL_CODE/` belong to the pre-R5 system: they use the old
   schema and show **synthetic demonstration data**, not RT-05 data.
 - The RT-05 dataset is itself synthetic (organiser-generated). It has no reporter identity, so we never
