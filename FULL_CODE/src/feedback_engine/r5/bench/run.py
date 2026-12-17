@@ -109,8 +109,9 @@ def _fires(chain, w, history=8):
     return chain[w] > mean + 3 * max(sd, np.sqrt(mean), 1.0)
 
 
-def evaluate(bundle, scenario: Scenario, cfgs: dict[str, DetectorConfig], organic: dict, cache: ModelCache) -> list[dict]:
-    inj = inject(bundle, scenario, organic["weekly"])
+def evaluate(bundle, scenario: Scenario, cfgs: dict[str, DetectorConfig], organic: dict, cache: ModelCache,
+             holdout_frac: float = 0.0) -> list[dict]:
+    inj = inject(bundle, scenario, organic["weekly"], holdout_frac)
     truth = {**organic["truth"], **inj.truth_types}
     inc = inj.incident.iloc[0]
     cal = bundle.calendar

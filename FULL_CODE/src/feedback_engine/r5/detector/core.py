@@ -100,6 +100,7 @@ class WeekTable:
     footfall: pd.Series  # store -> avg weekly footfall
     store_names: pd.Series  # store -> name (for disguise-invariant tie-breaks)
     weeks: list[int]
+    high_floor_types: frozenset = frozenset()  # taxonomy types with a high or critical severity floor
 
 
 def build_week_table(rows: pd.DataFrame, preds: pd.DataFrame, bundle: R5Bundle, tax: Taxonomy, cfg: DetectorConfig) -> WeekTable:
@@ -124,7 +125,7 @@ def build_week_table(rows: pd.DataFrame, preds: pd.DataFrame, bundle: R5Bundle, 
     )
     footfall = bundle.stores.set_index("store_id")["avg_weekly_footfall"].astype(float)
     names = bundle.stores.set_index("store_id")["store_name"]
-    return WeekTable(records=r, counts=counts, footfall=footfall, store_names=names, weeks=sorted(bundle.calendar["week_index"].astype(int)))
+    return WeekTable(records=r, counts=counts, footfall=footfall, store_names=names, high_floor_types=tax.high_floor_ids, weeks=sorted(bundle.calendar["week_index"].astype(int)))
 
 
 # ------------------------------------------------------------------------------------------------ scoring
@@ -194,7 +195,8 @@ def score_week(table: WeekTable, week: int, cfg: DetectorConfig) -> pd.DataFrame
     out["ramp"] = s2
     out["chain_ratio"] = chain_ratio
     out["downweight"] = downweight
-    out["score"] = (s1 + cfg.cusum_weight * s2) * downweight + corroboration
+    safety = np.where(out["type"].isin(table.high_floor_types), 1.0 + cfg.safety_boost, 1.0)
+    out["score"] = ((s1 + cfg.cusum_weight * s2) * downweight + corroboration) * safety
     out["week"] = week
     return out
 

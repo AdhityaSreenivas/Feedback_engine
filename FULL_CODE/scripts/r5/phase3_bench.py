@@ -27,7 +27,9 @@ from feedback_engine.r5.io import load_bundle
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "FULL_CODE" / "experiments" / "r5" / "phase3"
 TUNING_SEEDS = list(range(1, 37))
-HELDOUT_SEEDS = list(range(1001, 1037))
+HELDOUT_SEEDS = list(range(1001, 1037))  # spent (scored once in Phase 3)
+HELDOUT_V2_SEEDS = list(range(2001, 2037))  # fresh set for the Phase 3.1 novel-text bench
+HOLDOUT_FRAC = 0.3  # v2: incidents are paraphrased from labelled records whose labels are withheld
 
 
 def _summary(df: pd.DataFrame) -> dict:
@@ -41,25 +43,27 @@ def _summary(df: pd.DataFrame) -> dict:
     return s
 
 
-def run(seeds, cfgs, label):
+def run(seeds, cfgs, label, holdout_frac: float = 0.0):
     bundle = load_bundle(ROOT / "data" / "feedback.csv")
     cache = ModelCache()
     organic = organic_context(bundle, cache)
     rows = []
     t0 = time.time()
     for i, sc in enumerate(make_scenarios(bundle, seeds, organic)):
-        rows += evaluate(bundle, sc, cfgs, organic, cache)
+        rows += evaluate(bundle, sc, cfgs, organic, cache, holdout_frac)
         print(f"[{label}] {i + 1}/{len(seeds)} {sc.name} {sc.kind} {time.time() - t0:.0f}s", flush=True)
     return pd.DataFrame(rows)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=["tune", "heldout"])
+    ap.add_argument("step", choices=["tune", "heldout", "tune2", "heldout2"])
     ap.add_argument("--seeds", type=int, default=None, help="use only the first N seeds (smoke test; writes nothing)")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     base = DetectorConfig()
+    if a.step in ("tune2", "heldout2"):
+        return v2(a.step, a.seeds)
     if a.step == "tune":
         cfgs = grid(base)
         df = run(TUNING_SEEDS[: a.seeds], cfgs, "tune")
@@ -98,6 +102,47 @@ def main() -> int:
         if a.seeds is None:
             (OUT / "heldout.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
         print(json.dumps(summ, indent=1))
+    return 0
+
+
+def v2_candidates() -> dict:
+    """Phase 3.1 candidates, declared before any v2 run: the current settings, the calibration-justified
+    evidence threshold (out-of-fold precision is 0.98 for confidences 0.5-0.7), a safety-priority boost for
+    high-floor taxonomy types, and both."""
+    cur = DetectorConfig()
+    return {"current": cur, "evidence_0.5": replace(cur, evidence_min_confidence=0.5),
+            "safety_boost_0.25": replace(cur, safety_boost=0.25),
+            "evidence_0.5+safety_boost_0.25": replace(cur, evidence_min_confidence=0.5, safety_boost=0.25)}
+
+
+def v2(step: str, n: int | None) -> int:
+    cfgs = v2_candidates()
+    if step == "tune2":
+        df = run(TUNING_SEEDS[:n], cfgs, "tune2", HOLDOUT_FRAC)
+        summ = _summary(df)
+        best = max(summ, key=lambda c: (summ[c]["mean_incident_score"], c == "current"))
+        result = {"bench": f"novel texts, holdout_frac={HOLDOUT_FRAC}", "seeds": TUNING_SEEDS[:n], "summary": summ,
+                  "selected": best, "selected_config": cfgs[best].to_dict(), "rows": df.to_dict("records")}
+        if n is None:
+            (OUT / "tuning_v2.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
+        print(json.dumps({k: v["mean_incident_score"] for k, v in summ.items()}, indent=1), "\nselected:", best)
+        return 0
+    if (OUT / "heldout_v2.json").exists() and n is None:
+        print("heldout_v2.json exists: the v2 held-out seeds are scored once only", file=sys.stderr)
+        return 1
+    tuned = json.loads((OUT / "tuning_v2.json").read_text())
+    df = run(HELDOUT_V2_SEEDS[:n], cfgs, "heldout2", HOLDOUT_FRAC)
+    summ = _summary(df)
+    sel, cur = summ[tuned["selected"]], summ["current"]
+    adopt = (tuned["selected"] != "current" and sel["mean_incident_score"] > cur["mean_incident_score"]
+             and sel["with_decoy"] >= cur["with_decoy"] and sel["decoy_flags_mean"] <= cur["decoy_flags_mean"])
+    result = {"bench": f"novel texts, holdout_frac={HOLDOUT_FRAC}", "seeds": HELDOUT_V2_SEEDS[:n],
+              "selected_on_tuning": tuned["selected"], "adopt": adopt,
+              "rule": "adopt only if the tuning-selected candidate beats current on mean incident score, without a lower decoy-scenario score or more decoy flags",
+              "summary": summ, "rows": df.to_dict("records")}
+    if n is None:
+        (OUT / "heldout_v2.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
+    print(json.dumps(summ, indent=1), "\nadopt:", adopt)
     return 0
 
 

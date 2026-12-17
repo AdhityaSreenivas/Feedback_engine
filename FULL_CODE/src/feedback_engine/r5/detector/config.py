@@ -26,6 +26,7 @@ class DetectorConfig:
     channel_bonus: float = 0.3  # per extra distinct channel among the week's records
     day_spread_bonus: float = 0.15  # per extra distinct day among the week's records
     corroboration_cap: float = 1.0
+    safety_boost: float = 0.0  # score multiplier bonus for types whose taxonomy severity floor is high or critical
 
     # Repeat flags for an already-flagged store x type
     open_weeks: int = 4  # a store x type flagged within this many weeks counts as open
