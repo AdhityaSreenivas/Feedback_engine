@@ -1,0 +1,127 @@
+"""Product layer: one view-model, deterministic ranking, one-page PDFs that reconcile, P1 rule, PII masking."""
+
+from __future__ import annotations
+
+import re
+
+import pandas as pd
+import pytest
+
+from feedback_engine.r5.io import load_bundle
+from feedback_engine.r5.product.config import ProductConfig
+from feedback_engine.r5.product.pdf import pdf_text, render_region_pdf
+from feedback_engine.r5.product.pii import mask_pii
+from feedback_engine.r5.product.view_model import build_week_view, top_issue_table, trend_of
+from feedback_engine.r5.taxonomy import SEVERITY_RANK, Taxonomy
+from feedback_engine.r5.weeks import as_of_window
+
+from .conftest import FULL_CODE_ROOT
+
+REPO_ROOT = FULL_CODE_ROOT.parent
+
+
+@pytest.fixture(scope="module")
+def inputs(r5_data_dir):
+    b = load_bundle(r5_data_dir / "feedback.csv")
+    pred = pd.read_csv(REPO_ROOT / "submission" / "R5_predictions.csv", dtype=str)
+    flags = pd.read_csv(REPO_ROOT / "submission" / "R5_emerging_flags.csv", dtype=str, keep_default_na=False)
+    week = b.calendar.loc[b.calendar["labelled_period"] == "test", "week_start"].dt.strftime("%Y-%m-%d").iloc[3]
+    return b, pred, flags, week
+
+
+@pytest.fixture(scope="module")
+def view(inputs):
+    b, pred, flags, week = inputs
+    return build_week_view(b, pred, flags, week, precision_statement="precision text")
+
+
+def test_trend_rule():
+    cfg = ProductConfig()
+    assert trend_of(1.3, 1.0, cfg) == "up"
+    assert trend_of(0.7, 1.0, cfg) == "down"
+    assert trend_of(1.1, 1.0, cfg) == "flat"
+    assert trend_of(1.0, 0.0, cfg) == "new"
+    assert trend_of(0.0, 0.0, cfg) == "flat"
+
+
+def test_ranking_is_deterministic_and_documented(view):
+    for rv in view.regions.values():
+        keys = [(-x.priority, -x.n_p1, -len(x.affected_stores), x.issue_type_id) for x in rv.top_issues]
+        assert keys == sorted(keys)
+        assert [x.rank for x in rv.top_issues] == list(range(1, len(rv.top_issues) + 1))
+        assert len(rv.top_issues) <= ProductConfig().top_n
+
+
+def test_brief_numbers_reconcile_with_an_independent_recount(inputs, view):
+    b, pred, _, week = inputs
+    monday, next_monday = as_of_window(week)
+    fb = b.feedback[(b.feedback["created_at"] >= monday) & (b.feedback["created_at"] < next_monday)]
+    fb = fb.merge(pred, on="feedback_id")
+    stores = b.stores.set_index("store_id")
+    has_store = fb["store_id"] != ""
+    for region, rv in view.regions.items():
+        foot = stores.loc[stores["region"] == region, "avg_weekly_footfall"].astype(float).sum()
+        for x in rv.top_issues:
+            # Records carrying a store id are always attributed; locality-only rows can only add to that.
+            direct = fb[has_store & fb["store_id"].map(stores["region"]).eq(region) & (fb["issue_type_id"] == x.issue_type_id) & (fb["actionable"] == "1")]
+            assert x.count >= len(direct)
+            assert x.rate == round(1000 * x.count / foot, 3)
+    # Every record the view counts this week is inside the week window.
+    assert view.records["created_at"].min() >= monday and view.records["created_at"].max() < next_monday
+
+
+def test_future_rows_do_not_change_the_week(inputs, view):
+    b, pred, flags, week = inputs
+    _, next_monday = as_of_window(week)
+    later = b.feedback[b.feedback["created_at"] >= next_monday]
+    assert len(later) > 0
+    cut = type(b)(**{**b.__dict__, "feedback": b.feedback[b.feedback["created_at"] < next_monday]})
+    v2 = build_week_view(cut, pred, flags, week, precision_statement="precision text")
+    for r in view.regions:
+        pd.testing.assert_frame_equal(top_issue_table(view.regions[r]), top_issue_table(v2.regions[r]))
+    pd.testing.assert_frame_equal(view.safety_queue, v2.safety_queue)
+
+
+def test_p1_queue_follows_the_escalation_rule(inputs, view):
+    b, *_ = inputs
+    tax = Taxonomy.from_frame(b.taxonomy)
+    rec = view.records
+    sev = rec["severity"].map(SEVERITY_RANK)
+    expected = rec[(rec["issue_type_id"].isin(tax.high_floor_ids) & (sev >= SEVERITY_RANK["high"])) | (sev >= SEVERITY_RANK["critical"])]
+    assert set(view.safety_queue["feedback_id"]) == set(expected["feedback_id"])
+    assert (view.safety_queue["status"] == "Unverified").all()
+    assert view.safety_queue["review_target"].str.contains("not an organiser SLA").all()
+    assert not set(view.possible_safety["feedback_id"]) & set(view.safety_queue["feedback_id"])
+
+
+def test_lexicon_never_changes_predictions(inputs, view):
+    _, pred, _, _ = inputs
+    p = pred.set_index("feedback_id")
+    rec = view.records.set_index("feedback_id")
+    assert (rec["issue_type_id"] == p.loc[rec.index, "issue_type_id"]).all()
+    assert (rec["severity"] == p.loc[rec.index, "severity"]).all()
+
+
+def test_each_region_pdf_is_one_page_and_matches_the_view(view, tmp_path):
+    for region, rv in view.regions.items():
+        path = tmp_path / f"{region}.pdf"
+        assert render_region_pdf(view, region, path) == 1
+        raw = path.read_bytes().decode("latin-1")
+        assert len(re.findall(r"/Type /Page\b", raw)) == 1
+        shown = raw.replace("\\(", "(").replace("\\)", ")")
+        for row in top_issue_table(rv).astype(str).values.tolist():
+            for cell in row:
+                for token in pdf_text(cell).split():
+                    assert token in shown, (region, cell, token)
+        for x in rv.top_issues:
+            for q in x.quotes:
+                assert q.feedback_id in shown
+        assert "precision text" in shown
+
+
+def test_pii_masking():
+    assert mask_pii("call me on +91 98765 43210") == "call me on [number]"
+    assert mask_pii("mail a.b@example.com now") == "mail [email] now"
+    assert mask_pii("Agent: my name is Priya, how can I help") == "Agent: my name is [name], how can I help"
+    assert mask_pii("this is sneha how may I help") == "this is [name] how may I help"
+    assert mask_pii("main kal gaya tha") == "main kal gaya tha"
