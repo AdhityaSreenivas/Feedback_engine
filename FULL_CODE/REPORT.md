@@ -75,6 +75,7 @@ only designations (accounts and store assignments).
 | Sessions | Random token kept in the browser tab; only its SHA-256 is stored. 8 h absolute, 30 min idle. Sign-out, deactivation and role change end sessions. |
 | Passwords | scrypt (n 2^14, r 8, p 1, 16-byte salt), standard library. At least 10 characters. Never stored or logged in plain text. |
 | Access layer (`personas/policy.py`) | Every frame a persona page gets is scoped in Python before rendering: executive and admin all, regional manager own region, store manager own store, function owner own function, call-centre supervisor call-centre tickets only. Names and phone numbers masked in every text. Existing pages receive a scoped context, so they show only the scope. |
+| Action guard (`personas/store.py`, master audit) | Every action is checked again in the data layer (role, and a store manager's own store); refusals are logged as `no_permission`. SQLite waits up to 15 s for a lock and uses WAL. |
 | Page guard (`personas/ui/shell.py`) | Navigation is hidden; the sidebar lists only the role's pages; every page re-checks the role, so a typed address shows "no permission" (logged) and no data. |
 | Executive overview | Five region tiles with trend arrows (icon plus words), critical issues grouped by type with evidence and channels, precision statement, escalation rules (read only). |
 | My store (Store Manager) | Store tiles, issues this week with evidence quotes and status chips, acknowledge, assign to a designation, resolve with a required note; emerging flags for the store. |
@@ -151,12 +152,12 @@ The region and store are the first in sorted order in the store master, so they 
 | Format (ruff format --check) | 86 files formatted | 106 files formatted | 20 new files |
 | Compile | ok | ok | |
 | Import | 16 pages | 16 pages, persona shell imports | |
-| Full test suite | 274 passed | **390 passed, 0 failed, 0 skipped** (10 min 16 s) | +23 core, +53 page renders, +40 browser |
+| Full test suite | 274 passed | **396 passed, 0 failed, 0 skipped** (10 min 39 s, after the master audit) | +25 core, +53 page renders, +42 browser, +2 identical-text |
 | Headless launch, flag off | health 200 | health 200 | browser tests start it on a free port |
 | Headless launch, flag on | n/a | health 200 | running for the owner on port 8600 |
 | Official outputs | | unchanged | no diff in `submission/`, `reference/`, `detect.py`, `experiments/` against `ba9caa7` |
 
-Browser tests (`pytest -m e2e`, Chromium, 40 tests, all pass):
+Browser tests (`pytest -m e2e`, Chromium, 42 tests, all pass):
 
 - Flag off: the 5 Regional Manager smoke tests from Step 1 still pass; no sign-in; 16 navigation links; persona
   addresses show nothing.
