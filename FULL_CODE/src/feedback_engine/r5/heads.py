@@ -166,12 +166,23 @@ class R5Classifier:
         issue = self.issue_classes[proba.argmax(axis=1)]
         issue_conf = proba.max(axis=1)
         propagated = np.zeros(len(rows), dtype=bool)
-        if cfg.exact_text_propagation and self.text_to_issue:
+        if cfg.exact_text_propagation:
             norm = rows["text"].map(normalise_text)
-            hit = norm.map(self.text_to_issue)
-            propagated = hit.notna().to_numpy()
-            issue = np.where(propagated, hit.fillna("").to_numpy(), issue)
-            issue_conf = np.where(propagated, 1.0, issue_conf)
+            # The organiser guarantees identical texts carry one issue type. Channel and rating features can
+            # still split a group of identical unlabelled texts, so each group takes the class with the highest
+            # mean probability over its members (a group of one is unchanged).
+            codes = pd.factorize(norm)[0]
+            if len(codes) and codes.max() + 1 < len(codes):
+                sums = np.zeros((codes.max() + 1, proba.shape[1]))
+                np.add.at(sums, codes, proba)
+                mean = sums / np.bincount(codes)[:, None]
+                issue = self.issue_classes[mean.argmax(axis=1)][codes]
+                issue_conf = mean.max(axis=1)[codes]
+            if self.text_to_issue:
+                hit = norm.map(self.text_to_issue)
+                propagated = hit.notna().to_numpy()
+                issue = np.where(propagated, hit.fillna("").to_numpy(), issue)
+                issue_conf = np.where(propagated, 1.0, issue_conf)
 
         Xs = sp.hstack([X, self._issue_onehot(issue)]).tocsr() if cfg.sev_use_issue else X
         impact = self.sev_model.predict(Xs)

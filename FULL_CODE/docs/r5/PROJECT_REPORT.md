@@ -1,6 +1,7 @@
 # Feedback Engine for RT-05 (Voice of Store): project report
 
-Team ZE2K26264 · revised 2026-12-18 after the final independent audit · repository
+Team ZE2K26264 · revised 2026-12-18 after the final independent audit, and again after the master audit of
+branch `feat/role-personas` (section 18) · repository
 `AdhityaSreenivas/Feedback_engine`
 
 Every number here comes from a file committed in this repository (named next to it) or from a run done on
@@ -34,15 +35,22 @@ gives the same score.
   - 96.4% of queued records are truly high or critical.
   - The queue catches 58.2% of all true high/critical records, and all 8 true critical ones.
 - **Detector (estimated):**
-  - On two fresh sets of synthetic incidents never used for tuning, the mean incident score is
-    **0.491** and **0.505**. Matching the naive detector scores 0.333.
+  - With the current settings, on three fresh sets of synthetic incidents never used for tuning, the mean
+    incident score is **0.505, 0.412 and 0.366: 0.43 on average, range 0.37 to 0.51.** Matching the naive
+    detector scores 0.333. (An earlier set scored 0.491 before the minimum score was added.) The advantage
+    over the naive rule is real but smaller and less stable than the single best set suggested.
   - On the public incident EX-1 it flags one week before the naive detector.
 - **Change made in the audit:** the detector now needs a minimum score of 4.0 per flag. On fresh seeds it
   lost no lead, and it removed 9 of the 75 weakest flags on the real data.
 - **Hidden-split score: unknown.** The public-data primary score of 0.800 is **not** an estimate, because
   its classification part is measured on the training labels.
-- **Tests (verified):** 237 tests. In a fresh clone installed exactly as the README says, **229 pass and 8
-  are skipped**; the skipped tests need optional extras or a folder outside the repository. CI passes.
+- **Tests (verified):** see section 18 for the current suite on `feat/role-personas` (**396 passed, 0 failed, 0 skipped**).
+  The older fresh-clone result (229 passed, 8 skipped of 237) predates the dashboard and persona work.
+- **Multi-user (new, optional, behind `ENABLE_PERSONAS`):** role-based sign-in with six role dashboards and a
+  judge demo account; access enforced in the data layer; audit log. It is a demo-grade local system, not an
+  enterprise identity system (section 18).
+- **Master audit change to an official file:** identical texts now always get one issue type. 3 of 39,769
+  predictions changed; the 66 flags are unchanged except one reported confidence (section 18).
 
 ## 2. Problem and deliverables
 
@@ -587,12 +595,15 @@ Six drills, each an edit to a data or settings file and each proven by a test (`
   locked fold, but only 58% of true high/critical records. 31 of the 38 misses are high-severity records in
   lower-floor types, which go to owner queues by design. 7 are high-floor records given the wrong type
   (5 of them IT08 safety hazards).
-- **Detector weak spots:** short bursts and multi-store spreads. Chain-wide decoy waves still take about
+- **Detector estimate varies by seed set** (0.37 to 0.51 across three fresh sets, naive 0.333).
+- **Detector weak spots:** multi-store spreads (3 of 6 detected on seeds 5001-5036), express stores and short bursts. Chain-wide decoy waves still take about
   half a flag in their week.
 - **True P2 precision is unknown;** P3 ranking quality cannot be measured.
 - **The evidence-validity estimate may be optimistic** for weeks far beyond the last label.
 - **Briefs use in-sample predictions** on the public weeks. The detector itself is causal.
-- **Dashboard review statuses** last for the browser session only.
+- **Review decisions and persona actions** are saved in local SQLite files: single machine, tested with 8
+  simultaneous writers, not under real load. Persona sessions end on a browser reload; there is no password
+  reset or single sign-on.
 - **The safety word list is noisy** on Tamil and Hindi text.
 - **The association check was judged by an AI assistant,** not a person.
 - **A new category needs labelled examples,** and a new channel gets no channel-specific handling.
@@ -602,9 +613,149 @@ Six drills, each an edit to a data or settings file and each proven by a test (`
 
 ## 17. Remaining open items
 
+- **Merge `feat/role-personas` into `main`** (owner's decision), then rebuild `ZE2K26264_R5.zip` from `main`
+  and rehearse it; the current zip predates the dashboard, persona and identical-text work.
 - **Upload `ZE2K26264_R5.zip`:** the owner's step.
 - **Check the README against Rule 12** once it is published.
 - **Optional:** a person reviews the association blind sheet.
 - **Optional:** a decision on whether high-severity records in lower-floor types should also enter P1.
   This would be a product-rule change. It was not made, because it would be decided on the locked fold.
 - **Contributor display:** if GitHub's front-page cache does not refresh, ask GitHub Support to refresh it.
+
+## 18. Master audit of `feat/role-personas` (2026-12-18)
+
+Scope: the branch with the dashboard, review store, dataset lab, judge demo, traceability page and the
+role-based sign-in, 42 commits after the previous report plus the audit's own fixes. Each result names the
+command that produced it. **V** verified, **E** estimated, **U** unknown.
+
+### 18.1 State
+
+- Organiser files unchanged: `evaluate.py` and `baseline/baseline.py` match `SHA256SUMS.txt`; the six data
+  CSVs in `data/` are byte-identical to the organiser folder (`cmp`). **V**
+- The Participant Coding Guidelines (rule 12) are still not in the organiser folder; the instructions only
+  refer to them. README compliance with rule 12 stays **unverified**. **U**
+- Outdated before this audit: the executive-summary detector figures (now a range), the test counts, the
+  "review statuses last for the session" limitation, and the zip, which was built from `b519727` and holds none
+  of the dashboard or persona work.
+
+### 18.2 Organiser compliance (independent check plus tests)
+
+| Requirement | How it is met | Evidence | Result |
+|---|---|---|---|
+| One prediction per record, no duplicates, valid values | `phase2_classifier.py final` | independent check; `test_submission_predictions.py`; evaluator loader | 39,769 rows in feedback order, 0 duplicates, 33 of 33 types, 0 invalid values **V** |
+| Severity floors; non-actionable types never actionable | `Taxonomy.apply_floor`, routability rule | independent check; `test_classifier_heads.py` | 0 below floor, 0 violations **V** |
+| Identical texts carry one issue type | group rule in `heads.py` (fixed in this audit) | `test_identical_texts_carry_one_issue_type`, `test_identical_unlabelled_texts_get_one_issue_type` | 0 inconsistent groups (was 2 groups, 3 rows) **V** |
+| Flags: causal, as-of weekly, no leakage | `detect.py` reads only rows up to the Sunday | `test_truncated_file_gives_identical_flags`, `test_future_rows_cannot_change_a_week`, `test_submitted_flags_file_equals_week_by_week_runs` | pass **V** |
+| At least 2 valid evidence ids per flag, evaluator-exact attribution | `attribution.py`, evidence filter | independent four-check recount; `test_attribution_parity.py`; untouched `evaluate.py` | 66 of 66 flags have at least 2 valid ids; evaluator: 28 scored, 0 rejected **V** |
+| No duplicate (week, store, type); valid dates, stores, types; budget | detector config | independent check | 0 duplicates; at most 3 a week; 2.92 a week over scored weeks; flood factor 1.000 **V** |
+| Reads everything from `--feedback`'s folder; no literal ids, dates or weeks | `io.load_bundle` | `test_no_literals.py`, disguised-copy tests | pass **V** |
+| Disguised ids, shifted dates, shuffled rows, fresh incidents | | `test_disguised_rehearsal_gives_the_same_flags`, `test_fresh_incident_is_detected_on_the_disguised_copy` | pass **V** |
+| Five one-page briefs matching the dashboard view; trends, top 5, quotes, masking | `product/brief_pdf.py`, shared view model | `test_each_region_pdf_is_one_page_and_matches_the_view`, `test_brief_numbers_reconcile_with_an_independent_recount`, `test_pii_masking` | pass **V** |
+| Routing, escalation (P1), association keeps every record | `view_model.py`, `association.py` | `test_p1_queue_follows_the_escalation_rule`, `test_association_keeps_every_record_and_lineage` | pass **V** |
+| Submission interface intact | `detector_cmd.txt` unchanged; candidate zip rehearsal (18.8) | `rehearse_zip.py` | see 18.8 |
+
+### 18.3 Classifier (`scripts/r5/audit_master.py classifier`; report only)
+
+| Fold | Rows | Ours: composite / issue macro-F1 / severity wF1 / actionable F1 | Baseline composite | Kind |
+|---|---|---|---|---|
+| Dev A | 518 | 0.9074 / 0.8842 / 0.8926 / 0.9685 | 0.5953 | **E**, used for selection |
+| Dev B | 482 | 0.9179 / 0.8906 / 0.9202 / 0.9702 | 0.5670 | **E**, used for selection |
+| Locked | 475 | **0.9422** / 0.9247 / 0.9431 / 0.9762 | **0.5807** | **E**, reproduced exactly; not tuned on |
+
+The identical-text fix leaves all three folds unchanged (same composites to six decimals). On its own training
+labels the classifier scores 1.0 (in-sample, not an estimate). Locked P1 queue: precision 96.4%, recall of true
+high/critical 58.2%, all 8 true criticals caught; exact critical recall 37.5%. No issue type has fewer than 30
+labels; the high-floor types are IT04, IT06, IT08, IT10, IT16, IT17 and IT18. Fit is deterministic
+(`test_fit_is_deterministic`). Hidden-split performance: **U**.
+
+### 18.4 Detector (`scripts/r5/audit_master.py detector`; seeds 5001-5036, never used before)
+
+Current settings, unchanged; 30% of incident text paraphrased from records whose labels are withheld.
+Synthetic incidents only: **not** hidden-incident performance. **E**
+
+| Measure | Value |
+|---|---|
+| Mean incident score (naive rule 0.333) | **0.366** |
+| Detected | 29 of 36 (80.6%); median lead +1 week when detected; mean lead +0.19 weeks |
+| By kind (detected) | burst 6/6, ramp 6/6, cross-channel 5/6, hyper 5/6, express 4/6, spread 3/6 |
+| Scenarios with a chain-wide decoy wave | score 0.356; the decoy takes 0.73 flags in its week on average |
+| Runtime and memory | 14.9 s per scenario for the bench; one real week through `detect.py`: 19.4 s, 1.3 GB peak (`/usr/bin/time -l`) |
+
+Across the three fresh sets run with the current settings: 0.505, 0.412 and 0.366. No threshold was changed;
+any change would need yet another new seed set.
+
+### 18.5 Multi-user security (roles from `personas/roles.py`)
+
+| Area | Finding | Evidence |
+|---|---|---|
+| Passwords | scrypt (n 2^14, r 8, p 1, 16-byte salt), constant-time compare, at least 10 characters | `test_personas_core.py` **V** |
+| Sessions | random token kept server-side in the Streamlit session; only its SHA-256 stored; 8 h absolute, 30 min idle; ended on sign-out, deactivation and role change; lock-out after 5 failures in 10 min | core tests **V** |
+| Page access | hidden navigation, per-page re-check; typed addresses show "no permission", logged, no data | e2e forbidden-page tests **V** |
+| Action access (**fixed, P2**) | was enforced by the pages only; now also in `PersonaStore`: status changes (store manager limited to own store), reroutes, decisions, user and role management, one-click sign-in only while enabled | `test_actions_are_refused_on_the_server_outside_the_role_or_scope` **V** |
+| Data scope and HR rule | every frame scoped in `policy.py` before rendering; IT04/IT05 text withheld outside HR, executive, admin | core and page tests; judge "View as" tests **V** |
+| Cross-user isolation, simultaneous users | two browsers at once through request, decision and audit | `test_two_people_at_once_reroute_workflow_end_to_end` **V** |
+| SQLite concurrency (**fixed, P2**) | 15 s busy timeout and WAL; 8 simultaneous writers lose nothing | `test_simultaneous_writers_lose_nothing` **V** |
+| Session fixation, CSRF | no cookie or URL token exists to fix or forge; Streamlit's XSRF protection is on by default; a reload starts a new session | design review **E** |
+| Malformed input | parameterised SQL; usernames limited to letters, digits, dots, dashes, underscores; duplicate usernames refused | core tests **V** |
+| Secrets | none in git (scan of tracked files); `.env` ignored; `.env.example` documents the settings | `git ls-files` scan **V** |
+| Logs | audit details and reroute reasons masked on display (**fixed, P3**); a failed sign-in logs the typed username | review **V** |
+| Dependencies | `pip-audit` 2.10.1 on the project venv: 102 packages, **no known vulnerabilities** (online advisory lookup, 2026-12-18) | `pip-audit --skip-editable` **V** |
+| Not available | password reset, single sign-on, multi-factor, rate limiting beyond the per-username lock-out | **U** (not claimed) |
+
+This is a sound demo-grade local design; it is not presented as enterprise-grade security.
+
+### 18.6 End to end, product and integrity
+
+- Browser tests (Chromium, `pytest -m e2e`): the original Regional Manager flow with the flag off; sign-in and
+  landing page for every role; forbidden pages; region and store scope; store actions; keyboard-only sign-in;
+  wrong password; judge account with "View as"; two people at once through the reroute workflow with audit;
+  Back keeps the session and a reload signs out; axe scans (no serious or critical issue) and no horizontal
+  overflow at 1440x900 and 390x844 on the persona screens. All 16 existing pages render without error
+  (`test_app_pages.py`). **V**
+- Predictions are never presented as confirmed: flags are "candidates, not confirmed incidents", every issue
+  view shows evidence count and channels with "Unverified feedback", links are "probable" or "possible". **V**
+  (wording review)
+- Records and ids are preserved; association and reviews write separate tables; the PDF and dashboard share
+  one view model. **V** (tests in 18.2)
+
+### 18.7 Tests, lint and static checks
+
+| Check | Result | Command |
+|---|---|---|
+| Full suite | **396 passed, 0 failed, 0 skipped** in 10 min 39 s (260 RT-05 including 42 browser tests, 136 legacy) | `pytest -q -rs` from `FULL_CODE/` (dev environment) |
+| Lint, format | all checks passed; files formatted | `ruff check` / `ruff format --check` on `src/feedback_engine/r5 detect.py r5_app.py scripts/r5 tests/r5` |
+| Untouched evaluator on the public data | primary 0.8000 (classification 1.0 in-sample; lead 0.500; 28 flags scored, 0 rejected) | `evaluate.py` with the regenerated files |
+| Clean-clone install | not re-run in this audit (it needs a PyPI download of every dependency); last verified before the dashboard work | **U** |
+
+### 18.8 Candidate zip (branch build; the existing `dist/ZE2K26264_R5.zip` is untouched)
+
+Built from a fresh clone of the branch commit with `git archive` and the same file list as `make_zip.sh`
+(`README.md`, `.gitignore`, `submission/`, `FULL_CODE/`) into `dist/candidate/ZE2K26264_R5.zip`, then
+rehearsed with `rehearse_zip.py`: clean extraction, network blocked, imports only from the unzipped copy, the
+submitted detector command for all 26 weeks compared byte for byte, the classifier retrained and compared byte
+for byte, and the untouched `evaluate.py`. A file inside the zip cannot hold the zip's own hash, so the commit,
+the SHA-256 and the rehearsal result are recorded beside the candidate in `dist/candidate/` (not committed)
+and in the report to the owner. **V** once that record exists.
+
+### 18.9 Findings
+
+| Id | Severity | Finding | Status |
+|---|---|---|---|
+| F1 | P2 | Persona actions enforced by the pages only, not in the data layer | Fixed, tested |
+| F2 | P2 | SQLite had no busy timeout: simultaneous writers could fail with "database is locked" | Fixed, tested |
+| F3 | P2 | Identical texts could get different issue types (2 groups, 3 rows), against the organiser guarantee | Fixed in code; submission regenerated; tested |
+| F4 | P2 | Detector claims quoted the best fresh seed set; on 5001-5036 the score is 0.366 | Docs corrected to the range; no tuning |
+| F5 | P2 | The zip predates the dashboard, persona and identical-text work | Candidate built and rehearsed; final rebuild after the merge |
+| F6 | P3 | README missing the multi-user launch and demo accounts; stale "session only" limitation | Fixed |
+| F7 | P3 | Free text in the audit log and reroute reasons shown unmasked | Fixed (masked on display) |
+| F8 | P3 | Failed sign-ins log the typed username (could be a mistyped password) | Open, recorded |
+| F9 | P3 | Function-owner scope uses the predicted owner; a wrong prediction goes to the wrong owner until rerouted | Open, by design |
+| F10 | P3 | Clean-clone install not re-run (needs downloads); rule 12 unavailable | Open |
+
+No P0 or P1 finding was found.
+
+### 18.10 Readiness verdict
+
+The submission files comply with every checked organiser rule. The official command, the evaluator and the
+locked result are intact. The branch is ready to merge after the owner's approval. After the merge, `main`
+needs a fresh zip build and rehearsal before upload. The hidden-split score is unknown.

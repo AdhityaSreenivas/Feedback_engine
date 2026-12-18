@@ -88,6 +88,7 @@ The full design, with its reasoning, is in
 | 4. Product | Regional briefs, dashboard pages, safety review queue, incident association | Done |
 | 5. Package | README accuracy review (every command re-run from a fresh clone), zip from a fresh clone, offline zip rehearsal, demo script, judge Q&A | Done |
 | 6. On-site | Settings files for the detector and briefs; six config-only drills with tests; on-site playbook | Done |
+| 7. Multi-user | Role-based sign-in, six persona dashboards and a judge demo account, behind `ENABLE_PERSONAS` (off by default) | Done on branch `feat/role-personas`; see `FULL_CODE/REPORT.md` |
 
 ## 4. Tech stack
 
@@ -298,6 +299,32 @@ make demo
 ../.venv/bin/streamlit run src/feedback_engine/dashboard/app.py --server.headless true --server.port 8599
 ```
 
+### Role-based sign-in and persona dashboards (optional)
+
+Off by default: with `ENABLE_PERSONAS` unset the dashboard above is unchanged and has no sign-in. To run the
+multi-user version (from the repository root):
+
+```bash
+ENABLE_PERSONAS=1 ENABLE_DEMO_LOGIN=1 .venv/bin/streamlit run FULL_CODE/r5_app.py --server.headless true --server.port 8600
+```
+
+- **Roles:** Executive (VP Retail), Regional Manager, Store Manager, Function Owner (Store Ops, Supply Chain,
+  Merchandising, Digital, HR), Call-Centre Supervisor and Admin / Data Analyst. Each sees only its scope; the
+  data is filtered in Python before a page receives it, actions are checked again in the data layer, and a
+  page outside the role shows "no permission" (logged). HR-sensitive issues (IT04, IT05) are counted for every
+  role but their text is shown only to HR, executives and admins; names and phone numbers are masked.
+- **Demo accounts (demo data only), one click each when `ENABLE_DEMO_LOGIN=1`:** `judge.demo` (every page and
+  every feature, with "View as" any role), `vp.retail`, `rm.<region>`, `sm.<store>`, `fo.store-ops`,
+  `fo.supply-chain`, `fo.merchandising`, `fo.digital`, `fo.hr`, `cc.supervisor`, `admin.analyst`. Usernames
+  follow the store master; `FULL_CODE/scripts/r5/seed_demo_users.py` creates them and prints the usernames.
+  With `R5_DEMO_PASSWORD` set (in the environment or `FULL_CODE/.env`, which is git-ignored) they can also
+  sign in with that password; otherwise their passwords are random. Keep `ENABLE_DEMO_LOGIN` off anywhere
+  but a local demo.
+- **Storage:** passwords (scrypt), sessions (8 h, 30 min idle), work items, reroute requests and an
+  append-only audit log live in `personas.sqlite` in the workspace folder (`R5_WORKSPACE_DIR`, default
+  `.r5_workspace/`, git-ignored). Reloading the browser signs the person out. Settings are in
+  `FULL_CODE/.env.example` and `FULL_CODE/configs/r5/personas.json`.
+
 ### Detector command
 
 `submission/detector_cmd.txt` holds the organiser-shaped command. Run it from the repository root (the
@@ -429,6 +456,7 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 | Classifier on its own training labels | 1.0 (**in-sample memorisation, not an estimate**) | `experiments/r5/phase2/final_in_sample.json` |
 | `submission/R5_predictions.csv` | 39,769 rows; passes our validators and the evaluator's loader; reproduces byte for byte | `tests/r5/test_submission_predictions.py` |
 | Detector, fresh held-out injected incidents, novel-text bench (scored once; **our main detector estimate**) | Mean incident score **0.491** (mean lead +0.94 weeks; 31 of 36 flagged no later than one week after the naive week). The previous ≥ 0.7 evidence setting scored 0.417 on the same seeds; matching the naive rule scores 0.333 | `FULL_CODE/experiments/r5/phase3/heldout_v2.json` |
+| Detector, current settings on fresh seed sets (report only; nothing tuned) | Mean incident score **0.505** (seeds 3001–3036), **0.412** (4001–4036) and **0.366** (5001–5036, master audit): **0.43 on average, range 0.37 to 0.51**, against 0.333 for matching the naive rule. On 5001–5036: 29 of 36 detected, median lead +1 week when detected; spread incidents 3 of 6 and express stores 4 of 6. The single-set figure 0.491 above is at the top of this range | `experiments/r5/audit/min_score_confirm.json`, `experiments/r5/judge_demo/detector.json`, `experiments/r5/master_audit/detector.json` (`scripts/r5/audit_master.py detector`) |
 | Detector, tuning seeds, novel-text bench (used for selection) | 0.444 adopted, 0.366 previous | `experiments/r5/phase3/tuning_v2.json` |
 | Detector minimum score (final audit) | With no minimum, the detector filled all 3 slots in 25 of 26 weeks. A minimum of 4.0 was declared with its rule in advance, tied on tuning seeds (0.444), and was run once on a new seed set 3001–3036: **0.5046 with and without it** (lead +1.03 weeks, 29 of 36 flagged), with 2.6% fewer flags. It was adopted, and the real flags went from 75 to 66 (the 9 weakest removed; EX-1 kept). 5.0 lost lead and was rejected | `experiments/r5/audit/min_score_tuning.json`, `min_score_confirm.json` |
 | Detector, Phase 3 held-out seeds (familiar-text bench; **spent**) | 0.472 | `experiments/r5/phase3/heldout.json` |
@@ -447,8 +475,11 @@ folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
 
 ## 10. Limitations and known gaps
 
-- Dashboard status changes (Confirmed, Resolved, and so on) are kept for the browser session only; there
-  is no shared store of review decisions yet.
+- Review decisions (Confirmed, Resolved, label corrections, incident links) are saved in a local SQLite file
+  beside the predictions, which are never overwritten. It is a single-machine store: concurrent use by many
+  people has been tested with 8 simultaneous writers only, not under real load.
+- The role-based sign-in (optional) keeps the session in the browser tab: a reload signs the person out.
+  There is no password reset or single sign-on; an admin sets a new account instead.
 - The briefs use the submitted classifier's predictions, which were trained on all public labels. For
   the public weeks those labels are in-sample. The detector itself is strictly causal.
 - The deterministic safety lexicon is noisy, especially on Tamil and Hindi text. That is why its matches

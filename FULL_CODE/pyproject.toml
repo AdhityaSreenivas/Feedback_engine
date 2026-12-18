@@ -58,6 +58,11 @@ dev = [
     "pytest-cov>=5.0.0",
     "ruff>=0.6",
 ]
+# Browser smoke tests (tests/r5/e2e): after installing, run `playwright install chromium`.
+e2e = [
+    "playwright>=1.45",
+    "axe-playwright-python>=0.1.4",
+]
 
 [project.urls]
 Homepage = "https://github.com/AdhityaSreenivas/Feedback_engine"
@@ -72,6 +77,7 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra -v"
+markers = ["e2e: browser smoke tests that start the dashboard (skip when Playwright is not installed)"]
 
 [tool.ruff]
 # Applied to the RT-05 code (src/feedback_engine/r5, detect.py, r5_app.py, scripts/r5, tests/r5); see the README.
@@ -89,3 +95,4 @@ ignore = ["RUF001", "RUF002", "RUF003"]  # ambiguous unicode in user-facing text
 "detect.py" = ["E402"]
 # Dashboard pages hold user-facing copy and HTML snippets; long string lines are kept whole for readability.
 "src/feedback_engine/r5/product/ui/*" = ["E501"]
+"src/feedback_engine/r5/personas/ui/*" = ["E501"]
