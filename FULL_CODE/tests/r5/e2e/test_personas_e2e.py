@@ -44,15 +44,35 @@ def _open_signin(page, url: str, path: str = "/") -> None:
     _idle(page)
 
 
-def _demo_sign_in(page, username: str) -> None:
+def _home(page) -> None:
+    """Every sign-in opens Home first: wait for its animated hero."""
+    _idle(page)
+    page.locator(".vs-hero .fe-stage, .pe-state.denied").first.wait_for(timeout=120_000)
+    _idle(page)
+
+
+def _to_start(page) -> None:
+    """From Home to the role's own start page (the judge: the Judge hub)."""
+    go = page.locator(".st-key-pe_home_go_0 button")
+    if go.count():
+        go.click()
+    else:
+        # in-app navigation (the sidebar is collapsed on a phone)
+        page.evaluate("history.pushState({}, '', '/judge_hub'); window.dispatchEvent(new PopStateEvent('popstate'))")
+    _idle(page)
+    page.locator(LANDED).first.wait_for(timeout=120_000)
+    _idle(page)
+
+
+def _demo_sign_in(page, username: str, start: bool = True) -> None:
     if username == "judge.demo":
         page.get_by_role("button", name="Sign in as the judge").click()
     else:
         _choose_role(page, next(r for p, r in ROLE_OF.items() if username.startswith(p)))
         page.locator(f"[class*='st-key-pe_lg_row_{username.replace('.', '_')}'] button").first.click()
-    _idle(page)
-    page.locator(f"{LANDED}, .pe-state.denied").first.wait_for(timeout=120_000)
-    _idle(page)
+    _home(page)
+    if start:
+        _to_start(page)
 
 
 def _choose_role(page, label: str) -> None:
@@ -62,7 +82,9 @@ def _choose_role(page, label: str) -> None:
 
 
 def _sidebar_links(page) -> list[str]:
-    return [t.strip() for t in page.locator("[data-testid='stSidebar'] [data-testid='stPageLink']").all_inner_texts()]
+    """The sidebar's page links after Home (Home is always first once signed in)."""
+    links = [t.strip() for t in page.locator("[data-testid='stSidebar'] [data-testid='stPageLink']").all_inner_texts()]
+    return links[1:] if links[:1] == ["Home"] else links
 
 
 def _no_exceptions(page) -> None:
@@ -109,8 +131,11 @@ def test_each_persona_lands_on_its_page_and_sees_only_its_pages(page, persona_ap
                                                 ("fo.digital", "/audit"), ("vp.retail", "/users")])  # fmt: skip
 def test_forbidden_pages_show_no_permission(page, persona_app, username, path):
     url, _ = persona_app
-    _open_signin(page, url, path)  # the address is typed first, then the person signs in on it
-    _demo_sign_in(page, username)
+    _open_signin(page, url, path)  # the address is typed first; the sign-in still opens Home
+    _demo_sign_in(page, username, start=False)
+    page.evaluate(f"history.pushState({{}}, '', '{path}'); window.dispatchEvent(new PopStateEvent('popstate'))")
+    _idle(page)
+    page.locator(".pe-state.denied").wait_for(timeout=120_000)
     assert page.locator(".pe-state.denied").count() == 1
     assert "You do not have access to this page" in page.locator(".pe-state.denied").inner_text()
     assert page.locator("[data-testid='stDataFrame']").count() == 0  # no data behind the refusal
@@ -157,8 +182,8 @@ def test_password_sign_in_with_the_keyboard_and_sign_out(page, persona_app):
     page.keyboard.press("Tab")
     page.keyboard.type(password)
     page.keyboard.press("Enter")
-    _idle(page)
-    page.locator(LANDED).first.wait_for(timeout=120_000)
+    _home(page)
+    _to_start(page)
     assert page.locator(LANDED).first.inner_text().startswith("All five regions")
     page.get_by_role("button", name="Sign out").click()
     _idle(page)
@@ -225,10 +250,10 @@ def test_judge_account_has_every_page_and_previews_each_role(page, persona_app):
     _demo_sign_in(page, "judge.demo")
     assert page.locator("h1.pe-title").first.inner_text() == "Everything in one account"
     links = _sidebar_links(page)
-    for name in ("Judge hub", "Executive overview", "My store", "Admin console", "Audit log", "Home", "Judge demo",
+    for name in ("Judge hub", "Executive overview", "My store", "Admin console", "Audit log", "Judge demo",
                  "Regional brief", "Custom dataset lab", "Requirement coverage"):  # fmt: skip
         assert name in links, name
-    assert len(links) == 26  # 10 persona pages + all 16 existing pages
+    assert len(links) == 25  # 10 persona pages + the other 15 existing pages (Home is first, above them)
     _no_exceptions(page)
 
     # Preview the store manager: that role's pages, scope and refusals, under the judge's own username.
@@ -242,9 +267,9 @@ def test_judge_account_has_every_page_and_previews_each_role(page, persona_app):
     page.goto(url + "/users")  # reloading signs out (the session lives in the tab), and with it the preview
     page.get_by_text("Choose your role").first.wait_for(timeout=120_000)
     _idle(page)
-    _demo_sign_in(page, "judge.demo")
-    assert page.locator(".pe-preview").count() == 0
-    assert page.locator("h1.pe-title").first.inner_text() == "Users and roles"  # all access again
+    _demo_sign_in(page, "judge.demo", start=False)
+    assert page.locator(".pe-preview").count() == 0  # all access again, on Home first
+    assert page.get_by_role("button", name="Start the judge demo").count() == 1  # the judge's full Home
     page.locator("[data-testid='stSidebar']").get_by_text("Judge hub", exact=True).click()
     _idle(page)
     page.locator("h1.pe-title", has_text="Everything in one account").wait_for(timeout=120_000)
