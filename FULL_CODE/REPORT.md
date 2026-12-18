@@ -291,3 +291,26 @@ on the way: the taxonomy page scrolled sideways on phones (a long badge), and ho
 | Browser tests | 68 passed | 68 passed, 0 failed (first run flagged the phone carousels as not keyboard-reachable; fixed) |
 
 Unverified: Safari and Firefox; touch swiping on a real phone; screen-reader wording of the "Key figures" regions.
+
+## Sign-in fits one laptop screen (2026-12-19, branch `fix/login-fit`)
+
+The sign-in page had 48 px of padding above it and grew to about 1,020 px, so it scrolled on every Mac. Now, on
+screens wider than 900 px, the page is centred vertically and needs no scroll. Nothing was removed.
+
+- Padding trimmed and the two panels centred in the window; the illustration shrinks on short windows.
+- Role cards, heading, form and judge bar spaced more tightly; Username and Password sit side by side.
+- A role with several demo accounts (Function Owner: five) lists them in a two-column grid of short rows
+  (function name and username; the full designation is in the tooltip).
+- The footer note moved under the illustration.
+
+Measured in Chromium at browser-window sizes for MacBook screens with the menu bar and browser toolbar taken off:
+
+| Window | No role | Function Owner | Store Manager |
+|---|---|---|---|
+| 1440 x 790 (13-inch, 1440 x 900 screen) | fits | fits | fits |
+| 1470 x 846 (13-inch Air, 1470 x 956 screen) | fits | fits | fits |
+| 1280 x 800 | fits | fits | fits |
+| 1280 x 690 (1280 x 800 screen, with toolbar) | fits | scrolls 86 px | fits |
+
+New test: `test_signin_fits_a_laptop_screen_without_scrolling_and_is_centred` (3 window sizes). Phones (900 px
+and under) keep the stacked layout and scroll as before. Unverified: Safari's toolbar height; zoom other than 100%.
