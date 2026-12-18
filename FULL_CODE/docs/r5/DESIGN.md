@@ -206,3 +206,94 @@ Duplicate groups) show the first demo account of that role and say so. Polish: t
 judge card beside the form; role cards and account rows are bordered cards with hover borders; sidebar pages are
 grouped under small headings; headers stack and tiles go two-up below 640 px; a 240 ms fade-in on headers and
 tiles, off under reduced motion.
+
+## Sign-in redesign (proposal, 2026-12-18, waiting for approval)
+
+Scope: the persona sign-in page only (`ENABLE_PERSONAS=1`). Auth, sessions, role enforcement, routes and
+storage stay as they are; with the flag off nothing changes.
+
+### What exists today
+
+- Route `/signin` (also the default page at `/` when signed out), rendered by `personas/ui/login.py` inside the
+  persona shell (`personas/ui/shell.py`). Sign-in goes through `PersonaStore.sign_in` / `sign_in_demo`
+  (scrypt, 8 h session, 30 min idle, 5 failures then 60 s lock). No password reset exists in the backend.
+- Problems confirmed in the code: `st.logo` runs before sign-in, so an empty sidebar shell appears; the role
+  cards are buttons that only filter the demo list; the judge card, the form and the demo list compete; the
+  demo list repeats the six roles; the "signed out" notice is a one-shot session flag that I will reproduce and
+  limit to a real sign-out in the same tab.
+
+### Decisions
+
+- **A. Where the login lives.** Keep `/signin` (no route renamed) and add `/login` as an alias to the same page;
+  signed-out visitors at `/` or at any page address see this page with no sidebar or app shell, and after
+  sign-in go to the address they asked for if their role may open it, otherwise to their role's landing page
+  (Executive overview, Regional brief, My store, My work queue, Call-centre desk, Admin console, Judge hub).
+  Sign-out returns here with "You are signed out." shown once. *Why:* additive, keeps every tested address
+  working, and a person never lands on a page they cannot use.
+- **B. The six roles.** A real radio-card group of all six roles (two columns of three on desktop, one column on
+  mobile), directly above the form in the same card; one selected at a time, arrow keys move the selection,
+  visible focus ring, selected state shown by a thicker accent border, a Phosphor check icon and the word
+  "Selected" for screen readers, not by colour alone. Built on Streamlit's native radio (keyboard and ARIA come
+  free) restyled as cards. *Why:* audience-first entry (Shopify, Uber) with Duolingo-style clear choice, and the
+  card now changes something the person can see.
+- **What a selection changes.** The form header cross-fades to "Signing in as <role>", with a one-line scope in
+  the IAM style ("Your store only", "All five regions", "One function across every region", "Call-centre tickets
+  only", "Everything, plus users and the audit log", "Your region only"). Function Owner shows its five
+  functions as chips (Store Ops, Supply Chain, Merchandising, Digital, HR), HR marked with a lock icon and
+  "privacy-restricted". The card is a hint, not a permission: the account's stored role decides the dashboard.
+  If they differ, the landing page shows one plain line: "You chose Store Manager; fo.hr is a Function Owner
+  account, so this is the Function Owner view." (No check before sign-in, so the page never reveals which
+  usernames exist.)
+- **C. Judge shortcut and demo accounts.** The judge shortcut becomes one slim secondary bar at the bottom of the
+  form card ("Judging? Sign in as the judge: every page and every role", one quiet button). Demo accounts
+  appear only for the selected role, inside the form card under a "Demo data only" label, each a single row
+  with one-click "Sign in" (or "Use" when one-click is off); the full duplicate list and the tooltips go.
+  *Why:* the real form stays primary and judges still reach everything in one click.
+- **D. Page order.** First: who this is for and the promise (left). Second: choose your role and sign in (one
+  card, right). Third: the role's demo account and the slim judge bar, inside that card, below the button.
+  Footer line on unverified feedback stays.
+
+### Layout (desktop 1440 px, 12-column grid, 24 px gutters)
+
+```
+| col 1-5: brand panel                       | col 7-12: sign-in card (max 520 px)            |
+|  logo mark + "Feedback Engine"            |  "Choose your role"                           |
+|  promise: "Store feedback, routed to the  |  [Executive ][Regional Mgr]                   |
+|   team that owns it, escalated when it is |  [Store Mgr ][Function Own]                   |
+|   a safety risk."                          |  [Call-centre][Admin      ]  (radio cards)    |
+|  trust line: "Every action is logged.     |  "Signing in as Store Manager" · scope line   |
+|   Each role sees only its scope."         |  Username / Password (show, caps-lock hint)   |
+|  three small facts (roles, audit, masking)|  [ Sign in ]  (full width, primary)           |
+|                                           |  Demo data only: sm.st-b1hrp   [Sign in]      |
+|                                           |  ── Judging? Sign in as the judge  [Open] ──  |
+```
+
+Brand panel is vertically centred, the card top-aligned to it; all inner spacing on an 8 px scale (8, 16, 24,
+32). Mobile (below 640 px): one column, brand panel shrinks to logo and promise, role cards one per row (radio
+list), form follows, judge bar last.
+
+### Interaction states
+
+| State | What the person sees |
+|---|---|
+| Default | No role preselected; header "Sign in"; scope line "Choose a role to see its scope and demo account"; form usable without choosing a role |
+| Role selected | Card shows check and accent border; header cross-fades (opacity and 4 px translate, 180 ms); scope line, chips (Function Owner) and that role's demo account(s) slide in (200 ms height and opacity) |
+| Typing | Show/hide password toggle; caps-lock hint under the password field when Caps Lock is on (small browser listener; if Streamlit cannot run it, listed as a gap) |
+| Inline validation | Empty username or password: message under that field, fades in (150 ms); nothing sent to the server |
+| Loading | Button label "Signing in" with a spinner, button disabled; press state scale 0.98 (120 ms) |
+| Error | "That username and password do not match an active account." under the form; never says which part |
+| Locked | "Too many attempts. Try again in N seconds." (server lock-out, unchanged) |
+| Signed out | "You are signed out." once, only after a real sign-out in this tab |
+| Session ended | "Your session ended, please sign in again." after expiry |
+| Forgot password | Not built: the backend has no reset. Shown as a gap, with the plain line "Forgot your password? Ask an admin to reset it" instead of a dead link |
+| Reduced motion | All transitions off; states still change instantly |
+
+Visual rules unchanged: IBM Plex Sans and Mono, Phosphor icons, no gradients, shadows, emojis, em dashes,
+Inter or Lucide; motion uses transform and opacity only, 120 to 250 ms.
+
+### Files
+
+New: `personas/ui/login_v2.py` (page), CSS in `personas/ui/kit.py` (additive block), Playwright tests in
+`tests/r5/e2e/test_login_redesign.py`. Minimal wiring: `personas/ui/shell.py` (no logo or sidebar while signed
+out, `/login` alias, mismatch note, render the new page). Not touched: `auth.py`, `store.py`, `policy.py`,
+`roles.py` (except reading labels), the existing dashboard, the detector and the submission files.
