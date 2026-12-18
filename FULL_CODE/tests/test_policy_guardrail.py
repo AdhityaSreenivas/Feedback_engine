@@ -1,6 +1,7 @@
 """Test Suites 5, 6 & 7: Safety guardrail, adversarial negation/quotes, and policy override."""
 
 from datetime import datetime
+
 from feedback_engine.config import load_configs
 from feedback_engine.contracts import Disposition, RawRecord, SeverityLevel, SourceChannel, VerificationStatus
 from feedback_engine.normalisation import normalize_record
@@ -36,7 +37,9 @@ def test_adversarial_policy_recall_and_negation_traps():
     for txt, expected_cat in must_trigger:
         alert = _eval(txt)
         assert alert.policy_flag is True, f"Missed policy hazard on: {txt!r}"
-        assert expected_cat in alert.matched_categories, f"Missing {expected_cat} in {alert.matched_categories} for {txt!r}"
+        assert expected_cat in alert.matched_categories, (
+            f"Missing {expected_cat} in {alert.matched_categories} for {txt!r}"
+        )
         assert alert.final_severity == SeverityLevel.HIGH
         assert alert.disposition == Disposition.HIGH_SAFETY_REVIEW
         assert alert.verification_status == VerificationStatus.UNVERIFIED
@@ -98,7 +101,10 @@ def test_guardrail_v2_scoped_negation_multilingual_and_ambiguous_disambiguation(
     # Trailing "and no caution sign" / "not repaired" / Tamil "warning illa" must NOT mute hazards
     for txt, dom in [
         ("Broken glass bottles scattered in aisle 4 with slippery wet floor and no caution sign", "physical_safety"),
-        ("Someone could get electric shock if that exposed wire by freezer 2 is not repaired immediately", "physical_safety"),
+        (
+            "Someone could get electric shock if that exposed wire by freezer 2 is not repaired immediately",
+            "physical_safety",
+        ),
         ("Biscuit la allergen warning illa peanut iruku baby ku allergic reaction vandhuchu", "allergens"),
         # Indic matra-safe Devanagari & Tamil scripts
         ("दुकान में चूहों और कॉकरोच की वजह से एक्सपायर्ड और सड़ा हुआ दूध बिक रहा है", "hygiene"),

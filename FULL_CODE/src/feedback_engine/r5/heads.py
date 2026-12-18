@@ -83,7 +83,7 @@ class R5Classifier:
     act_constant: float = 0.0
     text_to_issue: dict[str, str] = field(default_factory=dict)
 
-    # ------------------------------------------------------------------ helpers
+    # helpers
     def _issue_onehot(self, issue_ids) -> sp.csr_matrix:
         idx = {c: i for i, c in enumerate(self.taxonomy.ids)}
         rows = np.arange(len(issue_ids))
@@ -94,7 +94,7 @@ class R5Classifier:
         probs = [m.predict_proba(X) for m in self.issue_models]
         return np.mean(probs, axis=0)
 
-    # ------------------------------------------------------------------ fit
+    # fit
     def fit(self, train: pd.DataFrame, unlabelled: pd.DataFrame | None = None) -> R5Classifier:
         """``train``: feedback rows merged with labels plus an ``n_official_stores`` column."""
         cfg = self.config
@@ -156,7 +156,7 @@ class R5Classifier:
             self.act_constant = float(act[routable].mean()) if routable.any() else 0.0
         return self
 
-    # ------------------------------------------------------------------ predict
+    # predict
     def predict(self, rows: pd.DataFrame) -> pd.DataFrame:
         """``rows``: feedback rows with ``n_official_stores``. Returns predictions plus diagnostics."""
         cfg = self.config

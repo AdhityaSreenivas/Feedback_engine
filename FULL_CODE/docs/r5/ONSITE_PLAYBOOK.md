@@ -64,7 +64,7 @@ cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5/test_onsite_drills.py
 4. Run the test suite. If you changed a settings file on purpose,
    `test_committed_settings_files_equal_the_code_defaults` will fail. Either update the defaults in code to
    match (`detector/config.py`, `product/config.py`) or record the change in the README.
-5. Commit, rebuild the zip with `bash FULL_CODE/scripts/r5/make_zip.sh ZE2K26264`, and rehearse it with
+5. Commit, rebuild the zip with `bash FULL_CODE/scripts/r5/make_zip.sh ZE26R13_RT05`, and rehearse it with
    `rehearse_zip.py` (see the README).
 
 ## What the drills do not prove

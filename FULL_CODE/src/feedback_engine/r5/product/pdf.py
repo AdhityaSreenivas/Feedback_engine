@@ -85,7 +85,7 @@ def _section(n: int, title: str, note: str = "") -> Paragraph:
     return Paragraph(f'<font color="#c2410c">{n}</font>   {_e(title)}{extra}', SECTION)
 
 
-# ---------------------------------------------------------------------------------------------- charts
+# charts
 def _label(d: Drawing, x: float, y: float, text: str, anchor: str = "start", size: float = 5.6, color=INK3) -> None:
     d.add(String(x, y, pdf_text(text), fontName="Helvetica", fontSize=size, fillColor=color, textAnchor=anchor))
 
@@ -195,7 +195,7 @@ def region_history(records: pd.DataFrame, week_start: str, weeks: int = 8) -> pd
     )
 
 
-# ------------------------------------------------------------------------------------------- layout
+# layout
 _NO_PAD = [
     ("VALIGN", (0, 0), (-1, -1), "TOP"),
     ("LEFTPADDING", (0, 0), (-1, -1), 0),

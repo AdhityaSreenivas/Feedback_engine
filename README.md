@@ -1,10 +1,71 @@
 # Feedback Engine: RT-05 Voice of Store
 
-Feedback Engine turns noisy store feedback (app reviews, online reviews, call-centre tickets and staff
-shift notes) into labelled, routed issues, one-page regional briefs, and early warnings of problems that
-are starting at a single store. This repository is our submission for **RT-05 (R5): Voice of Store**.
+**Turn store chatter into a weekly action list.** Feedback Engine reads noisy, multilingual store feedback
+(app reviews, online reviews, call-centre tickets and staff shift notes, in English, Hinglish and
+transliterated Indian languages), labels every record, routes it to the team that owns it, escalates safety
+risks, writes a one-page brief per region, and flags a problem at one store before it spreads.
+Team ZE26R13's submission for **ZENITH'26 RT-05 (R5): Voice of Store**.
 
-> **Status: all six build phases are complete. Team ZE2K26264.** The classifier, the weekly
+`python 3.11` · `pandas` · `scikit-learn` · `scipy` · `streamlit` · `offline: no network, no downloaded model, no GPU`
+
+![Home page of the Feedback Engine dashboard](FULL_CODE/docs/r5/screenshots/home.png)
+
+## At a glance
+
+| | |
+|---|---|
+| **Input** | 39,769 feedback records, 4 channels, 60 stores, 5 regions, 26 weeks (organiser data, not in git) |
+| **Classify** | Issue type (33 classes), severity and actionable for every record: TF-IDF + linear ensemble, taxonomy severity floors |
+| **Detect** | A causal weekly detector flags a store-level issue that is starting (at most 3 flags a week, 2+ evidence records each) |
+| **Act** | Owner team and P1/P2/P3 escalation for every issue; one-page PDF brief per region; P1 safety review queue |
+| **Use** | Dashboard with role-based sign-in: Executive, Regional Manager, Store Manager, Function Owner, Call-Centre Supervisor, Admin, plus one judge account that sees everything |
+| **Results** | Classification 0.942 on locked weeks (estimated; organiser baseline 0.581 on the same rows) · public `evaluate.py` primary 0.800 (verified, in-sample) · public incident flagged one week before the naive rule (verified) · hidden-split score unknown |
+
+### Try it in two minutes
+
+```bash
+python3.11 -m venv .venv && .venv/bin/pip install -e "FULL_CODE[dev,dashboard]"
+# put the six organiser CSVs in data/ (see "Data placement" below), then:
+ENABLE_PERSONAS=1 ENABLE_DEMO_LOGIN=1 .venv/bin/streamlit run FULL_CODE/r5_app.py
+```
+
+On the sign-in page pick **Sign in as the judge** (every page) or choose a role and its demo account. Without
+`ENABLE_PERSONAS` the dashboard opens directly with no sign-in.
+
+| Sign-in | Operational overview |
+|---|---|
+| ![Sign-in page with six role cards](FULL_CODE/docs/r5/screenshots/signin.png) | ![Operational overview with filters, figures and weekly charts](FULL_CODE/docs/r5/screenshots/overview.png) |
+
+## How it works
+
+```
+ data/feedback.csv ─┐
+ issue_taxonomy.csv ├─► io + weeks ──► features (TF-IDF word + char)
+ store_master.csv   │   (calendar      │
+ week_calendar.csv ─┘    weeks)        ▼
+                                  classifier heads ─────────────► submission/R5_predictions.csv
+                                  issue · severity (+ taxonomy        (every record: issue type,
+                                  floors) · actionable                 severity, actionable)
+                                       │
+                                       ▼
+ FULL_CODE/detect.py ──► weekly causal detector (only data up to each week's Sunday)
+   --as-of WEEK          store × issue counts vs footfall-adjusted expectation, ramp,
+                         evidence gate (≥2 records), min score, ≤3 flags ─► submission/R5_emerging_flags.csv
+                                       │
+                                       ▼
+                         routing + escalation (owner team and P1/P2/P3 from the taxonomy)
+                                       │
+               ┌───────────────────────┼─────────────────────────┐
+               ▼                       ▼                         ▼
+     one-page PDF brief per     Streamlit dashboard          incident association
+     region (top 5, quotes,     (role-based sign-in,         (same incident across
+     stores, trend arrows)      P1 safety queue, lab)        channels; no row removed)
+```
+
+Scoring is the organiser's untouched `FULL_CODE/reference/r5_pack/evaluate.py`
+(`0.6 × classification + 0.4 × lead time`).
+
+> **Status: all six build phases are complete. Team ZE26R13.** The classifier, the weekly
 > emerging-issue detector, the five one-page regional briefs, the RT-05 dashboard and the incident
 > association are built and tested. The three graded files are in `submission/`. The submission zip is
 > built locally from a fresh clone and rehearsed offline; it has **not** been uploaded. Section 9 says, for
@@ -70,9 +131,9 @@ and the demo.
 | Submission validators | Check predictions, flags and the detector command exactly as the evaluator does, plus stricter checks | **Built** (`r5/submission.py`) |
 | Classifier | TF-IDF features; issue ensemble (LR + calibrated SVM + Complement NB); severity model + taxonomy floors; actionable rules + specificity model | **Built** (`r5/features.py`, `heads.py`; [model card](FULL_CODE/docs/r5/MODEL_CARD.md)) |
 | Weekly detector | Footfall-adjusted expected counts shrunk to each store's history, a ramp term, soft chain-wide context, evidence gating, a minimum score, at most 3 flags a week | **Built** (`r5/detector/`, `FULL_CODE/detect.py`) |
-| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and an 8-page Streamlit dashboard; P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
+| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and a Streamlit dashboard (16 analysis pages, plus 10 role pages when sign-in is on); P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
 | Incident association | Links records that look like the same incident (exact repeat, probable cross-channel copy, possible same incident) into cards; never removes a row | **Built** (`r5/product/association.py`) |
-| Packaging | Builds `ZE2K26264_R5.zip` from a fresh clone and rehearses it offline with the untouched evaluator | **Built** (`FULL_CODE/scripts/r5/make_zip.sh`, `rehearse_zip.py`) |
+| Packaging | Builds `ZE26R13_RT05.zip` from a fresh clone and rehearses it offline with the untouched evaluator | **Built** (`FULL_CODE/scripts/r5/make_zip.sh`, `rehearse_zip.py`) |
 
 The full design, with its reasoning, is in
 [FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md).
@@ -88,7 +149,7 @@ The full design, with its reasoning, is in
 | 4. Product | Regional briefs, dashboard pages, safety review queue, incident association | Done |
 | 5. Package | README accuracy review (every command re-run from a fresh clone), zip from a fresh clone, offline zip rehearsal, demo script, judge Q&A | Done |
 | 6. On-site | Settings files for the detector and briefs; six config-only drills with tests; on-site playbook | Done |
-| 7. Multi-user | Role-based sign-in, six persona dashboards and a judge demo account, behind `ENABLE_PERSONAS` (off by default) | Done on branch `feat/role-personas`; see `FULL_CODE/REPORT.md` |
+| 7. Multi-user | Role-based sign-in, six persona dashboards and a judge demo account, behind `ENABLE_PERSONAS` (off by default) | Done, in `main`; see `FULL_CODE/REPORT.md` |
 
 ## 4. Tech stack
 
@@ -98,7 +159,10 @@ The full design, with its reasoning, is in
 - Classifier: scikit-learn (TF-IDF, logistic regression, LinearSVC, Complement NB); detector tail
   probabilities: scipy
 - Pre-R5 system (kept in `FULL_CODE/`): polars, duckdb, pydantic, LightGBM, ReportLab PDFs, Streamlit
-- Tests: pytest; CI: GitHub Actions (`.github/workflows/ci.yml`)
+- Dashboard: Streamlit 1.68, Altair charts, IBM Plex type and Phosphor icons; role-based sign-in with salted
+  password hashes and server-side sessions
+- Storage: SQLite (users, sessions, statuses, reviews, audit log) in a local workspace folder
+- Tests: pytest, Playwright browser tests with an axe accessibility scan; CI: GitHub Actions (`.github/workflows/ci.yml`)
 
 ## 5. Repository layout
 
@@ -141,7 +205,7 @@ python3.11 -m venv .venv
 ```
 
 ```bash
-.venv/bin/python -m pip install -e "FULL_CODE[dev,dashboard]"
+.venv/bin/python -m pip install -e "FULL_CODE[dev,dashboard]"   # or exact versions: -r FULL_CODE/requirements.txt
 ```
 
 The virtual environment lives at the repository root; `FULL_CODE/Makefile` and
@@ -367,13 +431,13 @@ Novel-text bench (Phase 3.1; the held-out step refuses to run again once its res
 
 ### Building the submission zip
 
-From the repository root, with our team id `ZE2K26264`. The script
+From the repository root, with our zip name `ZE26R13_RT05`. The script
 clones the repository into a temporary folder, checks out `main` (or the ref given as the second
 argument) and zips only the tracked `README.md`, `.gitignore`, `submission/` and `FULL_CODE/`, so `.git/`,
-`.github/`, `data/` and `.venv/` stay out. It writes `dist/ZE2K26264_R5.zip` and uploads nothing.
+`.github/`, `data/` and `.venv/` stay out. It writes `dist/ZE26R13_RT05.zip` and uploads nothing.
 
 ```bash
-bash FULL_CODE/scripts/r5/make_zip.sh ZE2K26264
+bash FULL_CODE/scripts/r5/make_zip.sh ZE26R13_RT05
 ```
 
 Rehearse the organisers' check on that zip (about 6 minutes). It unzips into a temporary folder, copies
@@ -382,7 +446,7 @@ the unzipped top folder for every calendar week with the network blocked, checks
 the submitted file, and runs the untouched `evaluate.py`. The report is written next to the zip.
 
 ```bash
-.venv/bin/python FULL_CODE/scripts/r5/rehearse_zip.py dist/ZE2K26264_R5.zip --data data
+.venv/bin/python FULL_CODE/scripts/r5/rehearse_zip.py dist/ZE26R13_RT05.zip --data data
 ```
 
 ### Demo
@@ -466,7 +530,7 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 | Incident association, injected cross-channel copies | 88.4% of 829 known copy pairs linked as probable or exact. 76.3% of probable or exact links touching an injected record were true copy pairs; most of the rest link two different injected customers whose texts were paraphrased from the same source text | `experiments/r5/phase4/association_bench.json` |
 | Detector runtime | 10.9 s per week on average, 15.4 s at most (limit 10 minutes) | `experiments/r5/phase3/cli_run_log.json` |
 | `submission/R5_emerging_flags.csv` | 66 flags over 26 weeks (none in week 1, which has no history; at most 3 a week, fewer in quiet weeks since the minimum score of 4.0); equals the command run week by week | `tests/r5/test_detector_cli.py` |
-| Submission zip rehearsal | `ZE2K26264_R5.zip` (top level only `README.md`, `.gitignore`, `submission/`, `FULL_CODE/`): detector command run from the unzipped folder for all 26 weeks with the network blocked and imports pinned to the unzipped code; rebuilt flags **identical** to the submitted file; the predictions file also rebuilt byte for byte; untouched `evaluate.py` exits cleanly with the same scores as above | `rehearse_zip.py` (report written next to the zip) |
+| Submission zip rehearsal | `ZE26R13_RT05.zip` (top level only `README.md`, `.gitignore`, `submission/`, `FULL_CODE/`): detector command run from the unzipped folder for all 26 weeks with the network blocked and imports pinned to the unzipped code; rebuilt flags **identical** to the submitted file; the predictions file also rebuilt byte for byte; untouched `evaluate.py` exits cleanly with the same scores as above | `rehearse_zip.py` (report written next to the zip) |
 | README commands | Every command in sections 6 and 7 re-run from a fresh clone on 2026-12-18 after the documented setup (venv and install: 30 s). All exited 0. Classifier selection, `final` and `make_flags.py` rewrote `R5_predictions.csv` and `R5_emerging_flags.csv` **byte for byte**; both detector benches reproduced their committed results (only timing fields differ); the baseline reproduced 0.4808; the held-out steps refused to run again, as designed | Phase 5 note in the [build plan](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md) |
 | Test suite | 274 tests (138 RT-05, 136 legacy). Development environment (with the optional `[muril]` extra and the organiser pack folder beside the repository), on the integrated `main` of 2026-12-18: **274 passed, 0 skipped**. The earlier fresh-clone README-install result (229 passed, 8 skipped, when the suite had 237 tests) has not been re-run for the 37 new dashboard tests; without `[muril]` the 7 legacy PyTorch tests skip, and without the organiser pack folder the sample-predictions check skips | `pytest -q -rs` from `FULL_CODE/` |
 

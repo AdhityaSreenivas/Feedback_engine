@@ -13,12 +13,12 @@ so they are never mistaken for official organiser taxonomy categories.
 from __future__ import annotations
 
 import argparse
+import json
+import random
 from collections import Counter
 from datetime import datetime, timedelta
-import json
 from pathlib import Path
-import random
-from typing import Any, Optional
+from typing import Any
 
 import polars as pl
 import yaml
@@ -33,7 +33,12 @@ _BASE_SNIPPETS: list[tuple[str, SourceChannel, str, str]] = [
     ("Freezer unit #2 running warm at +9C and milk spoiled", SourceChannel.STAFF_WHATSAPP, "en", "HIGH"),
     ("frzr #3 grm ho rha h 😡 ice cream melted fast", SourceChannel.ONLINE_REVIEW, "hi_en", "HIGH"),
     ("குளிர்சாதன பெட்டி வேலை செய்யவில்லை பால் கெட்டுவிட்டது", SourceChannel.APP_RATING, "ta", "HIGH"),
-    ("Thank you for calling Retail Care. Caller: chiller temp high dairy soft", SourceChannel.CALL_TRANSCRIPT, "en", "HIGH"),
+    (
+        "Thank you for calling Retail Care. Caller: chiller temp high dairy soft",
+        SourceChannel.CALL_TRANSCRIPT,
+        "en",
+        "HIGH",
+    ),
     ("POS scanner failed twice on UPI QR checkout queue delayed", SourceChannel.APP_RATING, "en", "MEDIUM"),
     ("काउंटर पर यूपीआई पेमेंट बार बार फेल हो रहा है", SourceChannel.ONLINE_REVIEW, "hi", "MEDIUM"),
     ("pos machine hang hotoy card swipe fail zhala counter 1", SourceChannel.STAFF_WHATSAPP, "mr_en", "MEDIUM"),
@@ -169,7 +174,7 @@ def build_scale_dataset(
     inject_incidents: bool = False,
     include_invalid_rows: bool = False,
     force_placeholder_ids: bool = False,
-    base_cfg: Optional[EngineConfig] = None,
+    base_cfg: EngineConfig | None = None,
 ) -> dict[str, Any]:
     """Deterministically generate a scale dataset of `n_records` raw records plus config & labels.
 
@@ -181,7 +186,9 @@ def build_scale_dataset(
     cfg0 = base_cfg or load_configs("configs")
     cfg = build_scale_config(cfg0, n_categories, force_placeholder_ids=force_placeholder_ids)
     cat_ids = [str(item["id"]) for item in cfg.taxonomy["issue_types"]]
-    cat_sevs = {str(item["id"]): str(item.get("default_severity_prior", "MEDIUM")) for item in cfg.taxonomy["issue_types"]}
+    cat_sevs = {
+        str(item["id"]): str(item.get("default_severity_prior", "MEDIUM")) for item in cfg.taxonomy["issue_types"]
+    }
 
     rng = random.Random(seed)
     stores = build_synthetic_stores(n_stores, seed=seed)
@@ -223,10 +230,10 @@ def build_scale_dataset(
         issue_type: str,
         severity: str,
         actionable: int,
-        rating: Optional[float],
-        reporter_id: Optional[str],
-        message_id: Optional[str],
-        copy_provenance_id: Optional[str] = None,
+        rating: float | None,
+        reporter_id: str | None,
+        message_id: str | None,
+        copy_provenance_id: str | None = None,
         category_tag: str = "background",
     ) -> RawRecord:
         nonlocal idx_seq
@@ -334,7 +341,11 @@ def build_scale_dataset(
     for k in range(n_cross_copies):
         src = anchor_pool[(k * 3) % len(anchor_pool)]
         src_lbl = labels[(k * 3) % len(anchor_pool)]
-        other_ch = SourceChannel.CALL_TRANSCRIPT if src.source_channel != SourceChannel.CALL_TRANSCRIPT else SourceChannel.STAFF_WHATSAPP
+        other_ch = (
+            SourceChannel.CALL_TRANSCRIPT
+            if src.source_channel != SourceChannel.CALL_TRANSCRIPT
+            else SourceChannel.STAFF_WHATSAPP
+        )
         _emit_valid(
             store_id=src.store_id,
             channel=other_ch,

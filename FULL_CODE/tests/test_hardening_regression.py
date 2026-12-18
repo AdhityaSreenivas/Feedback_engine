@@ -1,8 +1,8 @@
 """Hardening regression tests for disk formats, LightGBM, WeakRuleRegistry, guards, and disabled stubs."""
 
 from datetime import datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
+
 import polars as pl
 import pytest
 
@@ -331,7 +331,10 @@ def test_multiple_testing_family_complete_and_unmapped_category_rejected(tmp_pat
     base_cfg = load_configs("configs")
     tax_30 = {
         **base_cfg.taxonomy,
-        "issue_types": [{"id": f"Issue_Cat_{i:02d}", "description": f"Cat {i}", "default_severity_prior": "MEDIUM"} for i in range(1, 31)],
+        "issue_types": [
+            {"id": f"Issue_Cat_{i:02d}", "description": f"Cat {i}", "default_severity_prior": "MEDIUM"}
+            for i in range(1, 31)
+        ],
     }
     stats_fast = {
         **base_cfg.stats,
@@ -409,7 +412,9 @@ def test_multiple_testing_family_complete_and_unmapped_category_rejected(tmp_pat
         )
         for k in range(12)
     ]
-    res_b = run_level1_pipeline(recs_base + extra_cur, stores, cfg30, model_bundle=bundle30, output_dir=tmp_path / "run_b")
+    res_b = run_level1_pipeline(
+        recs_base + extra_cur, stores, cfg30, model_bundle=bundle30, output_dir=tmp_path / "run_b"
+    )
     assert res_b["n_anomaly_hypotheses"] == 300
     assert {("ST-09", "Issue_Cat_29")} <= {(s.store_id, s.issue_type) for s in res_b["anomaly_signals"]}
 

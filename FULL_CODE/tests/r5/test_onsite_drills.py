@@ -57,7 +57,7 @@ def _submitted():
     return pred, flags
 
 
-# ------------------------------------------------------------------ settings files equal the defaults
+# settings files equal the defaults
 def test_committed_settings_files_equal_the_code_defaults():
     """Until someone edits them on site, the settings files change nothing (scores stay as submitted)."""
     assert detector_settings() == DetectorConfig()
@@ -78,7 +78,7 @@ def test_settings_typos_and_wrong_types_are_errors(tmp_path):
     assert load_settings(DetectorConfig, tmp_path / "missing.json") == DetectorConfig()
 
 
-# ------------------------------------------------------------------ drill 1: a new issue category
+# drill 1: a new issue category
 def test_drill_new_issue_category(r5_data_dir, tmp_path):
     """Add IT31 to issue_taxonomy.csv and give it labelled examples: it is predicted, routed and validated."""
     d = _copy_data(r5_data_dir, tmp_path / "data")
@@ -113,7 +113,7 @@ def test_drill_new_issue_category(r5_data_dir, tmp_path):
     assert (routed.loc[routed["issue_type_id"] == "IT31", "issue_type"] == "Trolley / basket shortage").all()
 
 
-# ------------------------------------------------------------------ drill 2: owner or severity floor
+# drill 2: owner or severity floor
 def test_drill_change_owner_and_severity_floor(r5_data_dir, tmp_path):
     d = _copy_data(r5_data_dir, tmp_path / "data")
     tax = pd.read_csv(d / "issue_taxonomy.csv", **CSV)
@@ -135,7 +135,7 @@ def test_drill_change_owner_and_severity_floor(r5_data_dir, tmp_path):
     assert len(res.flags) <= DetectorConfig().max_flags_per_week
 
 
-# ------------------------------------------------------------------ drill 3: flag budget, evidence threshold
+# drill 3: flag budget, evidence threshold
 def test_drill_flag_budget_and_evidence_threshold(r5_data_dir, tmp_path):
     settings = tmp_path / "detector.json"
     settings.write_text(json.dumps({"max_flags_per_week": 1, "evidence_min_confidence": 0.7, "min_evidence": 3}))
@@ -150,7 +150,7 @@ def test_drill_flag_budget_and_evidence_threshold(r5_data_dir, tmp_path):
             assert len(ids.split(";")) >= 3
 
 
-# ------------------------------------------------------------------ drill 4: a new channel
+# drill 4: a new channel
 def test_drill_new_channel_value(r5_data_dir, tmp_path):
     d = _copy_data(r5_data_dir, tmp_path / "data")
     fb = pd.read_csv(d / "feedback.csv", **CSV)
@@ -168,7 +168,7 @@ def test_drill_new_channel_value(r5_data_dir, tmp_path):
     assert len(view.association.record_state) == len(view.records)
 
 
-# ------------------------------------------------------------------ drill 5: a new store in a new region
+# drill 5: a new store in a new region
 def test_drill_new_store_and_region(r5_data_dir, tmp_path):
     d = _copy_data(r5_data_dir, tmp_path / "data")
     stores = pd.read_csv(d / "store_master.csv", **CSV)
@@ -194,7 +194,7 @@ def test_drill_new_store_and_region(r5_data_dir, tmp_path):
     assert render_region_pdf(view, "Pune Metro", tmp_path / "brief.pdf") == 1
 
 
-# ------------------------------------------------------------------ drill 6: brief top-N and quotes
+# drill 6: brief top-N and quotes
 def test_drill_brief_top_n(r5_data_dir, tmp_path):
     settings = tmp_path / "product.json"
     settings.write_text(json.dumps({"top_n": 3, "quotes_per_issue": 1, "trend_up": 0.5}))

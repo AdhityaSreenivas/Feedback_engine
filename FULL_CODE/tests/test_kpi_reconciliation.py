@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from feedback_engine.config import load_configs
 from feedback_engine.contracts import Disposition
@@ -77,10 +77,7 @@ def _assert_workspace_reconciles(ws: DashboardWorkspace, cfg) -> None:
 
     # 5. Escalation groups / alerts partition across Overview, Weekly Brief, Team Queues, and Regional PDFs
     total_escs = (
-        ov["high_safety_reviews"]
-        + ov["operational_escalations"]
-        + ov["watchlist_issues"]
-        + ov["suppressed_groups"]
+        ov["high_safety_reviews"] + ov["operational_escalations"] + ov["watchlist_issues"] + ov["suppressed_groups"]
     )
     assert total_escs == len(ws.escalations)
     assert len(brief) == len(ws.escalations) - ov["suppressed_groups"]

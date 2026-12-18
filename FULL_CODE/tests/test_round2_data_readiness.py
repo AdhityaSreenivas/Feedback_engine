@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime, timedelta
 import json
-from pathlib import Path
 import subprocess
 import sys
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import polars as pl
 import pytest
@@ -49,11 +49,47 @@ def test_round2_validator_accepts_valid_data_and_reports_quality(tmp_path):
     )
     fb_path = _write_csv(
         tmp_path / "feedback.csv",
-        ["record_id", "source_channel", "store_id", "timestamp", "raw_text", "language", "issue_type", "provenance_tag"],
         [
-            ["R1", "WhatsApp", "S-01", "2026-11-10T09:00:00Z", "Freezer 1 warm +9C", "hinglish", "Cold_Chain_Failure", "ORGANISER_ROUND2"],
-            ["R2", "online_review", "S-02", "2026-11-11 10:30:00", "   ", "en", "General_Praise_Noise", "ORGANISER_ROUND2"],
-            ["", "call_centre", "S-01", "2026-11-12T14:00:00", "UPI down at counter 2", "hi", "Billing_POS_Failure", "ORGANISER_ROUND2"],
+            "record_id",
+            "source_channel",
+            "store_id",
+            "timestamp",
+            "raw_text",
+            "language",
+            "issue_type",
+            "provenance_tag",
+        ],
+        [
+            [
+                "R1",
+                "WhatsApp",
+                "S-01",
+                "2026-11-10T09:00:00Z",
+                "Freezer 1 warm +9C",
+                "hinglish",
+                "Cold_Chain_Failure",
+                "ORGANISER_ROUND2",
+            ],
+            [
+                "R2",
+                "online_review",
+                "S-02",
+                "2026-11-11 10:30:00",
+                "   ",
+                "en",
+                "General_Praise_Noise",
+                "ORGANISER_ROUND2",
+            ],
+            [
+                "",
+                "call_centre",
+                "S-01",
+                "2026-11-12T14:00:00",
+                "UPI down at counter 2",
+                "hi",
+                "Billing_POS_Failure",
+                "ORGANISER_ROUND2",
+            ],
         ],
     )
 
@@ -79,31 +115,75 @@ def test_round2_validator_handles_missing_columns_bad_timestamps_unknown_stores_
     fb_missing_col = _write_csv(tmp_path / "missing_col.csv", ["store_id", "raw_text"], [["S-01", "hello"]])
     r_miss = validate_round2_dataset(feedback_path=fb_missing_col, store_master_path=st_good, cfg=cfg)
     assert r_miss.report["readiness_status"] == "FAILED_VALIDATION"
-    assert set(r_miss.report["schema_validation"]["feedback_missing_required_columns"]) == {"source_channel", "timestamp"}
+    assert set(r_miss.report["schema_validation"]["feedback_missing_required_columns"]) == {
+        "source_channel",
+        "timestamp",
+    }
 
     # 2. Row-level failures accumulated cleanly without crashing or hiding errors
     fb_bad = _write_csv(
         tmp_path / "bad_rows.csv",
         ["record_id", "source_channel", "store_id", "timestamp", "raw_text", "issue_type", "provenance_tag"],
         [
-            ["OK-1", "app_rating", "S-01", "2026-11-10T10:00:00", "Valid record", "Billing_POS_Failure", "ORGANISER_ROUND2"],
+            [
+                "OK-1",
+                "app_rating",
+                "S-01",
+                "2026-11-10T10:00:00",
+                "Valid record",
+                "Billing_POS_Failure",
+                "ORGANISER_ROUND2",
+            ],
             ["BAD-TS", "app_rating", "S-01", "not-a-timestamp", "Bad date", "Billing_POS_Failure", "ORGANISER_ROUND2"],
-            ["BAD-ST", "app_rating", "S-UNKNOWN", "2026-11-10T11:00:00", "Unknown store", "Billing_POS_Failure", "ORGANISER_ROUND2"],
-            ["BAD-CAT", "app_rating", "S-01", "2026-11-10T12:00:00", "Unexpected label", "Made_Up_Issue", "ORGANISER_ROUND2"],
-            ["OK-1", "app_rating", "S-01", "2026-11-10T13:00:00", "Duplicate ID", "Billing_POS_Failure", "ORGANISER_ROUND2"],
+            [
+                "BAD-ST",
+                "app_rating",
+                "S-UNKNOWN",
+                "2026-11-10T11:00:00",
+                "Unknown store",
+                "Billing_POS_Failure",
+                "ORGANISER_ROUND2",
+            ],
+            [
+                "BAD-CAT",
+                "app_rating",
+                "S-01",
+                "2026-11-10T12:00:00",
+                "Unexpected label",
+                "Made_Up_Issue",
+                "ORGANISER_ROUND2",
+            ],
+            [
+                "OK-1",
+                "app_rating",
+                "S-01",
+                "2026-11-10T13:00:00",
+                "Duplicate ID",
+                "Billing_POS_Failure",
+                "ORGANISER_ROUND2",
+            ],
             ["   ", "app_rating", "S-01", "2026-11-10T14:00:00", "   ", "General_Praise_Noise", "ORGANISER_ROUND2"],
         ],
     )
     r_bad = validate_round2_dataset(feedback_path=fb_bad, store_master_path=st_good, cfg=cfg)
     assert r_bad.report["readiness_status"] == "FAILED_VALIDATION"
     codes = {f["code"] for f in r_bad.report["findings_sample"]}
-    assert {"INVALID_TIMESTAMP", "UNKNOWN_STORE_ID", "UNEXPECTED_TAXONOMY_CATEGORY", "DUPLICATE_RECORD_ID", "INVALID_IDENTIFIER", "EMPTY_RAW_TEXT"} <= codes
+    assert {
+        "INVALID_TIMESTAMP",
+        "UNKNOWN_STORE_ID",
+        "UNEXPECTED_TAXONOMY_CATEGORY",
+        "DUPLICATE_RECORD_ID",
+        "INVALID_IDENTIFIER",
+        "EMPTY_RAW_TEXT",
+    } <= codes
     assert len(r_bad.valid_records) == 1  # Only OK-1 passed cleanly
 
 
 def test_synthetic_and_real_provenance_separation():
     assert validate_provenance_separation(["ORGANISER_ROUND2", "HUMAN_REVIEWED"])["contains_synthetic"] is False
-    assert validate_provenance_separation(["SYNTHETIC_DEMO_ONLY"], allow_synthetic_only=True)["contains_synthetic"] is True
+    assert (
+        validate_provenance_separation(["SYNTHETIC_DEMO_ONLY"], allow_synthetic_only=True)["contains_synthetic"] is True
+    )
 
     with pytest.raises(ValueError, match="Synthetic provenance rejected"):
         validate_provenance_separation(["SYNTHETIC_DEV_ONLY"], allow_synthetic_only=False)
@@ -170,29 +250,63 @@ def test_annotation_export_import_disagreement_adjudication_and_eval_ready(tmp_p
         rows = list(csv.DictReader(fh))
 
     # REC-A: full agreement
-    rows[0].update({
-        "annotator_1_id": "ANN-01", "annotator_1_timestamp": "2026-11-05T10:00:00",
-        "annotator_1_issue": "Cold_Chain_Failure", "annotator_1_severity": "HIGH", "annotator_1_actionable": "1", "annotator_1_policy_sensitive": "false",
-        "annotator_2_id": "ANN-02", "annotator_2_timestamp": "2026-11-05T11:00:00",
-        "annotator_2_issue": "Cold_Chain_Failure", "annotator_2_severity": "HIGH", "annotator_2_actionable": "1", "annotator_2_policy_sensitive": "false",
-    })
+    rows[0].update(
+        {
+            "annotator_1_id": "ANN-01",
+            "annotator_1_timestamp": "2026-11-05T10:00:00",
+            "annotator_1_issue": "Cold_Chain_Failure",
+            "annotator_1_severity": "HIGH",
+            "annotator_1_actionable": "1",
+            "annotator_1_policy_sensitive": "false",
+            "annotator_2_id": "ANN-02",
+            "annotator_2_timestamp": "2026-11-05T11:00:00",
+            "annotator_2_issue": "Cold_Chain_Failure",
+            "annotator_2_severity": "HIGH",
+            "annotator_2_actionable": "1",
+            "annotator_2_policy_sensitive": "false",
+        }
+    )
     # REC-B: unresolved disagreement on issue_type & policy_sensitive
-    rows[1].update({
-        "annotator_1_id": "ANN-01", "annotator_1_timestamp": "2026-11-05T10:05:00",
-        "annotator_1_issue": "Food_Safety_Allergen", "annotator_1_severity": "HIGH", "annotator_1_actionable": "1", "annotator_1_policy_sensitive": "true",
-        "annotator_2_id": "ANN-02", "annotator_2_timestamp": "2026-11-05T11:05:00",
-        "annotator_2_issue": "Delivery_Packaging_Damage", "annotator_2_severity": "HIGH", "annotator_2_actionable": "1", "annotator_2_policy_sensitive": "false",
-    })
+    rows[1].update(
+        {
+            "annotator_1_id": "ANN-01",
+            "annotator_1_timestamp": "2026-11-05T10:05:00",
+            "annotator_1_issue": "Food_Safety_Allergen",
+            "annotator_1_severity": "HIGH",
+            "annotator_1_actionable": "1",
+            "annotator_1_policy_sensitive": "true",
+            "annotator_2_id": "ANN-02",
+            "annotator_2_timestamp": "2026-11-05T11:05:00",
+            "annotator_2_issue": "Delivery_Packaging_Damage",
+            "annotator_2_severity": "HIGH",
+            "annotator_2_actionable": "1",
+            "annotator_2_policy_sensitive": "false",
+        }
+    )
     # REC-C: disagreed then adjudicated
-    rows[2].update({
-        "annotator_1_id": "ANN-01", "annotator_1_timestamp": "2026-11-05T10:10:00",
-        "annotator_1_issue": "App_Digital_Ordering", "annotator_1_severity": "MEDIUM", "annotator_1_actionable": "1", "annotator_1_policy_sensitive": "false",
-        "annotator_2_id": "ANN-02", "annotator_2_timestamp": "2026-11-05T11:10:00",
-        "annotator_2_issue": "Billing_POS_Failure", "annotator_2_severity": "MEDIUM", "annotator_2_actionable": "1", "annotator_2_policy_sensitive": "false",
-        "adjudicator_id": "LEAD-01", "adjudication_timestamp": "2026-11-06T09:00:00",
-        "adjudicator_issue": "App_Digital_Ordering", "adjudicator_severity": "MEDIUM", "adjudicator_actionable": "1", "adjudicator_policy_sensitive": "false",
-        "adjudication_notes": "Mobile app checkout screen crash",
-    })
+    rows[2].update(
+        {
+            "annotator_1_id": "ANN-01",
+            "annotator_1_timestamp": "2026-11-05T10:10:00",
+            "annotator_1_issue": "App_Digital_Ordering",
+            "annotator_1_severity": "MEDIUM",
+            "annotator_1_actionable": "1",
+            "annotator_1_policy_sensitive": "false",
+            "annotator_2_id": "ANN-02",
+            "annotator_2_timestamp": "2026-11-05T11:10:00",
+            "annotator_2_issue": "Billing_POS_Failure",
+            "annotator_2_severity": "MEDIUM",
+            "annotator_2_actionable": "1",
+            "annotator_2_policy_sensitive": "false",
+            "adjudicator_id": "LEAD-01",
+            "adjudication_timestamp": "2026-11-06T09:00:00",
+            "adjudicator_issue": "App_Digital_Ordering",
+            "adjudicator_severity": "MEDIUM",
+            "adjudicator_actionable": "1",
+            "adjudicator_policy_sensitive": "false",
+            "adjudication_notes": "Mobile app checkout screen crash",
+        }
+    )
 
     ann_pending = tmp_path / "ann_pending.csv"
     with ann_pending.open("w", newline="", encoding="utf-8") as fh:
@@ -218,11 +332,17 @@ def test_annotation_export_import_disagreement_adjudication_and_eval_ready(tmp_p
         )
 
     # Complete adjudication on REC-B -> succeeds cleanly
-    rows[1].update({
-        "adjudicator_id": "LEAD-01", "adjudication_timestamp": "2026-11-06T09:05:00",
-        "adjudicator_issue": "Food_Safety_Allergen", "adjudicator_severity": "HIGH", "adjudicator_actionable": "1", "adjudicator_policy_sensitive": "true",
-        "adjudication_notes": "Confirmed nut allergen presence",
-    })
+    rows[1].update(
+        {
+            "adjudicator_id": "LEAD-01",
+            "adjudication_timestamp": "2026-11-06T09:05:00",
+            "adjudicator_issue": "Food_Safety_Allergen",
+            "adjudicator_severity": "HIGH",
+            "adjudicator_actionable": "1",
+            "adjudicator_policy_sensitive": "true",
+            "adjudication_notes": "Confirmed nut allergen presence",
+        }
+    )
     ann_done = tmp_path / "ann_done.csv"
     with ann_done.open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=ANNOTATION_COLUMNS)
@@ -334,12 +454,21 @@ def test_validate_round2_data_cli_smoke(tmp_path):
     assert json.loads(res_empty.stdout)["readiness_status"] == "AWAITING_ORGANISER_DATA"
 
     # With valid local test files -> exit 0 + split audit
-    st = _write_csv(tmp_path / "st.csv", ["store_id", "region", "store_size"], [["S-01", "West", 1000], ["S-02", "West", 800]])
+    st = _write_csv(
+        tmp_path / "st.csv", ["store_id", "region", "store_size"], [["S-01", "West", 1000], ["S-02", "West", 800]]
+    )
     fb = _write_csv(
         tmp_path / "fb.csv",
         ["record_id", "source_channel", "store_id", "timestamp", "raw_text", "provenance_tag"],
         [
-            [f"R{i}", "online_review", f"S-0{(i % 2) + 1}", (datetime(2026, 11, 1) + timedelta(days=i)).isoformat(), f"Feedback {i}", "ORGANISER_ROUND2"]
+            [
+                f"R{i}",
+                "online_review",
+                f"S-0{(i % 2) + 1}",
+                (datetime(2026, 11, 1) + timedelta(days=i)).isoformat(),
+                f"Feedback {i}",
+                "ORGANISER_ROUND2",
+            ]
             for i in range(12)
         ],
     )
@@ -388,7 +517,15 @@ def test_round2_compatibility_sparse_csv_mixed_timestamps_aliases_and_scaling(tm
     ]
     st_path = _write_csv(
         tmp_path / "org_stores.csv",
-        ["store_code", "region", "daily_transactions", "store_format", "city_tier", "exposure_weight", "extra_store_meta"],
+        [
+            "store_code",
+            "region",
+            "daily_transactions",
+            "store_format",
+            "city_tier",
+            "exposure_weight",
+            "extra_store_meta",
+        ],
         st_rows,
     )
 
@@ -413,14 +550,25 @@ def test_round2_compatibility_sparse_csv_mixed_timestamps_aliases_and_scaling(tm
                 f"Test feedback body item {i} {'truncated...' if late else ''}",
                 f"Org_Tax_Cat_{(i % 32) + 1:02d}",
                 3.5 if late else "",
-                f"ORG-R-0001" if late else "",
+                "ORG-R-0001" if late else "",
                 f"CAMP-{i % 5}",
                 "SYNTHETIC_DEV_ONLY",
             ]
         )
     fb_path = _write_csv(
         tmp_path / "org_feedback.csv",
-        ["record_id", "channel", "store_code", "created_at", "review_text", "issue_type", "rating", "copy_provenance_id", "campaign_id", "provenance_tag"],
+        [
+            "record_id",
+            "channel",
+            "store_code",
+            "created_at",
+            "review_text",
+            "issue_type",
+            "rating",
+            "copy_provenance_id",
+            "campaign_id",
+            "provenance_tag",
+        ],
         fb_rows,
     )
 
@@ -431,7 +579,12 @@ def test_round2_compatibility_sparse_csv_mixed_timestamps_aliases_and_scaling(tm
         allow_synthetic=True,
         column_mapping={
             "store_master": {"store_code": "store_id", "daily_transactions": "store_size"},
-            "feedback": {"channel": "source_channel", "store_code": "store_id", "created_at": "timestamp", "review_text": "raw_text"},
+            "feedback": {
+                "channel": "source_channel",
+                "store_code": "store_id",
+                "created_at": "timestamp",
+                "review_text": "raw_text",
+            },
         },
     )
     rep = res.report
@@ -445,7 +598,12 @@ def test_round2_compatibility_sparse_csv_mixed_timestamps_aliases_and_scaling(tm
     assert res.valid_stores[0].store_format == "standard"
     assert res.valid_stores[0].city_tier == "tier_2"
     # First three timestamps all convert cleanly to 2026-11-10T09:00:00 naive UTC
-    assert res.valid_records[0].timestamp == res.valid_records[1].timestamp == res.valid_records[2].timestamp == datetime(2026, 11, 10, 9, 0)
+    assert (
+        res.valid_records[0].timestamp
+        == res.valid_records[1].timestamp
+        == res.valid_records[2].timestamp
+        == datetime(2026, 11, 10, 9, 0)
+    )
     # Explicit exposure_weight from store_master overrides store_size proxy when provided
     exp_weights = compute_store_exposure_weights(res.valid_stores, custom_cfg.exposure)
     assert exp_weights["ORG-ST-01"] == 0.6

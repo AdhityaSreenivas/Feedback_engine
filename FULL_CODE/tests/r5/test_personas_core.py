@@ -42,7 +42,7 @@ K1 = "2026-01-05|S1|IT08"  # a work item key: week|store|issue type
 ADMIN = User("admin.analyst", "Admin / Data Analyst", roles.ADMIN)
 
 
-# ------------------------------------------------------------------------------------------------ hashing
+# hashing
 def test_scrypt_hash_verifies_and_never_stores_the_password():
     h, s = auth.hash_password(PW)
     assert PW not in h and len(h) == 64 and len(s) == 32
@@ -52,7 +52,7 @@ def test_scrypt_hash_verifies_and_never_stores_the_password():
     assert auth.hash_password(PW)[0] != h  # fresh salt each time
 
 
-# ------------------------------------------------------------------------------------------------ migrations
+# migrations
 def test_migrations_are_additive_recorded_and_idempotent(store, tmp_path):
     assert store.migrations()["version"].tolist() == [m[0] for m in MIGRATIONS]
     assert store.migrate() == []  # nothing left to apply
@@ -64,7 +64,7 @@ def test_migrations_are_additive_recorded_and_idempotent(store, tmp_path):
     assert not (tmp_path / "review.sqlite").exists()  # the review database is never touched
 
 
-# ------------------------------------------------------------------------------------------------ sign-in
+# sign-in
 def test_sign_in_failure_does_not_reveal_whether_the_username_exists(store):
     store.create_user("fo.hr", PW, designation="Function Owner, HR", role=roles.FUNCTION_OWNER, function="HR")
     ok = store.sign_in("FO.HR", PW)
@@ -131,7 +131,7 @@ def test_user_validation(store):
         store.create_user("A.B", PW, designation="x", role=roles.EXECUTIVE)
 
 
-# ------------------------------------------------------------------------------------------------ actions
+# actions
 def test_work_items_use_designations_and_are_audited(store):
     sm = User("sm.x", "Store Manager", roles.STORE_MANAGER, store_id="S1")
     store.set_status(K1, "acknowledged", sm)
@@ -159,7 +159,7 @@ def test_reroute_request_and_decision(store):
     assert {"reroute_request", "reroute_decision"} <= set(store.audit_log()["event"])
 
 
-# ------------------------------------------------------------------------------------------------ roles
+# roles
 def test_page_access_by_role():
     sm = User("sm.x", "Store Manager", roles.STORE_MANAGER, store_id="S1")
     assert roles.may_open(sm, "my_store") and not roles.may_open(sm, "brief")
@@ -173,7 +173,7 @@ def test_page_access_by_role():
         assert roles.ROLE_LANDING[role] in roles.ROLE_PAGES[role]
 
 
-# ------------------------------------------------------------------------------------------------ policy
+# policy
 RECORDS = pd.DataFrame(
     {
         "feedback_id": ["R1", "R2", "R3", "R4", "R5", "R6"],
@@ -273,7 +273,7 @@ def test_scoped_view_limits_a_regional_manager_to_their_region_and_withholds_hr_
     assert policy.scope_view(view, User("vp", "VP", roles.EXECUTIVE), CFG) is view
 
 
-# ------------------------------------------------------------------------------------------------ seed and flags
+# seed and flags
 STORES = pd.DataFrame(
     {"store_id": ["S9", "S2", "S1"], "store_name": ["Nine", "Two", "One"], "region": ["West", "East", "East"]}
 )

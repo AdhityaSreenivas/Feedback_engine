@@ -43,9 +43,7 @@ def resolve_policy_domain_route(
         )
     policy_routing = routing_cfg.get("policy_domain_routing")
     if not isinstance(policy_routing, dict) or not policy_routing:
-        raise RoutingConfigurationError(
-            "Missing or empty 'policy_domain_routing' in department_routing configuration."
-        )
+        raise RoutingConfigurationError("Missing or empty 'policy_domain_routing' in department_routing configuration.")
 
     valid_owners = set(
         routing_cfg.get(
@@ -75,9 +73,7 @@ def resolve_policy_domain_route(
         "staff_misconduct": "Staff_Misconduct",
     }
     routed_issue_label = str(
-        label_map.get(primary_domain)
-        or default_labels.get(primary_domain)
-        or f"Policy_{primary_domain}"
+        label_map.get(primary_domain) or default_labels.get(primary_domain) or f"Policy_{primary_domain}"
     )
     return primary_domain, owner, routed_issue_label
 
@@ -96,10 +92,7 @@ def validate_routing_configuration(
     if not isinstance(policy_routing, dict) or not policy_routing:
         errors.append("Missing or empty 'policy_domain_routing' in department_routing.yaml.")
     else:
-        expected_domains = (
-            list((safety_cfg or {}).get("categories", {}).keys())
-            or list(policy_routing.keys())
-        )
+        expected_domains = list((safety_cfg or {}).get("categories", {}).keys()) or list(policy_routing.keys())
         for dom in expected_domains:
             owner = policy_routing.get(dom)
             if not owner or (valid_owners and owner not in valid_owners):

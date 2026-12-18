@@ -65,7 +65,7 @@ class ReviewStore:
     def _conn(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path)
 
-    # ---------------------------------------------------------------- records
+    # records
     def record_decision(
         self,
         feedback_id: str,
@@ -144,7 +144,7 @@ class ReviewStore:
             ),
         }
 
-    # ---------------------------------------------------------------- links
+    # links
     def link_decision(
         self,
         a: str,

@@ -1,6 +1,6 @@
 # Feedback Engine for RT-05 (Voice of Store): project report
 
-Team ZE2K26264 · revised 2026-12-18 after the final independent audit, and again after the master audit of
+Team ZE26R13 · revised 2026-12-18 after the final independent audit, and again after the master audit of
 branch `feat/role-personas` (section 18) · repository
 `AdhityaSreenivas/Feedback_engine`
 
@@ -556,7 +556,7 @@ Six drills, each an edit to a data or settings file and each proven by a test (`
 
 ## 14. Submission status and release record
 
-- **Zip:** `dist/ZE2K26264_R5.zip`, built by `make_zip.sh` from a fresh clone of the latest `main`.
+- **Zip:** `dist/ZE26R13_RT05.zip`, built by `make_zip.sh` from a fresh clone of the latest `main`.
   - It contains only `README.md`, `.gitignore`, `submission/` and `FULL_CODE/`.
   - It is **not uploaded**; submission is the owner's step.
 - **Offline rehearsal** (`rehearse_zip.py`, extended in this audit):
@@ -569,7 +569,7 @@ Six drills, each an edit to a data or settings file and each proven by a test (`
 - **Why the release record is outside this file.** A file inside the zip cannot contain the zip's own
   hash, and this report is committed before the final merge. The final `main` commit SHA, the archive
   SHA-256, the rehearsal result and the final test output are therefore recorded in
-  `dist/ZE2K26264_R5.release.json` and `dist/ZE2K26264_R5.rehearsal.json` beside the zip. They are also
+  `dist/ZE26R13_RT05.release.json` and `dist/ZE26R13_RT05.rehearsal.json` beside the zip. They are also
   sent to the owner with this report.
 
 ## 15. Final audit: items and outcomes
@@ -613,9 +613,9 @@ Six drills, each an edit to a data or settings file and each proven by a test (`
 
 ## 17. Remaining open items
 
-- **Merge `feat/role-personas` into `main`** (owner's decision), then rebuild `ZE2K26264_R5.zip` from `main`
+- **Merge `feat/role-personas` into `main`** (owner's decision), then rebuild `ZE26R13_RT05.zip` from `main`
   and rehearse it; the current zip predates the dashboard, persona and identical-text work.
-- **Upload `ZE2K26264_R5.zip`:** the owner's step.
+- **Upload `ZE26R13_RT05.zip`:** the owner's step.
 - **Check the README against Rule 12** once it is published.
 - **Optional:** a person reviews the association blind sheet.
 - **Optional:** a decision on whether high-severity records in lower-floor types should also enter P1.
@@ -727,10 +727,10 @@ This is a sound demo-grade local design; it is not presented as enterprise-grade
 | Untouched evaluator on the public data | primary 0.8000 (classification 1.0 in-sample; lead 0.500; 28 flags scored, 0 rejected) | `evaluate.py` with the regenerated files |
 | Clean-clone install | not re-run in this audit (it needs a PyPI download of every dependency); last verified before the dashboard work | **U** |
 
-### 18.8 Candidate zip (branch build; the existing `dist/ZE2K26264_R5.zip` is untouched)
+### 18.8 Candidate zip (branch build; the existing `dist/ZE26R13_RT05.zip` is untouched)
 
 Built from a fresh clone of the branch commit with `git archive` and the same file list as `make_zip.sh`
-(`README.md`, `.gitignore`, `submission/`, `FULL_CODE/`) into `dist/candidate/ZE2K26264_R5.zip`, then
+(`README.md`, `.gitignore`, `submission/`, `FULL_CODE/`) into `dist/candidate/ZE26R13_RT05.zip`, then
 rehearsed with `rehearse_zip.py`: clean extraction, network blocked, imports only from the unzipped copy, the
 submitted detector command for all 26 weeks compared byte for byte, the classifier retrained and compared byte
 for byte, and the untouched `evaluate.py`. A file inside the zip cannot hold the zip's own hash, so the commit,

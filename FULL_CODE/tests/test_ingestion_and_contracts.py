@@ -1,6 +1,7 @@
 """Test Suites 1 & 2: Data schema validation and immutable raw-text preservation."""
 
 from datetime import datetime
+
 import pytest
 from pydantic import ValidationError
 
@@ -39,7 +40,15 @@ def test_invalid_channel_or_rating_fails():
         )
     with pytest.raises(ValidationError):
         validate_raw_records(
-            [{"source_channel": "app_rating", "store_id": "S-1", "timestamp": "2026-11-10T10:00:00", "raw_text": "hi", "rating": 7.0}]
+            [
+                {
+                    "source_channel": "app_rating",
+                    "store_id": "S-1",
+                    "timestamp": "2026-11-10T10:00:00",
+                    "raw_text": "hi",
+                    "rating": 7.0,
+                }
+            ]
         )
 
 
@@ -47,8 +56,20 @@ def test_duplicate_record_ids_and_stores_rejected():
     with pytest.raises(ValueError, match="Duplicate immutable record_id"):
         validate_raw_records(
             [
-                {"record_id": "R1", "source_channel": "review", "store_id": "S1", "timestamp": "2026-11-10T10:00:00", "raw_text": "a"},
-                {"record_id": "R1", "source_channel": "review", "store_id": "S1", "timestamp": "2026-11-10T10:05:00", "raw_text": "b"},
+                {
+                    "record_id": "R1",
+                    "source_channel": "review",
+                    "store_id": "S1",
+                    "timestamp": "2026-11-10T10:00:00",
+                    "raw_text": "a",
+                },
+                {
+                    "record_id": "R1",
+                    "source_channel": "review",
+                    "store_id": "S1",
+                    "timestamp": "2026-11-10T10:05:00",
+                    "raw_text": "b",
+                },
             ]
         )
     with pytest.raises(ValueError, match="Duplicate store_id"):
@@ -63,7 +84,15 @@ def test_duplicate_record_ids_and_stores_rejected():
 def test_raw_text_preserved_through_normalization_and_parquet(tmp_path):
     weird_raw = "  Freeezer #2   GARAM ho rha h!! 😡  "
     recs = validate_raw_records(
-        [{"record_id": "REC-RAW-1", "source_channel": "app_rating", "store_id": "S1", "timestamp": "2026-11-10T10:00:00", "raw_text": weird_raw}]
+        [
+            {
+                "record_id": "REC-RAW-1",
+                "source_channel": "app_rating",
+                "store_id": "S1",
+                "timestamp": "2026-11-10T10:00:00",
+                "raw_text": weird_raw,
+            }
+        ]
     )
     stores = validate_store_master([{"store_id": "S1", "region": "West", "store_size": 1000.0}])
     norms = normalize_batch(recs)
@@ -84,14 +113,24 @@ def test_unknown_store_id_rejected_cleanly(tmp_path):
     lbl_map = {x["record_id"]: x for x in labels}
     norms = normalize_batch(raw)
     bundle = train_level1_baseline(
-        norms, raw,
+        norms,
+        raw,
         [lbl_map[r.record_id]["issue_type"] for r in raw],
         [lbl_map[r.record_id]["severity"] for r in raw],
         [lbl_map[r.record_id]["actionable"] for r in raw],
-        cfg.taxonomy, cfg.model,
+        cfg.taxonomy,
+        cfg.model,
     )
     bad_rec = validate_raw_records(
-        [{"record_id": "BAD-ST", "source_channel": "app_rating", "store_id": "S-UNKNOWN", "timestamp": "2026-11-10T10:00:00", "raw_text": "bad"}]
+        [
+            {
+                "record_id": "BAD-ST",
+                "source_channel": "app_rating",
+                "store_id": "S-UNKNOWN",
+                "timestamp": "2026-11-10T10:00:00",
+                "raw_text": "bad",
+            }
+        ]
     )
     with pytest.raises(ValueError, match="missing from store_master"):
         run_level1_pipeline(bad_rec, stores, cfg, model_bundle=bundle, output_dir=tmp_path)

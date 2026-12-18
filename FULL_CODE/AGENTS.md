@@ -1,6 +1,6 @@
 # AGENTS.md: repository guide for AI agents and automated reviewers
 
-This repository is team ZE2K26264's submission for **ZENITH'26 RT-05 (R5): Voice of Store**. The RT-05
+This repository is team ZE26R13's submission for **ZENITH'26 RT-05 (R5): Voice of Store**. The RT-05
 system lives in the `r5` package and is complete: all six build phases have been merged into `main`.
 
 Read these first, in this order:

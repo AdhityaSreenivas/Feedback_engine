@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import time
 from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
-import time
-from typing import Any, Optional
+from typing import Any
 
 from feedback_engine.anomaly import (
     apply_by_fdr,
@@ -14,7 +14,6 @@ from feedback_engine.anomaly import (
     calibrate_horizon_pvalues_monte_carlo,
     combine_dependent_pvalues,
     compute_poisson_cusum_series,
-    compute_store_exposure_weights,
     estimate_empirical_bayes_priors,
     estimate_weekday_factors,
     expected_daily_rate,
@@ -46,9 +45,9 @@ def run_level1_pipeline(
     raw_records: list[RawRecord],
     stores: list[StoreMasterRecord],
     cfg: EngineConfig,
-    model_bundle: Optional[Level1ClassifierBundle] = None,
-    model_artifact_path: Optional[str | Path] = None,
-    heldout_store_ids: Optional[set[str]] = None,
+    model_bundle: Level1ClassifierBundle | None = None,
+    model_artifact_path: str | Path | None = None,
+    heldout_store_ids: set[str] | None = None,
     output_dir: str | Path = "outputs",
     fail_on_overdispersion: bool = False,
 ) -> dict[str, Any]:
@@ -71,9 +70,7 @@ def run_level1_pipeline(
     stores_by_id = {s.store_id: s for s in stores}
     unknown_stores = sorted({r.store_id for r in raw_records} - set(stores_by_id.keys()))
     if unknown_stores:
-        raise ValueError(
-            f"Feedback records reference store_id(s) missing from store_master: {unknown_stores}"
-        )
+        raise ValueError(f"Feedback records reference store_id(s) missing from store_master: {unknown_stores}")
 
     configured_issues = sorted({str(item["id"]) for item in cfg.taxonomy.get("issue_types", [])})
     if not configured_issues:
@@ -107,9 +104,7 @@ def run_level1_pipeline(
     )
     unmapped_pred_issues = sorted({p.pred_issue for p in predictions} - configured_issue_set)
     if unmapped_pred_issues:
-        raise ValueError(
-            f"Predicted issue category(ies) missing from configured taxonomy: {unmapped_pred_issues}"
-        )
+        raise ValueError(f"Predicted issue category(ies) missing from configured taxonomy: {unmapped_pred_issues}")
 
     # Pre-define complete fixed hypothesis family (store_master x configured taxonomy) before looking at horizon counts
     store_ids_sorted = sorted(stores_by_id.keys())
@@ -199,7 +194,9 @@ def run_level1_pipeline(
             val_fit_exp[st.store_id] = e_sum
         val_priors_in = {
             (sid, iss): (
-                float(sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < val_start_dt.date())),
+                float(
+                    sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < val_start_dt.date())
+                ),
                 val_fit_exp[sid],
             )
             for sid, iss in active_pairs
@@ -250,9 +247,7 @@ def run_level1_pipeline(
 
         h_counts = [int(day_map.get(d, 0)) for d in horizon_dates]
         h_rates = [expected_daily_rate(posterior, d, weekday_factors) for d in horizon_dates]
-        _, _, cusum_max = compute_poisson_cusum_series(
-            h_counts, h_rates, shift_multiplier_kappa=kappa, min_mu0=min_mu0
-        )
+        _, _, cusum_max = compute_poisson_cusum_series(h_counts, h_rates, shift_multiplier_kappa=kappa, min_mu0=min_mu0)
         min_bp, latest_bp, latest_r, latest_nb_p = rolling_window_burst_series(
             horizon_dates, h_counts, posterior, weekday_factors, window_sizes
         )
@@ -271,7 +266,11 @@ def run_level1_pipeline(
             fdr_alpha=fdr_alpha,
         )
         p_comb = combine_dependent_pvalues(p_cusum, p_burst_h)
-        horizon_recs = [r for r, p in eligible_events if r.store_id == sid and p.pred_issue == iss and r.timestamp.date() in set(horizon_dates)]
+        horizon_recs = [
+            r
+            for r, p in eligible_events
+            if r.store_id == sid and p.pred_issue == iss and r.timestamp.date() in set(horizon_dates)
+        ]
 
         raw_signals.append(
             {

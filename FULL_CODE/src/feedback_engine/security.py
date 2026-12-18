@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 import re
-from typing import Any, Iterable, Optional, Sequence
 import uuid
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+from typing import Any
 
 DEFAULT_MAX_UPLOAD_BYTES = int(os.environ.get("FEEDBACK_ENGINE_MAX_UPLOAD_BYTES", str(50 * 1024 * 1024)))
 DEFAULT_MAX_ROWS = int(os.environ.get("FEEDBACK_ENGINE_MAX_ROWS", "100000"))
@@ -89,9 +90,7 @@ def validate_upload_bytes_and_name(
             "model artifacts must come from trusted local application directories."
         )
     if suffix not in ALLOWED_DATA_EXTENSIONS:
-        raise ValueError(
-            f"Unsupported uploaded file format {suffix!r} for {orig!r}. Allowed: CSV, Parquet, NDJSON."
-        )
+        raise ValueError(f"Unsupported uploaded file format {suffix!r} for {orig!r}. Allowed: CSV, Parquet, NDJSON.")
     if len(raw_bytes) == 0:
         raise ValueError(f"Uploaded file {orig!r} is 0 bytes.")
     if len(raw_bytes) > max_bytes:
@@ -103,7 +102,7 @@ def validate_upload_bytes_and_name(
     return f"{uuid.uuid4().hex[:8]}_{safe_stem[:48]}{suffix}"
 
 
-def get_trusted_model_dirs(extra_dirs: Optional[Sequence[str | Path]] = None) -> list[Path]:
+def get_trusted_model_dirs(extra_dirs: Sequence[str | Path] | None = None) -> list[Path]:
     """Return approved local directories permitted to supply pickled `.joblib` model artifacts."""
     root = get_repo_root()
     dirs: list[Path] = [
@@ -127,7 +126,7 @@ def get_trusted_model_dirs(extra_dirs: Optional[Sequence[str | Path]] = None) ->
     return out
 
 
-def get_trusted_config_dirs(extra_dirs: Optional[Sequence[str | Path]] = None) -> list[Path]:
+def get_trusted_config_dirs(extra_dirs: Sequence[str | Path] | None = None) -> list[Path]:
     """Return approved local directories permitted to supply YAML config trees."""
     root = get_repo_root()
     dirs: list[Path] = [(root / "configs").resolve()]
@@ -140,7 +139,7 @@ def get_trusted_config_dirs(extra_dirs: Optional[Sequence[str | Path]] = None) -
     return dirs
 
 
-def discover_trusted_model_artifacts(extra_dirs: Optional[Sequence[str | Path]] = None) -> list[Path]:
+def discover_trusted_model_artifacts(extra_dirs: Sequence[str | Path] | None = None) -> list[Path]:
     """Discover existing `.joblib` files strictly inside trusted model directories."""
     found: list[Path] = []
     for tdir in get_trusted_model_dirs(extra_dirs):
@@ -156,7 +155,7 @@ def resolve_trusted_model_artifact(
     model_path: str | Path,
     *,
     enforce_trusted_root: bool = True,
-    extra_trusted_dirs: Optional[Sequence[str | Path]] = None,
+    extra_trusted_dirs: Sequence[str | Path] | None = None,
 ) -> Path:
     """Validate `.joblib` artifact path and optionally enforce approved local asset directories."""
     resolved = reject_remote_uri(model_path)
@@ -178,7 +177,7 @@ def resolve_trusted_config_dir(
     config_dir: str | Path,
     *,
     enforce_trusted_root: bool = True,
-    extra_trusted_dirs: Optional[Sequence[str | Path]] = None,
+    extra_trusted_dirs: Sequence[str | Path] | None = None,
 ) -> Path:
     """Validate local config directory and optionally enforce approved application config roots."""
     resolved = reject_remote_uri(config_dir)

@@ -118,7 +118,7 @@ def test_disguised_copy_attribution_matches_original_after_unmapping(r5_data_dir
     ).all()
 
 
-# ------------------------------- synthetic edge cases ---------------------------------------------
+# synthetic edge cases
 
 STORES = pd.DataFrame(
     {

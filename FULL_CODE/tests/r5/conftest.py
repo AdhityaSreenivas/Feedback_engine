@@ -36,9 +36,7 @@ def r5_data_dir() -> Path:
     return d
 
 
-# --------------------------------------------------------------------------------------------------
 # Disguised-copy fixture (reusable by detector tests)
-# --------------------------------------------------------------------------------------------------
 import string
 from dataclasses import dataclass
 

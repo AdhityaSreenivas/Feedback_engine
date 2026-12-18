@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import random
+
 import numpy as np
 
 from feedback_engine.security import mask_pii_for_display

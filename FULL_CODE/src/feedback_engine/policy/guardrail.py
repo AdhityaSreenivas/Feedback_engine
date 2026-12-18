@@ -21,10 +21,11 @@ v2 improvements over v1 (zero ML/LLM dependencies):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 import re
+from dataclasses import dataclass
 from typing import Any
+
 from rapidfuzz import fuzz, process
 
 from feedback_engine.contracts import (
@@ -418,11 +419,11 @@ def _collect_pattern_hits(
         return
 
     norm_may_hit = False
-    if norm_differs_ascii and union_ascii is not None and union_ascii.search(clause_norm) is not None:
-        norm_may_hit = True
-    elif norm_has_non_ascii and union_non_ascii is not None and union_non_ascii.search(clause_norm) is not None:
-        norm_may_hit = True
-    elif union_ascii is None and union_non_ascii is None:
+    if (
+        (norm_differs_ascii and union_ascii is not None and union_ascii.search(clause_norm) is not None)
+        or (norm_has_non_ascii and union_non_ascii is not None and union_non_ascii.search(clause_norm) is not None)
+        or (union_ascii is None and union_non_ascii is None)
+    ):
         norm_may_hit = True
 
     if not norm_may_hit:
@@ -534,16 +535,22 @@ def _match_clause_hazards_v2(
             for span_label, src_text, s_char, e_char, layer in candidate_hits:
                 if layer == "raw":
                     if raw_tokens is None:
-                        raw_tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_raw)]
+                        raw_tokens = [
+                            (m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_raw)
+                        ]
                     tok_list = raw_tokens
                 else:
                     if not norm_differs:
                         if raw_tokens is None:
-                            raw_tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_raw)]
+                            raw_tokens = [
+                                (m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_raw)
+                            ]
                         tok_list = raw_tokens
                     else:
                         if norm_tokens is None:
-                            norm_tokens = [(m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_norm)]
+                            norm_tokens = [
+                                (m.group(0).lower(), m.start(), m.end()) for m in _WORD_SPAN_RE.finditer(clause_norm)
+                            ]
                         tok_list = norm_tokens
                 locally_negated = _is_span_locally_negated(src_text, tok_list, s_char, e_char, rules)
                 # Only self-serving store/staff denials without independent clearance bypass local negation

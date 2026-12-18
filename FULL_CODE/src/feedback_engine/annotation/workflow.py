@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections import Counter
 import csv
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterable, Optional, Sequence
+from typing import Any
 
 import polars as pl
 from sklearn.metrics import cohen_kappa_score, confusion_matrix
@@ -62,24 +63,24 @@ class AnnotationRecord:
     source_channel: str
     store_id: str
     raw_text: str
-    resolved_issue: Optional[str]
-    resolved_severity: Optional[str]
-    resolved_actionable: Optional[int]
+    resolved_issue: str | None
+    resolved_severity: str | None
+    resolved_actionable: int | None
     needs_adjudication: bool
     provenance_tag: str
-    timestamp: Optional[str] = None
-    annotator_1_id: Optional[str] = None
-    annotator_1_timestamp: Optional[str] = None
-    annotator_1_policy_sensitive: Optional[bool] = None
-    annotator_2_id: Optional[str] = None
-    annotator_2_timestamp: Optional[str] = None
-    annotator_2_policy_sensitive: Optional[bool] = None
+    timestamp: str | None = None
+    annotator_1_id: str | None = None
+    annotator_1_timestamp: str | None = None
+    annotator_1_policy_sensitive: bool | None = None
+    annotator_2_id: str | None = None
+    annotator_2_timestamp: str | None = None
+    annotator_2_policy_sensitive: bool | None = None
     annotation_version: str = "rt05-ann-v1"
-    adjudicator_id: Optional[str] = None
-    adjudication_timestamp: Optional[str] = None
+    adjudicator_id: str | None = None
+    adjudication_timestamp: str | None = None
     adjudication_status: str = "PENDING_ADJUDICATION"
-    resolved_policy_sensitive: Optional[bool] = None
-    adjudication_notes: Optional[str] = None
+    resolved_policy_sensitive: bool | None = None
+    adjudication_notes: str | None = None
     disagreement_fields: list[str] = field(default_factory=list)
 
 
@@ -92,7 +93,7 @@ def validate_not_sentiment_label(label: str, field_name: str) -> None:
         )
 
 
-def _parse_optional_bool_flag(raw_val: Any, field_name: str) -> Optional[bool]:
+def _parse_optional_bool_flag(raw_val: Any, field_name: str) -> bool | None:
     if raw_val is None:
         return None
     txt = str(raw_val).strip().lower()
@@ -105,7 +106,7 @@ def _parse_optional_bool_flag(raw_val: Any, field_name: str) -> Optional[bool]:
     raise ValueError(f"Invalid boolean value {raw_val!r} for {field_name}; expected true/false/0/1.")
 
 
-def _parse_optional_actionable(raw_val: Any, field_name: str) -> Optional[int]:
+def _parse_optional_actionable(raw_val: Any, field_name: str) -> int | None:
     if raw_val is None:
         return None
     txt = str(raw_val).strip()
@@ -131,7 +132,7 @@ def _read_annotation_rows(path: Path) -> tuple[list[dict[str, Any]], set[str]]:
     raise ValueError(f"Unsupported annotation file format {suffix!r}; expected .csv or .parquet.")
 
 
-def _safe_cohen_kappa(y1: list[Any], y2: list[Any]) -> Optional[float]:
+def _safe_cohen_kappa(y1: list[Any], y2: list[Any]) -> float | None:
     if not y1:
         return None
     uniq = set(y1) | set(y2)
@@ -155,7 +156,7 @@ def export_records_for_annotation(
     raw_records: Sequence[RawRecord],
     output_path: str | Path,
     *,
-    dedup_results: Optional[Sequence[DeduplicationResult]] = None,
+    dedup_results: Sequence[DeduplicationResult] | None = None,
     eligible_only: bool = True,
     annotation_version: str = "rt05-ann-v1",
 ) -> Path:
@@ -167,7 +168,7 @@ def export_records_for_annotation(
             "Use a new filename/batch version to preserve provenance."
         )
 
-    eligible_ids: Optional[set[str]] = None
+    eligible_ids: set[str] | None = None
     if eligible_only and dedup_results is not None:
         eligible_ids = {d.record_id for d in dedup_results if d.eligible_for_counting}
 
@@ -195,7 +196,11 @@ def export_records_for_annotation(
             writer.writeheader()
             writer.writerows(sanitize_rows_for_csv(rows))
     elif suffix == ".parquet":
-        df = pl.DataFrame(rows) if rows else pl.DataFrame({col: pl.Series([], dtype=pl.String) for col in ANNOTATION_COLUMNS})
+        df = (
+            pl.DataFrame(rows)
+            if rows
+            else pl.DataFrame({col: pl.Series([], dtype=pl.String) for col in ANNOTATION_COLUMNS})
+        )
         df.write_parquet(out)
     else:
         raise ValueError(f"Unsupported export format {suffix!r}; expected .csv or .parquet.")
@@ -375,11 +380,7 @@ def load_annotation_batch_with_report(
         }
 
     cm_issue_labels = sorted(set(a1_issues) | set(a2_issues))
-    cm_issue = (
-        confusion_matrix(a1_issues, a2_issues, labels=cm_issue_labels).tolist()
-        if cm_issue_labels
-        else []
-    )
+    cm_issue = confusion_matrix(a1_issues, a2_issues, labels=cm_issue_labels).tolist() if cm_issue_labels else []
     cm_sev_labels = sorted(sev_set)
     cm_sev = confusion_matrix(a1_sevs, a2_sevs, labels=cm_sev_labels).tolist() if a1_sevs else []
 
@@ -454,7 +455,7 @@ def prepare_evaluation_ready_annotations(
     output_path: str | Path,
     valid_issues: set[str],
     valid_severities: set[str] | None = None,
-    raw_records_by_id: Optional[dict[str, RawRecord]] = None,
+    raw_records_by_id: dict[str, RawRecord] | None = None,
     require_zero_unresolved: bool = True,
     allow_synthetic: bool = False,
 ) -> dict[str, Any]:
@@ -471,7 +472,9 @@ def prepare_evaluation_ready_annotations(
     )
     if not records:
         raise ValueError("Cannot produce evaluation-ready dataset from 0 annotation rows.")
-    if require_zero_unresolved and (report["unresolved_disagreement_count"] > 0 or report["missing_or_incomplete_count"] > 0):
+    if require_zero_unresolved and (
+        report["unresolved_disagreement_count"] > 0 or report["missing_or_incomplete_count"] > 0
+    ):
         raise ValueError(
             "Annotation batch contains unresolved disagreements or missing annotations "
             f"(unresolved={report['unresolved_disagreement_count']}, incomplete={report['missing_or_incomplete_count']}). "
@@ -542,13 +545,13 @@ class WeakRuleRegistry:
     """Extensible interface for future taxonomy weak-supervision rules (Level 3 / Snorkel-ready)."""
 
     def __init__(self) -> None:
-        self._rules: list[tuple[str, Callable[[str], Optional[str]]]] = []
+        self._rules: list[tuple[str, Callable[[str], str | None]]] = []
 
-    def register(self, name: str, fn: Callable[[str], Optional[str]]) -> None:
+    def register(self, name: str, fn: Callable[[str], str | None]) -> None:
         self._rules.append((name, fn))
 
-    def apply(self, texts: Iterable[str]) -> list[dict[str, Optional[str]]]:
-        outputs: list[dict[str, Optional[str]]] = []
+    def apply(self, texts: Iterable[str]) -> list[dict[str, str | None]]:
+        outputs: list[dict[str, str | None]] = []
         for txt in texts:
             votes = {name: fn(txt) for name, fn in self._rules}
             outputs.append(votes)

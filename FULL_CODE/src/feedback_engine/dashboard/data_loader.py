@@ -6,12 +6,11 @@ without bypassing guardrails or transmitting data externally.
 
 from __future__ import annotations
 
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-import re
-import tempfile
-from typing import Any, Optional
+from typing import Any
 
 from feedback_engine.anomaly import compute_store_exposure_weights
 from feedback_engine.config import EngineConfig, load_configs
@@ -83,8 +82,8 @@ class DashboardWorkspace:
     baseline_validation: dict[str, Any]
     inference_telemetry: dict[str, Any]
     total_runtime_seconds: float
-    min_timestamp: Optional[datetime]
-    max_timestamp: Optional[datetime]
+    min_timestamp: datetime | None
+    max_timestamp: datetime | None
     cfg: EngineConfig
     validation_warnings: list[str] = field(default_factory=list)
     data_source_label: str = ""
@@ -417,14 +416,14 @@ def _read_uploaded_bytes(
 def load_local_or_uploaded_workspace(
     config_dir: str | Path = "configs",
     model_artifact_path: str | Path = "data/processed/level1_baseline.joblib",
-    feedback_path: Optional[str | Path] = None,
-    store_master_path: Optional[str | Path] = None,
-    feedback_bytes: Optional[bytes] = None,
-    feedback_filename: Optional[str] = None,
-    store_bytes: Optional[bytes] = None,
-    store_filename: Optional[str] = None,
+    feedback_path: str | Path | None = None,
+    store_master_path: str | Path | None = None,
+    feedback_bytes: bytes | None = None,
+    feedback_filename: str | None = None,
+    store_bytes: bytes | None = None,
+    store_filename: str | None = None,
     *,
-    model_artifact_bytes: Optional[bytes] = None,
+    model_artifact_bytes: bytes | None = None,
     enforce_trusted_model_root: bool = False,
     enforce_trusted_config_root: bool = False,
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES,
@@ -531,7 +530,7 @@ def load_local_or_uploaded_workspace(
 def generate_region_pdf_bytes(
     workspace: DashboardWorkspace,
     region: str,
-    period_end: Optional[datetime] = None,
+    period_end: datetime | None = None,
 ) -> tuple[bytes, dict[str, Any]]:
     """Reuse frozen regional summary + ReportLab PDF export logic for download."""
     if region not in {s.region for s in workspace.stores}:
@@ -559,10 +558,7 @@ def generate_region_pdf_bytes(
         filtered_ids = {r.record_id for r in filtered_raw}
         filtered_preds = [p for p in workspace.predictions if p.record_id in filtered_ids]
         filtered_dedup = [d for d in workspace.dedup_results if d.record_id in filtered_ids]
-        filtered_esc = [
-            e for e in workspace.escalations
-            if any(rid in filtered_ids for rid in e.supporting_record_ids)
-        ]
+        filtered_esc = [e for e in workspace.escalations if any(rid in filtered_ids for rid in e.supporting_record_ids)]
         summary = build_regional_summary(
             region=region,
             raw_records=filtered_raw,

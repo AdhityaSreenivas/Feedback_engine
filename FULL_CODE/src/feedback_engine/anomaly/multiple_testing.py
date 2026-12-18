@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
+
 import numpy as np
 from scipy.stats import false_discovery_control, nbinom
 
@@ -124,9 +125,7 @@ def calibrate_horizon_pvalues_with_details(
         [posterior.exposure_weight * weekday_factors.get(d.weekday(), 1.0) for d in horizon_dates],
         dtype=np.float64,
     )
-    expected_rates = [
-        expected_daily_rate(posterior, d, weekday_factors) for d in horizon_dates
-    ]
+    expected_rates = [expected_daily_rate(posterior, d, weekday_factors) for d in horizon_dates]
 
     mu0_arr = np.maximum(np.asarray(expected_rates, dtype=np.float64), min_mu0)
     k_arr = (shift_multiplier_kappa * mu0_arr - mu0_arr) / math.log(shift_multiplier_kappa)

@@ -56,7 +56,9 @@ def main() -> int:
         default="data/annotations/policy_guardrail_independent_review_adjudication.csv",
         help="Completed human-adjudicated CSV to evaluate frozen Guardrail v2 against.",
     )
-    parser.add_argument("--config-dir", default="configs", help="Configuration directory containing routing & lexicons.")
+    parser.add_argument(
+        "--config-dir", default="configs", help="Configuration directory containing routing & lexicons."
+    )
     parser.add_argument("--json-out", default=None, help="Optional path to write JSON evaluation/audit payload.")
     args = parser.parse_args()
 

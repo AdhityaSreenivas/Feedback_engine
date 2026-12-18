@@ -1,8 +1,8 @@
 """Test Suites 11 & 12: Store-size exposure, Gamma-Poisson, NegBin, max-CUSUM, and BY FDR."""
 
-from datetime import datetime, timedelta
 import math
-import numpy as np
+from datetime import datetime, timedelta
+
 from scipy.stats import nbinom
 
 from feedback_engine.anomaly import (
@@ -240,6 +240,7 @@ def test_eb_priors_no_stratum_shadowing_and_mean_preserving_bounds():
 def test_guard_band_and_horizon_excluded_from_baseline_and_weekday_estimates(tmp_path):
     """Spikes on guard-band days (including sub-day timestamps) and horizon never alter baselines."""
     from types import SimpleNamespace
+
     from feedback_engine.config import EngineConfig
     from feedback_engine.contracts import PredictionOutput, RawRecord, SeverityLevel, SourceChannel
     from feedback_engine.evaluation import run_level1_pipeline
@@ -338,7 +339,11 @@ def test_guard_band_and_horizon_excluded_from_baseline_and_weekday_estimates(tmp
         hist_recs + hor_tail, stores, cfg, model_bundle=_MetaStub(), output_dir=tmp_path / "clean"
     )
     res_spiked = run_level1_pipeline(
-        hist_recs + hor_tail + guard_and_horizon_spikes, stores, cfg, model_bundle=_MetaStub(), output_dir=tmp_path / "spiked"
+        hist_recs + hor_tail + guard_and_horizon_spikes,
+        stores,
+        cfg,
+        model_bundle=_MetaStub(),
+        output_dir=tmp_path / "spiked",
     )
 
     clean_rates = {(a.store_id, a.issue_type): a.expected_rate_daily for a in res_clean["anomaly_signals"]}
@@ -356,6 +361,7 @@ def test_validation_v2_estimands_distinctness_and_reproducibility():
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     import sys
+
     sys.modules["run_statistical_validation_v2_test"] = mod
     spec.loader.exec_module(mod)
 

@@ -122,7 +122,7 @@ def _tip(x: float, y: float, lines: list[str], width: float, right_limit: float)
     return "".join(out)
 
 
-# ------------------------------------------------------------------------------------------- area / lines
+# area / lines
 def area_chart(
     df: pd.DataFrame,
     x: str,
@@ -208,7 +208,7 @@ def area_chart(
     return f'<div class="vz-keys">{keys}</div>' + "".join(out)
 
 
-# ------------------------------------------------------------------------------------------- skyline
+# skyline
 def _shade(hex_colour: str, f: float) -> str:
     r, g, b = (int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5))
     h, lightness, s = colorsys.rgb_to_hls(r, g, b)
@@ -309,7 +309,7 @@ def skyline(
     return f"<style>{''.join(rules)}</style>" + "".join(out)
 
 
-# ------------------------------------------------------------------------------------------- donut
+# donut
 def donut(items: list[tuple[str, float, str]], center_value: str, center_label: str, unit: str = "records") -> str:
     """A ring with a centre figure and a legend with share bars; segments draw in one after another."""
     total = sum(v for _, v, _ in items) or 1.0
@@ -350,7 +350,7 @@ def donut(items: list[tuple[str, float, str]], center_value: str, center_label: 
     )
 
 
-# ------------------------------------------------------------------------------------------- panel
+# panel
 def panel(index: int, kicker: str, title: str, subtitle: str, body: str, insight: tuple[str, str] | None = None) -> str:
     """A chart card with a numbered mono kicker, optional floating insight card (value, caption)."""
     ins = f'<div class="vz-ins"><b>{T.esc(insight[0])}</b>{T.esc(insight[1])}</div>' if insight else ""

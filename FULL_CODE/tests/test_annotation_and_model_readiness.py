@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime, timedelta
 import json
-from pathlib import Path
 import subprocess
 import sys
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -93,7 +93,9 @@ def test_end_to_end_synthetic_annotation_pilot_workflow_and_guardrails(tmp_path:
     norms = normalize_batch(recs)
     dedups = deduplicate_exact(recs, norms)
     # 1. Export PII-free pilot annotation sheet
-    export_csv = export_records_for_annotation(recs, tmp_path / "pilot_export.csv", dedup_results=dedups, eligible_only=True)
+    export_csv = export_records_for_annotation(
+        recs, tmp_path / "pilot_export.csv", dedup_results=dedups, eligible_only=True
+    )
     exported_txt = export_csv.read_text(encoding="utf-8")
     assert "SECRET-PHONE-" not in exported_txt
     assert "SECRET-MSG-" not in exported_txt
@@ -107,7 +109,11 @@ def test_end_to_end_synthetic_annotation_pilot_workflow_and_guardrails(tmp_path:
     for idx, row in enumerate(rows):
         iss1 = issues[idx % len(issues)]
         iss2 = issues[(idx + 1) % len(issues)] if idx in {2, 9, 17} else iss1
-        sev = "HIGH" if iss1 in {"Cold_Chain_Failure", "Food_Safety_Allergen", "Store_Hygiene_Pest", "Staff_Misconduct"} else "MEDIUM"
+        sev = (
+            "HIGH"
+            if iss1 in {"Cold_Chain_Failure", "Food_Safety_Allergen", "Store_Hygiene_Pest", "Staff_Misconduct"}
+            else "MEDIUM"
+        )
         act = "0" if iss1 == "General_Praise_Noise" else "1"
         row.update(
             {

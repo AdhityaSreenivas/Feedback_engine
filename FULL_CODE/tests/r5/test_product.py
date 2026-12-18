@@ -135,7 +135,7 @@ def test_pii_masking():
     assert mask_pii("main kal gaya tha") == "main kal gaya tha"
 
 
-# ---------------------------------------------------------------- incident association (plan 6.5)
+# incident association (plan 6.5)
 def test_association_keeps_every_record_and_lineage(view, inputs):
     from feedback_engine.r5.product.association import STATE_ORDER
 

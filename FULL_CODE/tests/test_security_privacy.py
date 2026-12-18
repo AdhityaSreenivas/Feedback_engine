@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime
 import io
 import logging
+from datetime import datetime
 from pathlib import Path
 
 import joblib
@@ -23,7 +23,6 @@ from feedback_engine.dashboard.data_loader import (
 )
 from feedback_engine.dashboard.views import _df_csv_bytes
 from feedback_engine.evaluation.dev_fixtures import build_synthetic_dev_fixture
-from feedback_engine.evaluation.splits import build_leakage_free_splits
 from feedback_engine.logging_utils import get_logger
 from feedback_engine.models import Level1ClassifierBundle, train_level1_baseline
 from feedback_engine.normalisation import normalize_batch
@@ -99,10 +98,7 @@ def test_oversized_upload_row_limit_and_malformed_files_no_silent_truncation(tmp
 
     fb_csv_bytes = (
         "record_id,source_channel,store_id,timestamp,raw_text\n"
-        + "\n".join(
-            f"R{i},online_review,{stores[0].store_id},2026-11-10T10:00:00,Test feedback {i}"
-            for i in range(12)
-        )
+        + "\n".join(f"R{i},online_review,{stores[0].store_id},2026-11-10T10:00:00,Test feedback {i}" for i in range(12))
     ).encode("utf-8")
 
     # Exceed byte cap -> explicit error
@@ -198,7 +194,15 @@ def test_untrusted_model_and_config_rejection(tmp_path):
     with pytest.raises(ValueError, match="Untrusted config directory rejected"):
         resolve_trusted_config_dir(evil_cfg, enforce_trusted_root=True)
 
-    for fname in ["taxonomy.yaml", "department_routing.yaml", "safety_lexicons.yaml", "exposure.yaml", "model.yaml", "stats.yaml", "eval.yaml"]:
+    for fname in [
+        "taxonomy.yaml",
+        "department_routing.yaml",
+        "safety_lexicons.yaml",
+        "exposure.yaml",
+        "model.yaml",
+        "stats.yaml",
+        "eval.yaml",
+    ]:
         (evil_cfg / fname).write_text("x: 1\n", encoding="utf-8")
     (evil_cfg / "model.yaml").write_text("bad: !!python/object/apply:os.system ['echo pwn']\n", encoding="utf-8")
     with pytest.raises(Exception):
@@ -219,7 +223,7 @@ def test_csv_formula_injection_sanitization_preserves_raw_evidence(tmp_path):
         source_channel=SourceChannel.ONLINE_REVIEW,
         store_id="S-01",
         timestamp=datetime(2026, 11, 10, 9, 0),
-        raw_text="=HYPERLINK(\"http://evil.invalid\", \"open\")",
+        raw_text='=HYPERLINK("http://evil.invalid", "open")',
         provenance_tag="SYNTHETIC_DEV_ONLY",
     )
     csv_bytes = _df_csv_bytes([{"record_id": "REC-F1", "raw_text": raw_formula_rec.raw_text, "score": -0.5}])
@@ -237,7 +241,9 @@ def test_csv_formula_injection_sanitization_preserves_raw_evidence(tmp_path):
 
 
 def test_pii_redaction_in_logs_and_pdf_xml_escaping(tmp_path):
-    sample = "Call customer at +91 98765 43210 or alice.smith@example.com on 2026-11-10 at S-01 (+9C), card 4111222233334444"
+    sample = (
+        "Call customer at +91 98765 43210 or alice.smith@example.com on 2026-11-10 at S-01 (+9C), card 4111222233334444"
+    )
     masked = mask_pii_for_display(sample)
     assert "[PHONE_REDACTED]" in masked
     assert "[EMAIL_REDACTED]" in masked
@@ -327,7 +333,7 @@ def test_unsafe_dashboard_html_content_escaped(tmp_path, monkeypatch):
     )
     fb_csv = tmp_path / "xss_fb.csv"
     fb_csv.write_text(
-        'record_id,source_channel,store_id,timestamp,raw_text\n'
+        "record_id,source_channel,store_id,timestamp,raw_text\n"
         'R-XSS,online_review,"<script>alert(1)</script>",2026-11-10T10:00:00,"<b>broken freezer wire shock hazard</b> <script>alert(2)</script>"\n',
         encoding="utf-8",
     )

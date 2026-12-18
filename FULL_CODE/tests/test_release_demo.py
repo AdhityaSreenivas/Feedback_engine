@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 import importlib.util
 import json
-from pathlib import Path
 import sys
 import tomllib
+from datetime import datetime, timedelta
+from pathlib import Path
 
-import pytest
 import yaml
 
 from feedback_engine.config import load_configs
 from feedback_engine.contracts import DedupStatus, Disposition, RawRecord, SourceChannel, StoreMasterRecord
 from feedback_engine.dashboard.data_loader import generate_region_pdf_bytes, load_local_or_uploaded_workspace
 from feedback_engine.dedup import deduplicate_exact
-from feedback_engine.ingestion import persist_raw_artifacts, read_tabular_file, validate_raw_records, validate_round2_dataset
+from feedback_engine.ingestion import (
+    persist_raw_artifacts,
+    read_tabular_file,
+    validate_raw_records,
+    validate_round2_dataset,
+)
 from feedback_engine.normalisation import normalize_batch
 from feedback_engine.policy import evaluate_policy_guardrail
 
@@ -81,10 +85,7 @@ def test_demo_dataset_is_deterministic_multichannel_multilingual_and_synthetic()
     }.issubset(statuses)
 
     cfg = load_configs(REPO_ROOT / "configs")
-    policy_by_id = {
-        n.record_id: evaluate_policy_guardrail(n, cfg.safety_lexicons)
-        for n in norms
-    }
+    policy_by_id = {n.record_id: evaluate_policy_guardrail(n, cfg.safety_lexicons) for n in norms}
     clean_neg = next(r for r in recs_a if r.metadata.get("demo_scenario") == "policy_clean_negation_guardrail")
     assert policy_by_id[clean_neg.record_id].policy_flag is False
     assert policy_by_id[clean_neg.record_id].negation_suppressed is True
@@ -152,7 +153,9 @@ def test_demo_end_to_end_pipeline_dashboard_validation_and_pdf_export(tmp_path: 
         "Supply Chain",
     ]
 
-    op_escs = {(e.store_id, e.issue_type): e for e in ws.escalations if e.disposition == Disposition.OPERATIONAL_ESCALATION}
+    op_escs = {
+        (e.store_id, e.issue_type): e for e in ws.escalations if e.disposition == Disposition.OPERATIONAL_ESCALATION
+    }
     assert ("DEMO-ST-04", "Cold_Chain_Failure") in op_escs
     assert op_escs[("DEMO-ST-04", "Cold_Chain_Failure")].owning_function == "Supply Chain"
     assert ("DEMO-ST-06", "Billing_POS_Failure") in op_escs
@@ -247,7 +250,17 @@ def test_setup_ci_and_packaging_hygiene():
     assert "generate_demo_data.py" in job_steps
 
     makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
-    for target in ("setup:", "setup-core:", "setup-muril:", "test:", "test-cov:", "demo:", "dashboard:", "validate-data:", "clean-demo:"):
+    for target in (
+        "setup:",
+        "setup-core:",
+        "setup-muril:",
+        "test:",
+        "test-cov:",
+        "demo:",
+        "dashboard:",
+        "validate-data:",
+        "clean-demo:",
+    ):
         assert target in makefile_text
     clean_block = makefile_text.split("clean-demo:", 1)[1].strip().splitlines()[0].strip()
     assert clean_block == "rm -rf outputs/demo"

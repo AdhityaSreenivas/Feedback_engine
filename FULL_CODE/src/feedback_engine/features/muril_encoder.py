@@ -10,13 +10,13 @@ Note:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 import gc
 import importlib
 import threading
 import time
-from typing import Any, Optional
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -89,9 +89,7 @@ def _import_muril_runtime() -> tuple[Any, Any, Any]:
     auto_tokenizer = getattr(transformers_mod, "AutoTokenizer", None)
     auto_model = getattr(transformers_mod, "AutoModel", None)
     if auto_tokenizer is None or auto_model is None:
-        raise MuRILDependencyError(
-            "Installed `transformers` package does not expose AutoTokenizer/AutoModel."
-        )
+        raise MuRILDependencyError("Installed `transformers` package does not expose AutoTokenizer/AutoModel.")
     return torch_mod, auto_tokenizer, auto_model
 
 
@@ -104,13 +102,10 @@ def _resolve_device(device: str, torch_mod: Any) -> str:
         mps_backend = getattr(getattr(torch_mod, "backends", None), "mps", None)
         if mps_backend is None or not (mps_backend.is_built() and mps_backend.is_available()):
             raise RuntimeError(
-                "MPS device requested for MuRIL, but PyTorch MPS backend is unavailable. "
-                "Use device='cpu' instead."
+                "MPS device requested for MuRIL, but PyTorch MPS backend is unavailable. Use device='cpu' instead."
             )
         return "mps"
-    raise ValueError(
-        f"Unsupported MuRIL execution device {device!r}. Supported values: 'cpu', 'mps'."
-    )
+    raise ValueError(f"Unsupported MuRIL execution device {device!r}. Supported values: 'cpu', 'mps'.")
 
 
 def mean_pool_hidden_states(last_hidden_state: Any, attention_mask: Any, torch_mod: Any = None) -> Any:
@@ -172,8 +167,8 @@ class FrozenMuRILEncoder:
         default_embedding_dim: int = DEFAULT_EMBEDDING_DIM,
         tokenizer: Any = None,
         model: Any = None,
-        tokenizer_loader: Optional[Callable[..., Any]] = None,
-        model_loader: Optional[Callable[..., Any]] = None,
+        tokenizer_loader: Callable[..., Any] | None = None,
+        model_loader: Callable[..., Any] | None = None,
     ) -> None:
         if not checkpoint or not str(checkpoint).strip():
             raise ValueError("MuRIL `checkpoint` identifier must be a non-empty string.")
@@ -185,9 +180,7 @@ class FrozenMuRILEncoder:
                 "transformer fine-tuning is disabled."
             )
         if str(pooling) != DEFAULT_POOLING:
-            raise ValueError(
-                f"Unsupported pooling mode {pooling!r}; only {DEFAULT_POOLING!r} is supported."
-            )
+            raise ValueError(f"Unsupported pooling mode {pooling!r}; only {DEFAULT_POOLING!r} is supported.")
         if int(max_length) <= 0:
             raise ValueError(f"`max_length` must be positive, got {max_length}.")
         if int(batch_size) <= 0:
@@ -209,7 +202,7 @@ class FrozenMuRILEncoder:
         self._model = model
         self._tokenizer_loader = tokenizer_loader
         self._model_loader = model_loader
-        self._resolved_device: Optional[str] = None
+        self._resolved_device: str | None = None
         self._last_load_seconds: float = 0.0
         self._lock = threading.RLock()
 
@@ -220,7 +213,7 @@ class FrozenMuRILEncoder:
         *,
         require_enabled: bool = False,
         local_files_only: bool = False,
-    ) -> "FrozenMuRILEncoder":
+    ) -> FrozenMuRILEncoder:
         """Instantiate encoder settings strictly from `configs/model.yaml` (`level2_muril`)."""
         l2_cfg = model_cfg.get("level2_muril", {}) if isinstance(model_cfg, Mapping) else {}
         if not isinstance(l2_cfg, Mapping):
@@ -363,8 +356,8 @@ class FrozenMuRILEncoder:
         self,
         texts: Sequence[str],
         *,
-        batch_size: Optional[int] = None,
-        max_length: Optional[int] = None,
+        batch_size: int | None = None,
+        max_length: int | None = None,
     ) -> MuRILEncodingOutput:
         """Encode strings into float32 attention-mask mean-pooled embeddings in input order."""
         text_list = _validate_texts_input(texts)
@@ -426,7 +419,9 @@ class FrozenMuRILEncoder:
                     max_length=eff_max_length,
                     return_tensors="pt",
                 )
-                attn_mask = tokenized.get("attention_mask") if hasattr(tokenized, "get") else tokenized["attention_mask"]
+                attn_mask = (
+                    tokenized.get("attention_mask") if hasattr(tokenized, "get") else tokenized["attention_mask"]
+                )
                 if attn_mask is None:
                     raise RuntimeError("Tokenizer did not return `attention_mask` required for mean pooling.")
 
@@ -436,16 +431,9 @@ class FrozenMuRILEncoder:
                     max_seq_len_seen = max(max_seq_len_seen, int(attn_mask.shape[1]))
                     at_max_len += int((row_lengths >= eff_max_length).sum().item())
 
-                model_inputs = {
-                    k: (v.to(target_dev) if hasattr(v, "to") else v)
-                    for k, v in tokenized.items()
-                }
+                model_inputs = {k: (v.to(target_dev) if hasattr(v, "to") else v) for k, v in tokenized.items()}
                 outputs = self._model(**model_inputs)
-                hidden_states = (
-                    outputs.last_hidden_state
-                    if hasattr(outputs, "last_hidden_state")
-                    else outputs[0]
-                )
+                hidden_states = outputs.last_hidden_state if hasattr(outputs, "last_hidden_state") else outputs[0]
                 pooled = mean_pool_hidden_states(
                     hidden_states,
                     model_inputs["attention_mask"],
@@ -460,11 +448,7 @@ class FrozenMuRILEncoder:
                 batches_out.append(batch_arr)
 
         encode_elapsed = float(max(time.perf_counter() - t0, 0.0))
-        embeddings = (
-            np.vstack(batches_out).astype(np.float32, copy=False)
-            if len(batches_out) > 1
-            else batches_out[0]
-        )
+        embeddings = np.vstack(batches_out).astype(np.float32, copy=False) if len(batches_out) > 1 else batches_out[0]
         return MuRILEncodingOutput(
             embeddings=embeddings,
             checkpoint=self.checkpoint,
@@ -486,8 +470,8 @@ class FrozenMuRILEncoder:
         self,
         texts: Sequence[str],
         *,
-        batch_size: Optional[int] = None,
-        max_length: Optional[int] = None,
+        batch_size: int | None = None,
+        max_length: int | None = None,
     ) -> np.ndarray:
         """Encode input strings in exact order as a `(N, D)` `float32` NumPy array."""
         return self.encode_with_metadata(
@@ -515,7 +499,7 @@ class FrozenMuRILEncoder:
 
     close = unload
 
-    def __enter__(self) -> "FrozenMuRILEncoder":
+    def __enter__(self) -> FrozenMuRILEncoder:
         return self
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
@@ -526,13 +510,13 @@ def encode_with_frozen_muril(
     texts: Sequence[str],
     *,
     enabled: bool = False,
-    model_cfg: Optional[Mapping[str, Any]] = None,
+    model_cfg: Mapping[str, Any] | None = None,
     checkpoint: str = DEFAULT_MURIL_CHECKPOINT,
-    max_length: Optional[int] = None,
-    batch_size: Optional[int] = None,
+    max_length: int | None = None,
+    batch_size: int | None = None,
     device: str = DEFAULT_DEVICE,
     local_files_only: bool = False,
-    encoder: Optional[FrozenMuRILEncoder] = None,
+    encoder: FrozenMuRILEncoder | None = None,
     return_metadata: bool = False,
 ) -> np.ndarray | MuRILEncodingOutput:
     """Explicit opt-in functional interface for Level 2 frozen MuRIL embeddings."""
