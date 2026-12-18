@@ -140,9 +140,11 @@ def test_prediction_stricter_rules(baseline_outputs, bundle, types, evaluator, t
 
 def test_sample_predictions_validate(bundle, types):
     """The organiser's sample predictions (kept only in the pack folder, not in our reference copy)."""
-    sample = FULL_CODE_ROOT.parent.parent / "R5_Voice_of_Store_Engine" / "sample_submission" / "R5_predictions.csv"
-    if not sample.is_file():
-        pytest.skip(f"organiser sample predictions not found at {sample}")
+    folder = FULL_CODE_ROOT.parent.parent / "R5_Voice_of_Store_Engine" / "sample_submission"
+    found = [folder / n for n in ("R5_sample_predictions.csv", "R5_predictions.csv") if (folder / n).is_file()]
+    if not found:
+        pytest.skip(f"organiser sample predictions not found in {folder}")
+    sample = found[0]
     df = validate_predictions(sample, bundle.feedback["feedback_id"], types)
     assert len(df) == len(bundle.feedback)
 
