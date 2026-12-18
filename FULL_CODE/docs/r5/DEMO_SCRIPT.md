@@ -13,7 +13,7 @@ measured on the labels we trained on.
    .venv/bin/streamlit run FULL_CODE/r5_app.py --server.headless true --server.port 8599
    ```
 
-3. Open http://localhost:8599 and pick the week **2026-07-13** in the sidebar (EX-1's flag week). Open each
+3. Open http://localhost:8599 and pick the week **2026-05-11** in the sidebar (EX-1's flag week). Open each
    page once so it is cached.
 4. Keep a terminal open at the repository root for the detector command.
 
@@ -36,12 +36,13 @@ measured on the labels we trained on.
 
 ## 3. Early warning (1.5 minutes) - page "Emerging Issues"
 
-- Week of 2026-07-13: the flag on EX-1's store and issue type, raised one week before the naive spike
+- Week of 2026-05-11: the flag on EX-1's store and issue type, raised one week before the naive spike
   rule would have fired (lead +1 week).
 - Expand the flag: the expected count from the store's own history and footfall, the observed count, the
   ramp, the chain-wide context, and the evidence records (at least 2, same store, same week, predicted at
   confidence 0.5 or more).
-- At most 3 flags a week, so the queue never floods.
+- At most 3 flags a week, and only flags scoring at least 4.0, so the queue never floods and quiet weeks
+  get fewer flags.
 - Honest line: on fresh synthetic incidents we never tuned on, the detector scores 0.491 against 0.333 for
   the naive rule. Large stores are still the hardest case.
 

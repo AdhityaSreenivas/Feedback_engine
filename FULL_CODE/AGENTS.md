@@ -39,7 +39,7 @@ and docs). The organiser CSVs go in `data/` at the root and are git-ignored.
 | Read-only loader for the organiser evaluator (experiments and tests only) | `src/feedback_engine/r5/evalref.py` |
 | Organiser files (never edited; SHA-256 manifest) | `reference/r5_pack/` (`evaluate.py`, `baseline/`, `PACK_README.md`, `SHA256SUMS.txt`) |
 | Scripts | `scripts/r5/` (classifier training, flags, briefs, benches, zip build and rehearsal) |
-| Saved experiment results | `experiments/r5/phase0/` … `phase4/` |
+| Saved experiment results | `experiments/r5/phase0/` … `phase4/`, and `audit/` (final audit) |
 | Tests | `tests/r5/` (101 tests) |
 | Docs | `docs/r5/` (report, model card, plan, demo script, judge Q&A, on-site playbook, sample briefs) |
 
@@ -85,12 +85,13 @@ CSVs in `data/`.
    `issue_taxonomy.csv`.
 4. **Detector dependencies:** pandas, NumPy, SciPy and scikit-learn only. It needs no network and
    downloads no model.
-5. **Flag limits:** at most 3 flags a week, each citing at least 2 evidence records that pass the
-   evaluator's checks. Store attribution must match the evaluator exactly; parity tests cover this.
+5. **Flag limits:** at most 3 flags a week, each with a score of at least 4.0 and at least 2 evidence
+   records that pass the evaluator's checks. Store attribution must match the evaluator exactly; parity tests cover this.
 6. **Honest numbers.** Say whether a result is in-sample, estimated (out-of-fold or held-out) or unknown.
    - The public-data primary score of 0.800 is **in-sample** and is not an estimate.
    - The hidden-split score is **unknown**.
-   - The first detector held-out seed set (1001–1036) is spent.
+   - The detector held-out seed sets 1001–1036, 2001–2036 and 3001–3036 are spent: each was scored once.
+     Any new detector setting must be chosen on tuning seeds 1–36 and confirmed once on a new seed set.
 7. **Never commit data or secrets.** Organiser data, model files and secrets stay out of git.
 
 ---
@@ -101,9 +102,11 @@ CSVs in `data/`.
 |---|---|---|
 | Classification composite, locked fold (weeks 12–13, scored once) | 0.942 (issue macro-F1 0.925, severity weighted F1 0.943, actionable F1 0.976) | Estimated |
 | Precision statement, locked fold | 97.45% of 274 escalated records truly actionable; 98.57% of the 70 marked high or critical | Estimated |
-| Detector, fresh held-out synthetic incidents (seeds 2001–2036) | Mean incident score 0.491, mean lead +0.94 weeks (matching the naive detector = 0.333) | Estimated |
+| Organiser baseline on the same locked-fold rows | Composite 0.581 (rule-based, no training) | Estimated |
+| P1 safety queue, locked fold | Precision 96.4%; recall 58.2% of true high/critical; 8 of 8 true critical | Estimated |
+| Detector, fresh held-out synthetic incidents | Mean incident score 0.491 (seeds 2001–2036) and 0.505 (seeds 3001–3036); matching the naive detector = 0.333 | Estimated |
 | EX-1 (public incident) | Flagged one week before the naive detector (lead +1) | Verified |
-| Public evaluate.py run | Primary 0.800; 36 valid flags, 2.77 a week, flood factor 1.0 | Verified, in-sample |
+| Public evaluate.py run | Primary 0.800; 28 valid flags in the 13 scored weeks, 2.15 a week, flood factor 1.0 | Verified, in-sample |
 | Organiser baseline, reproduced | Primary 0.4808, classification 0.5791 | Verified |
 | Detector runtime | 10.9 s a week on average, 15.4 s at most (limit 10 minutes) | Verified |
 | Hidden-split score | n/a | Unknown |

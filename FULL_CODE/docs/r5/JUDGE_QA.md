@@ -23,7 +23,9 @@ and the dashboard's As-of Replay reproduces the submitted flags exactly.
 
 **Why at most 3 flags a week?**
 The evaluator divides lead credit by flags beyond 3 a week (flood factor). Three is also a queue a regional
-team can act on.
+team can act on. Three is a ceiling, not a quota: a flag also needs a score of at least 4.0, so quiet weeks
+get fewer flags. That threshold was tested on tuning seeds and then once on a fresh seed set. It lost no
+lead and removed 9 of the 75 public-data flags.
 
 **How do you avoid flagging chain-wide waves as store problems?**
 Each store's count is compared with its own footfall-adjusted history, and the score is softly reduced when

@@ -1,70 +1,85 @@
 # Feedback Engine for RT-05 (Voice of Store): project report
 
-Team ZE2K26264 · report date 2026-12-18 · repository `AdhityaSreenivas/Feedback_engine`, `main` at 3e75ae2
+Team ZE2K26264 · revised 2026-12-18 after the final independent audit · repository
+`AdhityaSreenivas/Feedback_engine`
 
-Every number in this report comes from a file committed in this repository (named next to it) or from a run
-done on 2026-12-18. Each result is labelled:
+Every number here comes from a file committed in this repository (named next to it) or from a run done on
+2026-12-18. Each result is labelled:
 
 - **Verified:** measured directly and reproducible from this repository.
 - **Estimated:** out-of-fold or held-out, so it predicts unseen data, with some error.
 - **Unknown:** cannot be measured before the organisers score the hidden labels.
 
+No hidden labels were used, and no hidden-test performance is claimed. The organiser files `evaluate.py`
+and `baseline.py` are unchanged. The locked-fold result is the untouched confirmation result from
+Phase 2. The audit re-ran the same configuration only to get per-row predictions, and checked that it
+gives the same score.
+
 ## 1. Executive summary
 
-- **What it is:** a system that turns 39,769 store feedback records (four channels; English, Hinglish, and
-  transliterated Tamil and Marathi) into four things:
+- **What it is:** a system that turns 39,769 store feedback records (four channels; English, Hinglish,
+  and transliterated Tamil and Marathi) into four things:
   - labelled records, routed to an owner with a severity;
   - early warnings of problems starting at a single store;
   - one-page weekly briefs for each of the five regions;
   - a dashboard for the head-office teams.
-- **All RT-05 deliverables are built,** including the stretch goal of showing an incident reported on
-  several channels only once. The submission zip `ZE2K26264_R5.zip` is built and rehearsed offline. It has
-  **not** been uploaded.
-- **Classifier accuracy (estimated):** on a locked chronological fold, scored once, the classification
-  composite is **0.942**:
-
-  | Head | F1 |
-  |---|---|
-  | Issue-type macro | 0.925 |
-  | Severity weighted | 0.943 |
-  | Actionable | 0.976 |
-
-  The organiser baseline scores 0.579 on the classification part.
-- **Precision statement (estimated, locked fold):** 97.5% of the 274 records marked actionable were truly
-  actionable; 98.6% of the 70 also marked high or critical.
+- **All RT-05 deliverables are built,** including the stretch goal. That goal is met by **linking**
+  records that look like the same incident; nothing is deleted. The submission zip is built and rehearsed
+  offline. It has **not** been uploaded.
+- **Classifier (estimated):** composite **0.942** on the locked chronological fold, which was scored once.
+  On the same rows the organiser baseline scores **0.581**.
+- **Precision statement (estimated, locked fold):** 97.45% of the 274 records marked actionable were truly
+  actionable; 98.57% of the 70 also marked high or critical.
+- **P1 safety queue (estimated, locked fold):**
+  - 96.4% of queued records are truly high or critical.
+  - The queue catches 58.2% of all true high/critical records, and all 8 true critical ones.
 - **Detector (estimated):**
-  - On 36 fresh synthetic incidents never used for tuning, the mean incident score is **0.491**: a mean
-    lead of +0.94 weeks over the organiser's naive detector. Matching the naive detector would score
-    0.333.
-  - On the one public incident (EX-1) it flags one week before the naive detector.
-  - It raises at most 3 flags a week and runs in 11 seconds a week on average (the limit is 10 minutes).
+  - On two fresh sets of synthetic incidents never used for tuning, the mean incident score is
+    **0.491** and **0.505**. Matching the naive detector scores 0.333.
+  - On the public incident EX-1 it flags one week before the naive detector.
+- **Change made in the audit:** the detector now needs a minimum score of 4.0 per flag. On fresh seeds it
+  lost no lead, and it removed 9 of the 75 weakest flags on the real data.
 - **Hidden-split score: unknown.** The public-data primary score of 0.800 is **not** an estimate, because
-  its classification part is measured on the training labels (in-sample).
-- **Tests and checks (verified):**
-  - 237 automated tests, all passing on a fresh clone (one skip needs a folder outside the repository).
-  - GitHub Actions passes on `main`.
-  - The RT-05 code passes the ruff linter.
+  its classification part is measured on the training labels.
+- **Tests (verified):** 237 tests. In a fresh clone installed exactly as the README says, **229 pass and 8
+  are skipped**; the skipped tests need optional extras or a folder outside the repository. CI passes.
 
 ## 2. Problem and deliverables
 
-RT-05 asks for a classifier, a weekly emerging-issue detector, routing with a stated escalation rule, one-page
-regional briefs, a score from the organiser's `evaluate.py`, a precision statement, and optionally the
-removal of duplicate cross-channel reports. It is scored as `0.6 × classification + 0.4 × lead score`. That
-score is 20% of judging; the rest is problem framing, technical soundness, usability, responsibility and the
-demo.
+RT-05 asks for:
+
+- a classifier;
+- a weekly emerging-issue detector;
+- routing with a stated escalation rule;
+- one-page regional briefs;
+- a score from the organiser's `evaluate.py`;
+- a precision statement;
+- optionally, showing one incident only once.
+
+It is scored as `0.6 × classification + 0.4 × lead score`, which is 20% of judging.
 
 | Deliverable | Where it lives | Status |
 |---|---|---|
 | Classifier: issue type, severity, actionable | `r5/heads.py`, `r5/features.py` → `submission/R5_predictions.csv` (39,769 rows) | Done |
-| Weekly emerging-issue detector | `FULL_CODE/detect.py`, `r5/detector/` → `submission/R5_emerging_flags.csv` (75 flags), `submission/detector_cmd.txt` | Done |
+| Weekly emerging-issue detector | `FULL_CODE/detect.py`, `r5/detector/` → `submission/R5_emerging_flags.csv` (66 flags), `submission/detector_cmd.txt` | Done |
 | Routing and escalation rule | Owners and floors from `issue_taxonomy.csv`; P1/P2/P3 rule in `r5/product/view_model.py` | Done |
 | One-page brief per region | `r5/product/pdf.py`; samples in `FULL_CODE/docs/r5/sample_briefs/` | Done |
 | Score from `evaluate.py` | Organiser file in `FULL_CODE/reference/r5_pack/`, never edited | Done |
-| Precision statement | Locked fold, on every brief and in the README | Done |
-| Stretch: one incident shown once | `r5/product/association.py`, Incident Explorer page | Done |
+| Precision statement | Locked fold; on every brief and in the README | Done |
+| Stretch: one incident shown once | `r5/product/association.py` links records into incident cards (Incident Explorer page). It is **not** deletion and not complete deduplication: every record stays in predictions, flags and counts | Done |
 | Dashboard | `FULL_CODE/r5_app.py` (8 pages) | Done |
 
 (`r5/` means `FULL_CODE/src/feedback_engine/r5/`.)
+
+**RT-05 code versus legacy code.** The RT-05 system is:
+
+- the `r5` package;
+- `FULL_CODE/detect.py` and `FULL_CODE/r5_app.py`;
+- `FULL_CODE/scripts/r5/`, `FULL_CODE/tests/r5/` and `FULL_CODE/docs/r5/`.
+
+Everything else under `FULL_CODE/` is the earlier pre-R5 system, built before the organiser data existed.
+Each of its documents is marked legacy. The only part the RT-05 product reuses is the safety word list,
+which serves as a second opinion. `FULL_CODE/AGENTS.md` maps the repository for AI reviewers.
 
 ## 3. Architecture and data flow
 
@@ -77,7 +92,8 @@ data/ (6 organiser CSVs, git-ignored)
       ├─ r5/features.py + r5/heads.py   TF-IDF features → issue / severity / actionable heads
       │     └─ scripts/r5/phase2_classifier.py final → submission/R5_predictions.csv
       ├─ r5/detector/     per week: drop rows after Sunday → retrain on labels still present → predict →
-      │                   expected counts per store and type → score → evidence gate → at most 3 flags
+      │                   expected counts per store and type → score → evidence gate → score ≥ 4.0 →
+      │                   at most 3 flags
       │     └─ FULL_CODE/detect.py (the submitted command) → scripts/r5/make_flags.py → R5_emerging_flags.csv
       └─ r5/product/view_model.py   one weekly view-model
             ├─ pdf.py          five one-page regional briefs
@@ -89,7 +105,7 @@ settings: FULL_CODE/configs/r5/detector.json, product.json (on-site changes with
 
 ## 4. Tech stack
 
-Versions are as installed in the project environment (verified, 2026-12-18).
+Versions are as installed (verified, 2026-12-18).
 
 | Component | Version | Used for |
 |---|---|---|
@@ -108,46 +124,61 @@ Versions are as installed in the project environment (verified, 2026-12-18).
 - **Detector runtime dependencies:** only pandas, NumPy, SciPy and scikit-learn.
 - **No downloads:** no model file is downloaded or committed. Every model is trained at run time from
   `feedback_labels_train.csv`, and the detector needs no network.
+- **Optional extra:** `[muril]` (PyTorch, transformers) belongs to the legacy code only. RT-05 never uses
+  it.
 
-## 5. Phase-by-phase log
+## 5. Phase-by-phase log and git history
 
-All phases were built on the `r5/migration` branch. Each was tested in a fresh clone with the merge applied,
-passed CI, and was then merged into `main` with `--no-ff`. Individual commits are kept.
+All work was done on `r5/migration`. Each phase was tested in a fresh clone with the merge applied, passed
+CI, and was merged into `main` with `--no-ff`. Individual commits are kept.
 
 | Phase | What was done | Merge into `main` |
 |---|---|---|
-| 0. Ground truth | Organiser files copied with SHA-256 manifest; data audit; baseline reproduced; audit and build plan | 7e42755 |
-| 1. Layout and contracts | `FULL_CODE/` layout; data loader; taxonomy; store attribution with evaluator parity; submission validators | 6206bcd |
-| 2. Classifier | Chronological validation harness; classifier heads; dev-fold selection; locked fold; `R5_predictions.csv` | efe934b |
-| 3. Detector | Weekly causal detector; injection bench; `detect.py`; `R5_emerging_flags.csv` | df764b3 |
+| 0. Ground truth | Organiser files copied with a SHA-256 manifest; data audit; baseline reproduced; plan | 7e42755 |
+| 1. Layout and contracts | `FULL_CODE/` layout; loader; taxonomy; store attribution with evaluator parity; validators | 6206bcd |
+| 2. Classifier | Chronological validation; classifier heads; dev-fold selection; locked fold; `R5_predictions.csv` | efe934b |
+| 3. Detector | Weekly causal detector; injection bench; `detect.py`; flags file | df764b3 |
 | 3.1 + 4. Detector correction, product | EX-1 diagnostic; novel-text bench; evidence threshold 0.7 → 0.5; view-model, PDFs, dashboard, safety queue | ad5933f |
 | 4.4 Stretch | Cross-channel incident association with validation | ca74d12 |
-| 5. Packaging | Zip builder, offline zip rehearsal, README accuracy review (every command re-run from a fresh clone), demo script, judge Q&A | acf8675 |
-| 6. On-site readiness | Settings files; six configuration-only drills; on-site playbook; reviewer guide; lint and format pass | 3e75ae2 |
+| 5. Packaging | Zip builder, offline zip rehearsal, README accuracy review, demo script, judge Q&A | acf8675 |
+| 6. On-site readiness | Settings files; six drills; playbook; reviewer guide; lint and format pass | 3e75ae2 |
+| First project report | This report's first version | 253f026 |
+| Final audit | This revision: the audit items in section 15, min_score 4.0, AGENTS.md, legacy-doc banners | see the release record (section 14) |
 
-- **History:** `main` has 76 commits, authored by AdhityaSreenivas (64) and S.Alshadh (12, GitHub account
-  alshadnjr).
-- **Contributor display:** GitHub's contributor data lists exactly these two accounts. The repository front
-  page still shows an older cached contributor list.
+**3e75ae2 versus 253f026:**
+
+- 3e75ae2 is the Phase 6 merge. The first zip was built from it.
+- 253f026 is the merge of the first version of this report, made after that zip. That zip therefore did
+  not contain the report.
+- The final zip is rebuilt from the latest `main` after this audit.
+
+**Authors (verified on `origin`, 2026-12-18):**
+
+- Every commit on the remote branches is authored by AdhityaSreenivas or S.Alshadh (GitHub account
+  alshadnjr). One AdhityaSreenivas commit was committed through GitHub's web interface.
+- No commit on any remote branch carries a Claude or other AI co-author trailer.
+- Two local backup branches from the earlier attribution clean-up still hold such trailers. They were
+  never pushed.
+- History was not rewritten, and the genuine commits by S.Alshadh are kept as they are.
+- Future commits use the AdhityaSreenivas identity. A local commit-msg hook strips co-author trailers.
+- GitHub's contributor data lists exactly these two accounts. The repository front page still shows an
+  older cached list.
 
 ## 6. Data audit (verified)
 
-Source: `FULL_CODE/experiments/r5/phase0/data_audit.json`. All 8 acceptance checks pass: unique ids, valid
-timestamps, valid store ids, labels join, labels only in training weeks, every class labelled, calendar on
-Mondays, and no label below its policy floor.
+Source: `FULL_CODE/experiments/r5/phase0/data_audit.json`. All 8 acceptance checks pass.
 
 - **Feedback:** 39,769 rows from 2026-03-30 to 2026-09-27.
   - By channel: in_app 13,340, online_review 9,602, call_centre_ticket 8,480, staff_shift_note 8,347.
-  - 10,999 rows have no store_id. Of those, 3,652 name exactly one store locality in the text, and none
-    names more than one.
-  - Weekly volume is 1,400–1,650, except week 20, which has 1,989 (a chain-wide wave).
+  - 10,999 rows have no store_id; 3,652 of those name exactly one store locality in the text.
+  - Weekly volume is 1,400–1,650, except week 20 with 1,989 (a chain-wide wave).
 - **Stores:** 60, in five regions (South 14, West 13, North 13, Central 11, East 9) and three formats
-  (Market 26, Express 20, Hyper 14). No duplicate or nested localities.
+  (Market 26, Express 20, Hyper 14).
 - **Labels:** 3,000 rows from weeks 1–13, covering all 33 classes.
   - By severity: low 1,696, medium 743, high 520, critical 41.
   - Actionable: 1,776.
-- **Organiser baseline, reproduced** (`phase0/score_baseline.json`): primary **0.4808**, classification
-  0.5791, lead 0.3333.
+- **Organiser baseline, reproduced on all public labels** (`phase0/score_baseline.json`): primary
+  **0.4808**, classification 0.5791, lead 0.3333.
 
 ## 7. Classifier
 
@@ -158,55 +189,68 @@ Mondays, and no label below its policy floor.
   Bayes.
 - **Severity:** a class-balanced logistic regression (C = 16). The taxonomy's severity floor is then
   applied.
-- **Actionable:** a model with threshold 0.4, combined with rules: a non-issue type is never actionable,
-  and a store-level issue needs a known store.
-- **Identical texts:** they always take the same issue type (exact-text propagation).
+- **Actionable:** a model with threshold 0.4, plus rules: a non-issue type is never actionable, and a
+  store-level issue needs a known store.
+- **Identical texts** always take the same issue type.
 
 ### How the configuration was chosen
 
 - **Development folds:** train on weeks 1–7 and test on 8–9 (dev A); train on 1–9 and test on 10–11
-  (dev B).
-- **Rule:** a challenger is kept only if it beats the base model on **both** folds. Seven challengers won,
-  and their combination won on both folds.
-- **Locked fold:** train on weeks 1–11 and test on 12–13. It was run **once**, on the chosen
-  configuration, and nothing was tuned afterwards.
+  (dev B). A challenger was kept only if it beat the base model on **both** folds.
+- **Locked fold:** train on weeks 1–11 and test on 12–13. It was run once on the chosen configuration,
+  and nothing was tuned afterwards. The audit did not tune anything either.
 
-### Results (estimated, out-of-fold)
+### Results (estimated, out-of-fold), with the organiser baseline on the same rows
 
-Sources: `phase2/dev_summary.json`, `phase2/dev/*.json`, `phase2/locked_fold.json`.
+Sources: `phase2/dev_summary.json`, `phase2/locked_fold.json` and `audit/classifier.json`
+(`scripts/r5/audit_final.py classifier`).
 
-| Fold | Model | Issue macro-F1 | Severity weighted F1 | Actionable F1 | Composite |
+The baseline is rule-based and has **no training**, so it is scored directly on each fold's test rows,
+with the same metric code (the evaluator's own `score` function).
+
+| Fold (test rows) | Model | Issue macro-F1 | Severity weighted F1 | Actionable F1 | Composite |
 |---|---|---|---|---|---|
-| Dev A (518 records) | Base (LR) | 0.8746 | 0.8514 | 0.9567 | 0.8893 |
+| Dev A (518) | Organiser baseline | 0.5788 | 0.4424 | 0.7813 | 0.5953 |
+| Dev A | Our base model (LR) | 0.8746 | 0.8514 | 0.9567 | 0.8893 |
 | Dev A | Selected | 0.8842 | 0.8926 | 0.9685 | **0.9074** |
-| Dev B (482 records) | Base (LR) | 0.8551 | 0.8925 | 0.9630 | 0.8914 |
+| Dev B (482) | Organiser baseline | 0.5476 | 0.4447 | 0.7281 | 0.5670 |
+| Dev B | Our base model (LR) | 0.8551 | 0.8925 | 0.9630 | 0.8914 |
 | Dev B | Selected | 0.8906 | 0.9202 | 0.9702 | **0.9179** |
-| **Locked (475 records, run once)** | Selected | **0.9247** | **0.9431** | **0.9762** | **0.9422** |
+| **Locked (475, run once)** | Organiser baseline | 0.5670 | 0.4562 | 0.7326 | **0.5807** |
+| **Locked** | Selected | **0.9247** | **0.9431** | **0.9762** | **0.9422** |
 
-Composite = 0.5 × issue macro-F1 + 0.25 × severity weighted F1 + 0.25 × actionable F1, as in `evaluate.py`.
-The organiser baseline scores 0.5791 on the same composite, measured on the training labels.
+Composite = 0.5 × issue macro-F1 + 0.25 × severity weighted F1 + 0.25 × actionable F1. On all 3,000 public
+labels the baseline scores 0.5791. Our model cannot be scored fairly on those, because it trains on them.
 
-**Precision statement, locked fold:**
+### Three different safety measures (locked fold; report only; no model change)
 
-| Records | Count | Truly actionable |
+Source: `audit/classifier.json`.
+
+| Measure | Value | What it means |
 |---|---|---|
-| Marked actionable | 274 | 97.45% |
-| Marked actionable and high or critical | 70 | 98.57% |
+| Actionable precision (precision statement) | **97.45%** (267 of 274) | Records we mark actionable that truly are |
+| Exact critical recall | **37.5%** (3 of 8) | True critical records predicted exactly "critical"; the other 5 were predicted high |
+| P1 queue precision | **96.4%** (53 of 55) | Records in the P1 safety queue that are truly high or critical |
+| P1 queue recall, true high/critical | **58.2%** (53 of 91) | True high/critical records that reach the P1 queue |
+| P1 queue recall, true critical | **100%** (8 of 8) | Every true critical record reaches the P1 queue |
+| P1 queue recall against the same rule on true labels | **88.1%** (52 of 59) | Records that would be P1 if their true type and severity were known |
 
-The model found 89.0% of the true high-or-critical records.
+- **Why P1 misses 42% of true high/critical records.** P1 takes records in a type whose taxonomy floor is
+  high, plus anything predicted critical. Of the 38 missed records:
+  - 31 are in lower-floor types (for example IT11 equipment and IT03 staff). They go to the owner queues
+    (P3) by design.
+  - 7 are in high-floor types but were predicted as another type: 5 IT08 safety hazards, 1 IT04 and
+    1 IT16. These are the classifier misses that matter most for safety.
+- **Comparison:** the evaluator's own figure, recall of true high/critical among records marked
+  actionable and high/critical, is 89.0%.
+- **Baseline on the same rows:**
+  - P1 precision 66.1%, recall 45.1%;
+  - actionable precision 65.7%;
+  - exact critical recall 50% (4 of 8).
+- **Critical recall over time:** across dev A, dev B and locked together, 9 of 19 true critical records
+  were predicted exactly critical.
 
-**Severity recall, locked fold (exact level):**
-
-| True severity | Recall |
-|---|---|
-| High | 86.75% |
-| Critical | 37.5% (3 of 8; the other 5 were predicted high) |
-
-Across the two development folds and the locked fold together, 9 of 19 true critical records were
-predicted exactly critical. Critical is the weakest output, so safety review is driven by the taxonomy's
-high-floor types, not by the critical label alone.
-
-**Issue-type F1 per class, locked fold:**
+**Issue-type F1 per class (locked fold):**
 
 | Range | Classes |
 |---|---|
@@ -215,8 +259,8 @@ high-floor types, not by the critical label alone.
 | 0.85–0.94 | IT03 0.882, IT06 0.889, IT07 0.889, IT12 0.900, IT13 0.923, IT15 0.895, IT16 0.903, IT22 0.889, IT30 0.857 |
 | Below 0.85 | IT04 0.800, IT08 0.800, IT09 0.815, IT10 0.842, IT11 0.750, IT14 0.818 |
 
-**In-sample (not an estimate):** the submitted model is trained on all 3,000 labels. Scored on those same
-labels it gets 1.0, which is memorisation (`phase2/final_in_sample.json`).
+**In-sample (not an estimate):** the submitted model is trained on all 3,000 labels. On those same labels
+it scores 1.0, which is memorisation.
 
 ## 8. Weekly emerging-issue detector
 
@@ -225,126 +269,167 @@ labels it gets 1.0, which is memorisation (`phase2/final_in_sample.json`).
 1. Drop every row created after the as-of Sunday.
 2. Retrain the classifier on the labels still present, so a replay of the public weeks is walk-forward.
 3. Predict every row.
-4. Attribute rows to stores using the evaluator's exact rule.
+4. Attribute rows to stores with the evaluator's exact rule.
 5. Count records per store, issue type and week.
 6. Score each count with:
-   - a Gamma–Poisson tail probability against an expected count (footfall exposure × the chain rate of the
-     type, shrunk toward the store's own 8-week history);
+   - a Gamma–Poisson tail probability against a footfall-adjusted expected count, shrunk toward the
+     store's own 8-week history;
    - a two-week ramp term;
-   - a soft down-weight when the same type rises chain-wide (computed without the store itself);
-   - small bonuses when the records come from several channels or several days.
-7. Keep only candidates with at least 2 records predicted at confidence 0.5 or more (the evidence gate).
-8. Take the top 3 a week; repeat flags for the same store and type need clearly stronger evidence.
-9. Break ties by store name, never by id, so a disguised copy of the data gives the same flags.
+   - a soft down-weight when the same type rises chain-wide;
+   - small bonuses for several channels or several days.
+7. Keep only candidates that have at least 2 records predicted at confidence ≥ 0.5, **and a score of at
+   least 4.0** (`min_score`, new in the final audit).
+8. Take at most 3 a week. Repeat flags need clearly stronger evidence. Ties are broken by store name,
+   never by id.
 
-Every setting is in `FULL_CODE/configs/r5/detector.json`.
+All settings are in `FULL_CODE/configs/r5/detector.json`.
 
-### Results on injected incidents (estimated)
+### Injected-incident benches (estimated)
 
-- **Why a synthetic bench:** the three scored incidents are hidden, and the single public example is too few
-  to tune on.
+- **Why a synthetic bench:** the three scored incidents are hidden, and one public example is too few to
+  tune on.
 - **How the incidents are built:**
-  - They are injected into copies of the hidden-period stream: single-store bursts, ramps, multi-store
-    spreads, cross-channel copies, and small and large stores.
-  - Half of them come with a chain-wide decoy wave.
+  - They are injected into copies of the hidden-period stream.
+  - Kinds: bursts, ramps, multi-store spreads, cross-channel copies, small and large stores.
+  - Half come with a chain-wide decoy wave.
   - Each is scaled so the naive rule fires 1–6 weeks after onset.
-  - Each is scored with the organiser's lead rule: incident score = (lead + 2) / 6, where matching the
-    naive detector = 0.333.
+  - Each is scored with the organiser's lead rule: incident score = (lead + 2) / 6, and matching the naive
+    detector = 0.333.
+- **Seed sets:**
+  - The novel-text bench withholds the labels of the texts it paraphrases.
+  - Each held-out set was scored once and is now spent.
 
-| Bench and seeds | Setting | Mean incident score | Mean lead (weeks) | Flagged | With decoy wave | Decoy flags per scenario |
-|---|---|---|---|---|---|---|
-| First bench (familiar texts), tuning seeds 1–36 | 0.7 evidence threshold (selected) | 0.495 | +0.97 | 29/36 | 0.357 | 0.79 |
-| First bench, held-out seeds 1001–1036 (**spent**) | 0.7 | 0.472 | +0.83 | 31/36 | 0.458 | 0.50 |
-| Novel-text bench, tuning seeds 1–36 | 0.7 (previous) | 0.366 | +0.19 | 23/36 | 0.226 | 0.50 |
-| Novel-text bench, tuning seeds 1–36 | **0.5 (adopted)** | 0.444 | +0.67 | 25/36 | 0.274 | 0.43 |
-| **Novel-text bench, fresh held-out seeds 2001–2036 (run once)** | 0.7 (previous) | 0.417 | +0.50 | 28/36 | 0.417 | 0.56 |
-| **Novel-text bench, fresh held-out seeds 2001–2036 (run once)** | **0.5 (adopted)** | **0.491** | **+0.94** | **31/36** | **0.542** | **0.50** |
-| Novel-text bench, fresh held-out | Safety boost (not adopted) | 0.403 | +0.42 | 27/36 | 0.427 | 0.56 |
+| Bench and seeds | Setting | Mean incident score | Mean lead (weeks) | Flagged | Decoy flags per scenario |
+|---|---|---|---|---|---|
+| First bench, tuning 1–36 | evidence 0.7 | 0.495 | +0.97 | 29/36 | 0.79 |
+| First bench, held-out 1001–1036 (**spent**) | evidence 0.7 | 0.472 | +0.83 | 31/36 | 0.50 |
+| Novel-text, tuning 1–36 | evidence 0.7 | 0.366 | +0.19 | 23/36 | 0.50 |
+| Novel-text, tuning 1–36 | evidence 0.5 | 0.444 | +0.67 | 25/36 | 0.43 |
+| Novel-text, held-out 2001–2036 (**spent**) | evidence 0.7 | 0.417 | +0.50 | 28/36 | 0.56 |
+| Novel-text, held-out 2001–2036 (**spent**) | evidence 0.5 (adopted in Phase 3.1) | **0.491** | **+0.94** | **31/36** | 0.50 |
+| Novel-text, tuning 1–36 (audit) | evidence 0.5, min_score 4.0 | 0.444 | +0.67 | 25/36 | 0.43 |
+| Novel-text, tuning 1–36 (audit) | evidence 0.5, min_score 5.0 (rejected) | 0.426 | +0.56 | 25/36 | 0.29 |
+| **Novel-text, new fresh seeds 3001–3036 (audit, run once)** | evidence 0.5, min_score 0.0 | 0.5046 | +1.03 | 29/36 | 0.53 |
+| **Novel-text, new fresh seeds 3001–3036 (audit, run once)** | **evidence 0.5, min_score 4.0 (adopted)** | **0.5046** | **+1.03** | **29/36** | 0.53 |
 
-Sources: `phase3/tuning.json`, `heldout.json`, `tuning_v2.json`, `heldout_v2.json`.
+Sources: `phase3/tuning.json`, `heldout.json`, `tuning_v2.json`, `heldout_v2.json`,
+`audit/min_score_tuning.json` and `audit/min_score_confirm.json`.
 
-- **Why there are two benches:** the first bench reused texts the classifier had trained on, which made it
-  overconfident. The novel-text bench withholds those labels.
-- **The first held-out set is reported as spent.**
-- **By incident kind** (adopted setting, fresh held-out):
+**By incident kind** (adopted setting, fresh seeds 3001–3036):
 
-  | Kind | Incident score |
-  |---|---|
-  | Express (small) store | 0.694 |
-  | Ramp | 0.528 |
-  | Hyper (large) store | 0.500 |
-  | Cross-channel | 0.444 |
-  | Burst | 0.389 |
-  | Spread | 0.389 |
+| Kind | Incident score |
+|---|---|
+| Cross-channel | 0.639 |
+| Express (small) store | 0.583 |
+| Ramp | 0.556 |
+| Hyper (large) store | 0.556 |
+| Burst | 0.361 |
+| Spread | 0.333 |
 
-  Large stores dropped from 0.611 with the old threshold.
+Short bursts and multi-store spreads are the weakest kinds.
 
-### Results on the public data (verified with the untouched evaluator; in-sample classification)
+### Minimum score and alert quality (final audit, item 5)
+
+- **The problem.** With `min_score = 0.0` the detector filled all 3 weekly slots in 25 of 26 weeks,
+  quiet or not. The evaluator's flood factor does not penalise 3 or fewer flags a week, so a threshold
+  cannot raise the official score. It can only improve the quality of operational alerts, at some risk to
+  lead.
+- **Real stream, before the change:**
+  - Every emitted flag already had a score of at least 3.55.
+  - In the 13 public weeks, 34 of 36 flags were not the one known incident. They are not necessarily
+    false: the public data labels only one incident.
+- **How the threshold was chosen.**
+  - Candidates 4.0 and 5.0 and the adoption rule were declared in `scripts/r5/audit_min_score.py` before
+    any run.
+  - On tuning seeds 1–36:
+    - 4.0 tied the current setting (0.444) with fewer flags;
+    - 5.0 lost lead (0.426) and was rejected.
+  - 4.0 was then run **once** on a new seed set, 3001–3036. It tied again (0.5046 both) with 2.6% fewer
+    flags, so it was adopted.
+  - The spent sets 1001–1036 and 2001–2036 were not reused.
+- **Effect on the real stream:**
+  - The flags file went from 75 to **66** flags; the 9 removed flags were the weakest.
+  - No other flag changed.
+  - Weeks now carry 0–3 flags: 1 week with 0, 3 with 1, 3 with 2, 19 with 3.
+  - EX-1's flag (score 5.97) is kept.
+- **Alert volume on the bench:** flags not on the injected incident are 2.47 a week (fresh seeds). They
+  include real organic anomalies in the stream, so this is an upper bound on false alerts, not a false-alert
+  rate.
+
+### Public data (verified with the untouched evaluator; classification in-sample)
 
 Sources: `phase3/score_public.json`, `phase3/EX1_DIAGNOSTIC.md`.
 
-- **EX-1** (the public worked example): flagged on 2026-05-11, one week before the naive detector
-  (lead **+1**, incident score 0.5). The lead was 0 before the Phase 3.1 fix; +2 was the best possible from
-  the data.
-- **Flags:** 36 flags in the 13 scored weeks, 2.77 a week, so there is no flooding penalty (flood factor
-  1.0). All 36 are valid and none is rejected.
-- **Primary score:** 0.800 (lead score 0.5, classification 1.0 in-sample). **Not an estimate.**
-- **Flag precision:** the evaluator reports 0.056 here. The public data holds only one incident, so almost
-  every flag is, by construction, not that incident. This number says little about the hidden incidents.
+- **EX-1:** flagged 2026-05-11, one week before the naive detector (lead +1, incident score 0.5). The
+  lead was 0 before Phase 3.1; +2 was the best possible.
+- **Flags:** 28 flags in the 13 scored weeks, 2.15 a week, flood factor 1.0. All 28 are valid.
+- **Primary score:** 0.800 (lead 0.5, classification 1.0 in-sample). **Not an estimate.**
+- **Flag precision:** 0.071 (2 of 28 flags are on the single public incident). This says little about the
+  hidden incidents.
 
-### Evidence validity and runtime
+### Evidence validity (estimated; audit item 4)
 
-- **Evidence validity (estimated, `phase3/evidence_oof.json`):** the organisers check cited evidence against
-  the **true** labels. Using 5-fold out-of-fold precision by confidence band, about **99.9%** of our cited
-  evidence is expected to pass. No flag has an estimated pass chance below 0.9. Precision by band:
+- **Why it matters.** The organisers check cited evidence against the **true** labels.
+- **First estimate** (`phase3/evidence_oof.json`):
+  - It used **shuffled stratified 5-fold** folds, so it is **not** an out-of-time estimate.
+  - It gives 99.9%.
+- **Out-of-time estimate** (`audit/evidence.json`):
+  - Precision of a predicted issue type by confidence band, measured on the later weeks of the three
+    chronological folds:
 
-  | Confidence | Precision |
-  |---|---|
-  | 0.5–0.7 | 0.983 |
-  | 0.7–0.9 | 0.999 |
-  | 0.9 and above | 1.000 |
+    | Confidence | Precision |
+    |---|---|
+    | Below 0.5 | 0.73 |
+    | 0.5–0.7 | 0.98 |
+    | 0.7–0.9 | 1.00 |
+    | 0.9 and above | 1.00 |
 
-- **Runtime (verified, `phase3/cli_run_log.json`):** 10.9 seconds a week on average, 15.4 at most, over all
-  26 weeks. The organiser limit is 10 minutes a week.
+  - Applied to the 66 submitted flags, about **99.9%** are expected to pass. The lowest single flag is 0.98.
+- **Caveats:**
+  - The hidden weeks lie up to 13 weeks after the last label, while the folds test 1–2 weeks ahead.
+  - The calculation treats cited records as independent.
+  - So 99.9% may be optimistic.
+
+### Runtime (verified)
+
+`phase3/cli_run_log.json`: 10.9 s a week on average, 15.4 s at most. The organiser limit is 10 minutes.
 
 ## 9. Product
 
-- **One weekly view-model** feeds both the PDFs and the dashboard, and a test checks every number in each
-  PDF table against it.
+- **One weekly view-model** feeds the PDFs and the dashboard, and a test checks that they agree.
 - **Regional brief (one page × 5):**
-  - top 5 issues, ranked by actionable records per 1,000 weekly footfall × mean severity weight (low 1,
-    medium 2, high 4, critical 8), with a trend against last week (UP / DOWN beyond ±20%, NEW);
+  - top 5 issues by actionable records per 1,000 footfall × mean severity weight, with a trend;
   - two masked quotes per issue;
   - affected stores;
-  - the region's detector flags and P1 safety items;
+  - flags and P1 items;
   - the precision statement and the escalation rule.
 
-  Every PDF is checked to be exactly one page.
-- **Escalation rule:**
-  - **P1 safety review:** a record in a high-floor type with severity at least high, or any record predicted
-    critical. One record is enough, and it stays Unverified until a person confirms it. The "same day"
-    target is our recommendation, not an organiser requirement.
-  - **P2:** a detector flag.
-  - **P3:** the regional top 5.
+  Each brief is checked to be exactly one page.
+- **Escalation rule and what is measurable:**
+
+  | Level | Rule | Operational precision |
+  |---|---|---|
+  | P1 safety review | A record in a high-floor type with severity at least high, or any record predicted critical; Unverified until a person confirms | **Measured** (locked fold): 96.4% precision, 58.2% recall of true high/critical, 100% of true critical (section 7) |
+  | P2 emerging store issue | A detector flag | **Partly measurable.** On injected incidents, 29 of 36 were flagged (fresh seeds). Flags not on the injected incident run at 2.47 a week, an upper bound on false alerts. On public data 2 of 28 flags are on the one known incident. True P2 precision is **unknown** without labelled incidents |
+  | P3 weekly operational | The regional top 5 | **Not measurable as a ranking:** there is no ground truth for "top issues". Its inputs are records marked actionable, with 97.45% precision (locked fold) |
+
+  The "same day" P1 target is our recommendation, not an organiser requirement.
 - **Dashboard, 8 pages:**
-  - Regional Brief (with PDF download)
-  - Emerging Issues (why each flag was raised)
+  - Regional Brief
+  - Emerging Issues
   - Safety Review Queue
   - Team Action Queues
   - Incident Explorer
   - Store Network
   - Model & Evaluation Lab
-  - As-of Replay: reruns the detector live and reported "Identical to the submitted flags".
-- **Safety word list:** the existing deterministic list runs as a second opinion and never changes a
-  prediction.
-- **Masking:** personal details (emails, phone numbers, long numbers, self-introduced names) are masked
-  in quotes.
-- **Incident association (stretch goal):**
-  - Records that look like the same incident become cards listing every feedback id, labelled probable or
-    possible, never confirmed.
-  - It reads nothing after the as-of Sunday and removes no rows.
-  - **Blinded check (estimated; judged by the AI assistant that built the system, blinded to the link
-    state, not by a person),** `phase4/association_manual_sample.json`:
+  - As-of Replay
+- **Masking:** personal details are masked in quotes. The safety word list is a second opinion only.
+- **Incident association (stretch goal): linking, not deletion.**
+  - Records that look like the same incident become cards listing every feedback id, labelled probable
+    or possible, never confirmed.
+  - Nothing is deleted, and it is not complete deduplication.
+  - It reads nothing after the as-of Sunday.
+  - **Blinded pair check, judged by an AI assistant, not a person** (`phase4/association_manual_sample.json`):
 
     | Link type | Judged the same incident |
     |---|---|
@@ -352,114 +437,174 @@ Sources: `phase3/score_public.json`, `phase3/EX1_DIAGNOSTIC.md`.
     | Possible | 6 of 30 (10 unclear) |
     | Unlinked, same store and issue | 0 of 20 |
 
-  - **Injected copies (estimated),** `phase4/association_bench.json`: 88.4% of 829 known copy pairs were
-    linked as probable or exact. 76.3% of probable or exact links touching injected records were true copy
-    pairs.
+    The judge was the AI assistant that built the system, blinded to the link state.
+  - **Injected copies (estimated),** `phase4/association_bench.json`:
+    - 88.4% of 829 known copy pairs were linked as probable or exact.
+    - 76.3% of probable or exact links touching injected records were true copy pairs.
 
-## 10. Compliance with the organiser rules (verified by tests, except the last item)
+## 10. Compliance with the organiser rules
 
-- **Causality (as-of):**
-  - A feedback file cut at the Sunday gives identical flags.
+**Verified by tests:**
+
+- **Causality:**
+  - A file cut at the Sunday gives identical flags.
   - Adding future rows changes nothing.
-  - The submitted flags file equals the command run week by week.
-
-  Tests: `test_detector_core.py`, `test_detector_cli.py`.
+  - The flags file equals the command run week by week.
 - **Disguised copy:**
-  - With ids remapped, dates shifted by whole weeks and rows shuffled, the 13 scored weeks give the same
-    flags once the mapping is reversed.
-  - A fresh injected incident is caught on the disguised copy.
-- **Offline:** the command test and the zip rehearsal run with the network blocked.
-- **No hard-coded ids, dates or week numbers:** a test scans the runtime code for them.
+  - Ids remapped, dates shifted and rows shuffled give the same flags once the mapping is reversed.
+  - A fresh injected incident is caught on the copy.
+- **Offline:** the command runs with the network blocked.
+- **No literals:** runtime code holds no ids, dates or week numbers.
 - **Evaluator parity:**
-  - 0 mismatches in 150,170 (record, store) pairs on the real data, and 150,148 on a disguised copy.
+  - 0 mismatches in 150,170 (record, store) pairs, and 150,148 on a disguised copy.
   - 0 mismatches on the baseline's 66 flags.
   - The same accept/reject decision as the evaluator on 24 file fixtures.
-- **Organiser files untouched:** `evaluate.py` and `baseline/baseline.py` match their SHA-256 manifest.
-  This was checked with `shasum -a 256 -c SHA256SUMS.txt` on 2026-12-18. No automated test covers it.
+
+**Checked by hand, not by a test:** `evaluate.py` and `baseline/baseline.py` match their SHA-256 manifest.
+Checked with `shasum -a 256 -c SHA256SUMS.txt` on 2026-12-18.
 
 ## 11. Test results (verified, 2026-12-18)
 
 | Suite | Tests |
 |---|---|
 | RT-05 (`FULL_CODE/tests/r5`) | 101 |
-| Pre-R5 system (`FULL_CODE/tests`) | 136 |
+| Legacy pre-R5 (`FULL_CODE/tests`) | 136 |
 | **Total** | **237** |
 
-| Where it ran | Result |
-|---|---|
-| Fresh clone of `main` with the Phase 6 merge, project environment | **236 passed, 1 skipped**. The skipped test needs the organiser pack folder beside the repository. |
-| Fresh clone set up exactly as the README says (before Phase 6) | 221 passed, 8 skipped. 7 tests need the optional `[muril]` extra of the pre-R5 code. |
-| GitHub Actions on `main` (3e75ae2) | Passed |
+**Canonical result:** a fresh clone installed exactly as README section 6 says (`python3.11 -m venv .venv`,
+then `pip install -e "FULL_CODE[dev,dashboard]"`), with the six CSVs in `data/`.
 
-- **README commands:** every command in the README was re-run from a fresh clone. All succeeded.
-  - Retraining and rebuilding the flags reproduced both submission files byte for byte.
-  - Both detector benches reproduced their committed results.
-- **On-site drills:** 8 tests (6 drills plus 2 settings checks), all passing in 92 seconds.
+| Setup | Result |
+|---|---|
+| **README install (canonical)** | **229 passed, 8 skipped** |
+| Same plus the optional `[muril]` extra (PyTorch) | 236 passed, 1 skipped |
+
+The 8 skipped tests:
+
+| Count | Test | Reason |
+|---|---|---|
+| 7 | Legacy MuRIL tests (`tests/test_muril_encoder.py`, `tests/test_model_comparison.py`) | Need PyTorch from the `[muril]` extra |
+| 1 | RT-05 test `tests/r5/test_submission_validators.py:145` | Compares against the organiser's sample predictions, which live in the organiser pack folder outside the repository |
+
+- **Why earlier reports differed:**
+  - "236 passed, 1 skipped" came from the development environment, which has `[muril]` installed.
+  - "221 passed, 8 skipped" was the README install before the 8 Phase 6 drill tests existed.
+- **README commands** were re-run from that fresh clone on 2026-12-18. All exited 0:
+  - data audit;
+  - baseline reproduction (0.480764);
+  - classifier `dev` and `final`;
+  - ruff;
+  - legacy `make demo`;
+  - briefs;
+  - the detector command;
+  - `make_flags.py`;
+  - the evaluator.
+
+  Both submission files were rewritten byte for byte; only timing fields changed in the experiment logs.
+  The detector benches (15–30 minutes each) were re-run for this audit through the new audit scripts.
+- **Final run:** the test output for the final release is in section 14.
 
 ## 12. Code quality
 
 - **Lint and format:** the RT-05 code (package, `detect.py`, dashboard, scripts, tests) passes
-  `ruff check` and `ruff format`. The ruleset is pycodestyle, pyflakes, isort, pyupgrade, bugbear, simplify
-  and ruff's own rules, with a line length of 120.
-- **Documentation:** public functions and classes in the RT-05 package have docstrings and type hints.
-- **Consistency:**
-  - Organiser data is read in one place (`r5/io.py`).
-  - The organiser's rules (attribution, evidence check, validators) are implemented once and tested for
-    parity with `evaluate.py`.
-  - All thresholds live in configuration dataclasses mirrored by JSON settings files.
+  `ruff check` and `ruff format --check`. The ruleset is pycodestyle, pyflakes, isort, pyupgrade, bugbear,
+  simplify and ruff's own rules, with a line length of 120.
+- **Documentation:** public functions and classes have docstrings and type hints.
+- **One implementation per rule:** organiser data is read in one place, and the organiser's rules are
+  implemented once and tested for parity with `evaluate.py`.
 
 ## 13. On-site readiness
 
-Six drills, each done by editing a data or settings file only, each proven by a test (see
-`FULL_CODE/docs/r5/ONSITE_PLAYBOOK.md`):
+Six drills, each an edit to a data or settings file and each proven by a test (`ONSITE_PLAYBOOK.md`):
 
-| Drill | What to edit | Test time |
+1. a new category;
+2. an owner or floor change;
+3. the flag budget or evidence threshold;
+4. a new channel;
+5. a new store or region;
+6. the brief's top-N.
+
+**What the drills do not prove (audit item 7, now in the playbook):**
+
+- **New category.** It needs labelled examples. With 0 labels it is never predicted.
+
+  Measured on dev fold B (`audit/newcategory.json`), with IT12 standing in for a new type:
+
+  | Labelled examples | F1 |
+  |---|---|
+  | 0 | 0.00 |
+  | 5 | 0.14 |
+  | 10 | 0.56 |
+  | 20 | 0.78 |
+  | 35 | 0.80 |
+
+  The drill test itself uses the best case of 57 relabelled examples. Plan for about 20 or more.
+- **New channel.** It runs, but the model has no feature for an unseen channel, so classification uses
+  the text alone. Two more things depend on the channel name:
+  - only channels named "call…" get the transcript turn split;
+  - the safety word list treats an unknown channel as an online review.
+
+  Accuracy on a new channel cannot be measured without labels.
+
+## 14. Submission status and release record
+
+- **Zip:** `dist/ZE2K26264_R5.zip`, built by `make_zip.sh` from a fresh clone of the latest `main`.
+  - It contains only `README.md`, `.gitignore`, `submission/` and `FULL_CODE/`.
+  - It is **not uploaded**; submission is the owner's step.
+- **Offline rehearsal** (`rehearse_zip.py`, extended in this audit):
+  - unzip into a clean temporary folder and add the six CSVs;
+  - block the network, and import code only from the unzipped copy;
+  - run the submitted detector command for all 26 weeks, and check the flags file byte for byte;
+  - retrain the classifier, and check `R5_predictions.csv` byte for byte;
+  - record the SHA-256 of `detector_cmd.txt`;
+  - run the untouched `evaluate.py`.
+- **Why the release record is outside this file.** A file inside the zip cannot contain the zip's own
+  hash, and this report is committed before the final merge. The final `main` commit SHA, the archive
+  SHA-256, the rehearsal result and the final test output are therefore recorded in
+  `dist/ZE2K26264_R5.release.json` and `dist/ZE2K26264_R5.rehearsal.json` beside the zip. They are also
+  sent to the owner with this report.
+
+## 15. Final audit: items and outcomes
+
+| # | Item | Outcome |
 |---|---|---|
-| New issue category | Taxonomy row (plus labels) | 30 s |
-| Owner or severity-floor change | Taxonomy | 15 s |
-| Flag budget or evidence threshold | `detector.json` | 16 s |
-| New channel | Nothing | 15 s |
-| New store in a new region | Store master | 14 s |
-| Brief top-N or quotes | `product.json` | 1 s |
+| 1 | Test consistency | One canonical result (229 passed, 8 skipped, README install); the differences are explained (section 11) |
+| 2 | Baseline on the same chronological folds | Locked 0.5807 vs ours 0.9422; dev A 0.5953 vs 0.9074; dev B 0.5670 vs 0.9179 (section 7) |
+| 3 | Safety routing | P1 precision 96.4%, recall 58.2% of true high/critical and 100% of true critical; exact critical recall 37.5%; actionable precision 97.45%. No model change (section 7) |
+| 4 | Evidence validation | The first estimate used shuffled folds; the out-of-time version gives the same 99.9%, with stated caveats (section 8) |
+| 5 | Detector alert quality | `min_score` 4.0 adopted after tuning seeds and one fresh seed set; no lead lost; 75 → 66 flags (section 8) |
+| 6 | Product claims | Association described as linking, not deletion; P1/P2/P3 measurability stated; AI-judged sample labelled (section 9) |
+| 7 | On-site readiness | Playbook states the label and channel limits, with a label-count measurement (section 13) |
+| 8 | Documentation | README clarified (status, RT-05 vs legacy, demo week corrected to EX-1's flag week 2026-05-11, every command re-run); AGENTS.md rewritten; 30 legacy documents marked; no Rule 12 compliance claimed |
+| 9 | Git and release | Authors verified; 3e75ae2 vs 253f026 explained; no history rewrite (section 5) |
+| 10 | Final archive | Built and rehearsed from the latest `main`; record beside the zip (section 14) |
 
-## 14. Submission status
+## 16. Known limitations
 
-- **Zip:** `dist/ZE2K26264_R5.zip`, built from `main` at 3e75ae2 through a fresh clone.
-  - 1,310,603 bytes, 319 files.
-  - SHA-256 `375ca7cf03c67aed3432b9b282ffce135f2eca862603fd62c457a9ceb352d4e8`.
-  - Top level: `README.md`, `.gitignore`, `submission/`, `FULL_CODE/` only.
-- **Offline rehearsal (verified):**
-  - Unzipped into a temporary folder with the data added, and the submitted command run for all 26 weeks
-    with the network blocked and the code loaded only from the unzipped copy.
-  - 75 flags rebuilt, **identical** to the submitted file; 15.7 seconds a week at most.
-  - The untouched evaluator ran cleanly (36 valid flags in the scored weeks, lead 0.5).
-- **Not uploaded.** Submission is the owner's step.
-- **Note:** the zip was built before this report was added. It contains everything except this file.
-  Rebuilding it from the latest `main` adds this file.
-
-## 15. Known weaknesses and limitations
-
-- **Hidden-split score unknown.** The detector estimate comes from synthetic incidents; the three hidden
+- **Hidden-split score unknown.** The detector estimates come from synthetic incidents; the hidden
   incidents may be shaped differently.
-- **Critical severity recall is low** (about half across all folds).
-- **Detector weak spots:** large (Hyper) stores, short bursts and multi-store spreads. Chain-wide decoy
-  waves still take about half a flag in their week.
-- **Briefs use in-sample predictions:** they use the submitted predictions, which are in-sample on the
-  public weeks. The detector itself is strictly causal.
-- **Dashboard review statuses** are kept for the browser session only.
-- **The safety word list** is noisy on Tamil and Hindi text, which is why it only adds "possible" items.
-- **The association check was judged by the AI assistant,** not a person. The blind sheet is committed for a
-  human review.
-- **Rule 12 of the Participant Coding Guidelines** (README contents) has not been published. The README
-  follows the organiser pack's list.
-- **The older pre-R5 dashboard and briefs** in `FULL_CODE/src/feedback_engine/dashboard` and `reporting` use
-  the old schema and synthetic demo data. The RT-05 product is `r5/product/`.
+- **Exact critical recall is low** (9 of 19 across folds). P1 catches every true critical record on the
+  locked fold, but only 58% of true high/critical records. 31 of the 38 misses are high-severity records in
+  lower-floor types, which go to owner queues by design. 7 are high-floor records given the wrong type
+  (5 of them IT08 safety hazards).
+- **Detector weak spots:** short bursts and multi-store spreads. Chain-wide decoy waves still take about
+  half a flag in their week.
+- **True P2 precision is unknown;** P3 ranking quality cannot be measured.
+- **The evidence-validity estimate may be optimistic** for weeks far beyond the last label.
+- **Briefs use in-sample predictions** on the public weeks. The detector itself is causal.
+- **Dashboard review statuses** last for the browser session only.
+- **The safety word list is noisy** on Tamil and Hindi text.
+- **The association check was judged by an AI assistant,** not a person.
+- **A new category needs labelled examples,** and a new channel gets no channel-specific handling.
+- **Rule 12 of the Participant Coding Guidelines** has not been published, and the README has not been
+  checked against it.
+- **The legacy pre-R5 code and documents** use synthetic demonstration data.
 
-## 16. Open items
+## 17. Remaining open items
 
-- **Upload `ZE2K26264_R5.zip`:** the owner's step, after a final rebuild from `main` if anything changes.
-- **Contributor display:** GitHub's front-page list still shows an older cached list. GitHub's contributor
-  data already lists only AdhityaSreenivas and alshadnjr, so no history change is needed. If the cache does
-  not refresh, GitHub Support can refresh it.
-- **README check against rule 12** once it is published.
+- **Upload `ZE2K26264_R5.zip`:** the owner's step.
+- **Check the README against Rule 12** once it is published.
 - **Optional:** a person reviews the association blind sheet.
+- **Optional:** a decision on whether high-severity records in lower-floor types should also enter P1.
+  This would be a product-rule change. It was not made, because it would be decided on the locked fold.
+- **Contributor display:** if GitHub's front-page cache does not refresh, ask GitHub Support to refresh it.
