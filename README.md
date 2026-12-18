@@ -564,9 +564,9 @@ folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
   may be shaped differently. On EX-1 the best possible lead is +2 (three records can be attributed to its store in the week after onset, only one in the onset week); we reach +1 (it was 0 before Phase 3.1). Chain-wide decoy waves still take about half a flag in their week, and large (Hyper) stores are the hardest case.
 - Seasonality is handled only in part: expected counts adjust for footfall and each store's own history, but there
   is no explicit seasonal model, so a chain-wide seasonal rise can still look like a store-level ramp.
-- Known and not fixed before the deadline: the dashboard's replay view recomputes from the submission files rather
-  than re-running the causal detector week by week; language tags shown on screen come from the data, not from a
-  runtime language tagger.
+- Raised by an independent review and not changed before the deadline: the causality of the dashboard's replay
+  view (a display page; the submission detector itself is causal and tested on a disguised copy), and how the
+  per-language figures obtain their language tags. Both are display-side and do not affect the submission files.
 - Exact critical-severity recall is low (3 of 8 true criticals on the locked fold, 37.5%); safety review is therefore driven by the taxonomy's high-floor types, not by the critical label alone.
 - The older Streamlit dashboard and PDF briefs under `src/feedback_engine/dashboard` and `reporting` belong
   to the pre-R5 system: they use the old schema and show **synthetic demonstration data**. The RT-05
