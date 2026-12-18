@@ -194,3 +194,52 @@ Browser tests (`pytest -m e2e`, Chromium, 42 tests, all pass):
 - **Customer text is shown verbatim** (after masking), so quotes may contain the customers' own emojis.
 - **Pre-existing axe findings** on the flag-off app (section 1) are unchanged and not fixed.
 - **The submission zip** in `dist/` does not contain any of this work and was not rebuilt.
+
+## Sign-in redesign (branch `feat/login-redesign`, 2026-12-18)
+
+Cut from `feat/role-personas` at `8040567`. Not merged into `main`. Design and decisions: `docs/r5/DESIGN.md`,
+"Sign-in redesign".
+
+### What changed
+
+- New sign-in page: brand panel on the left (logo, promise, trust line); on the right one card with the six
+  roles as a radio-card group, a heading that follows the chosen role ("Signing in as ..."), its scope line,
+  Function Owner's five functions as chips (HR marked privacy-restricted), the form, the chosen role's demo
+  account(s) under "Demo data only", and one slim "Sign in as the judge" bar.
+- No sidebar or logo on the sign-in page; `/login` added as a second address for it (`/signin` unchanged).
+- "You are signed out." only right after a real sign-out (shown once, within 15 s); "Your session ended" after expiry.
+- Inline validation (empty fields are not sent), show/hide password, Caps Lock hint, a disabled "Signing in"
+  button while the run is going, server error and lock-out messages unchanged.
+- If the chosen card differs from the account's role, the landing page says so in one line. Access is decided
+  by the account only, as before.
+
+### Files touched
+
+| File | Change |
+|---|---|
+| `personas/ui/login_v2.py` | new: the page |
+| `personas/ui/shell.py` | wiring only: import the new page; logo only when signed in; `/login` alias; notice via `set_notice`; mismatch line; two session keys cleared on sign-out |
+| `tests/r5/e2e/test_login_redesign.py` | new: 17 browser tests |
+| `tests/r5/e2e/test_personas_e2e.py` | helpers choose the role card first; sign-in page test rewritten for the new layout |
+| `docs/r5/DESIGN.md` | decisions, layout, states, as built |
+
+Not touched: `auth.py`, `store.py`, `policy.py`, `roles.py`, `config.py`, every dashboard page, the detector,
+`submission/`. `personas/ui/login.py` is kept, unused.
+
+### Results against the baseline
+
+| Check | Baseline (`8040567`) | After |
+|---|---|---|
+| ruff check / format | pass / 107 formatted | pass / formatted |
+| compile + import | ok, 16 pages | ok, 16 pages |
+| New sign-in browser tests | n/a | 17 passed (6 roles land on their page, judge bar, wrong card, Function Owner chips, keyboard radio group, validation, lock-out, signed-out notice once, `/login` and deep link, Caps Lock, show password, axe + layout on desktop and mobile with and without reduced motion) |
+| All browser tests | 42 passed | 59 passed (42 existing + 17 new), 0 failed |
+| Full suite | 396 passed | 413 passed, 0 failed, 0 skipped |
+
+### Unverified
+
+- Real screen readers (VoiceOver, NVDA) were not run; only axe-core and the ARIA roles were checked.
+- Caps Lock is tested with synthetic key events; a real keyboard was not used.
+- The "Signing in" button state depends on Streamlit's running indicator; it is not timed in a test.
+- Safari and Firefox were not tested; Chromium only.
+- Password reset is not built (no backend support); the page says to ask an admin.

@@ -207,7 +207,7 @@ judge card beside the form; role cards and account rows are bordered cards with 
 grouped under small headings; headers stack and tiles go two-up below 640 px; a 240 ms fade-in on headers and
 tiles, off under reduced motion.
 
-## Sign-in redesign (proposal, 2026-12-18, waiting for approval)
+## Sign-in redesign (approved and built 2026-12-18, branch `feat/login-redesign`)
 
 Scope: the persona sign-in page only (`ENABLE_PERSONAS=1`). Auth, sessions, role enforcement, routes and
 storage stay as they are; with the flag off nothing changes.
@@ -297,3 +297,14 @@ New: `personas/ui/login_v2.py` (page), CSS in `personas/ui/kit.py` (additive blo
 `tests/r5/e2e/test_login_redesign.py`. Minimal wiring: `personas/ui/shell.py` (no logo or sidebar while signed
 out, `/login` alias, mismatch note, render the new page). Not touched: `auth.py`, `store.py`, `policy.py`,
 `roles.py` (except reading labels), the existing dashboard, the detector and the submission files.
+
+### As built
+
+- Approved by the owner on 2026-12-18. Built as described above; `personas/ui/login.py` stays in the tree
+  (unused by the shell) so nothing was removed.
+- Role cards: Streamlit's native radio, restyled; the whole card is the click target, arrow keys move the
+  choice, the check icon is drawn only on the chosen card, and its caption switches to full ink.
+- Loading: while the app runs after "Sign in", the button is disabled and reads "Signing in".
+- Caps Lock: a small in-page listener shows "Caps Lock is on" under the password while focus is in it.
+- Mismatch: the note "You chose X; user is a Y account, so this is the Y view." appears once on the landing page.
+- Forgot password: no reset exists in the backend; the page says "Ask an admin to set a new one" (gap, not built).
