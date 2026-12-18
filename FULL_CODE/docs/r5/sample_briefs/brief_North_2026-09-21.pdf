@@ -43,7 +43,7 @@ endobj
 endobj
 8 0 obj
 <<
-/Length 30013
+/Length 30049
 >>
 stream
 1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
@@ -79,7 +79,7 @@ q
 1 0 0 1 342.1638 17.5 cm
 q
 .839216 .819608 .784314 rg
-BT 1 0 0 1 0 2 Tm /F1 7 Tf 9 TL (Data up to 2026-09-21. Trend compares with the week of 2026-09-14.) Tj T* ET
+BT 1 0 0 1 0 2 Tm /F1 7 Tf 9 TL (Data through 2026-09-27 \(week 2026-09-21 to 2026-09-27\). Trend compares with the week of 2026-09-14.) Tj T* ET
 Q
 Q
 q
@@ -1580,5 +1580,5 @@ trailer
 /Size 9
 >>
 startxref
-31025
+31061
 %%EOF

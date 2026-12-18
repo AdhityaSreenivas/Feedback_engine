@@ -46,7 +46,7 @@ def _names(ctx: AppContext) -> dict:
 
 
 def _week_caption(view) -> str:
-    return f"Week of {view.week_start} (Monday–Sunday). Trend compares with the week of {view.prev_week_start}."
+    return f"{view.coverage}. Trend compares with the week of {view.prev_week_start}."
 
 
 # regional brief

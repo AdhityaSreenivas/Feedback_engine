@@ -235,7 +235,7 @@ def _header(view: WeekView, region: RegionView) -> Table:
     left = [_p("FEEDBACK ENGINE  |  REGIONAL BRIEF  |  RT-05", HEAD_EYEBROW), _p(f"{region.region} region", HEAD_TITLE)]
     right = [
         _p(f"Week of {view.week_start} (Monday) to {end} (Sunday)", HEAD_META),
-        _p(f"Data up to {view.as_of}. Trend compares with the week of {view.prev_week_start}.", HEAD_META),
+        _p(f"{view.coverage}. Trend compares with the week of {view.prev_week_start}.", HEAD_META),
         _p("Rates are actionable records per 1,000 weekly footfall of the region's stores.", HEAD_META),
     ]
     t = Table([[left, right]], colWidths=[CONTENT_W * 0.42, CONTENT_W * 0.58])
