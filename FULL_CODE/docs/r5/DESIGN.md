@@ -195,3 +195,14 @@ current queues see them.
   queue (it has review actions); critical items are on the Executive overview instead.
 - Loading states use Streamlit's own spinners ("Building the weekly view") rather than skeleton rows.
 - A session lives in the browser tab: reloading the page signs the person out (Streamlit keeps no cookie).
+
+### Judge account and polish (owner request, 2026-12-18)
+
+One demo account, `judge.demo`, holds every feature: all existing pages (Home and the Judge demo included), all
+persona pages, a Judge hub landing page with a card per role, and the twelve-step walk-through. "View as" in the
+sidebar or on the hub previews a role with that role's real pages, scope and HR rule, under a banner with "Back
+to all access". In the all-access view, scoped persona pages (My store, My work queue, Call-centre desk,
+Duplicate groups) show the first demo account of that role and say so. Polish: the sign-in page leads with the
+judge card beside the form; role cards and account rows are bordered cards with hover borders; sidebar pages are
+grouped under small headings; headers stack and tiles go two-up below 640 px; a 240 ms fade-in on headers and
+tiles, off under reduced motion.

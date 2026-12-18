@@ -83,6 +83,7 @@ only designations (accounts and store assignments).
 | Call-centre desk, Duplicate groups | Call-centre tickets with label correction; duplicate incident groups that include a call-centre ticket, linked as "same incident" (recorded links, nothing deleted or merged). |
 | Admin console, Users and roles, Audit log | Locked-fold model health, review summary, label corrections, recent activity; create users, change role or scope, deactivate; full append-only audit log with event chips and CSV download. Admins also open every existing page except Home and Judge demo, and own the wider-P1 switch (each change logged as a rule change). |
 | First sign-in strip | Three short steps (your scope, your page, how you act), Next and Skip, shown once. |
+| Judge account (`judge.demo`) | One demo account with every feature, first on the sign-in page. Opens all 16 existing pages (Home and Judge demo included) and all persona pages, lands on a Judge hub, and can start the twelve-step walk-through. "View as" (sidebar, or a card per role on the hub) previews any demo persona: the pages, the data scope and the HR rule become exactly that role's, a banner says so, and "Back to all access" ends it. Each preview is logged as `view_as`; actions taken during a preview are recorded under `judge.demo`. Only created with the demo setting or the seed script. |
 | Demo accounts | `scripts/r5/seed_demo_users.py`, or automatically when `ENABLE_DEMO_LOGIN=1`. Scopes come from the store master. Marked demo-only in the database and on screen. |
 
 ### Files
@@ -132,6 +133,7 @@ No secret is in the code or in git; `.env.example` documents the variables.
 
 | Username | Designation | Scope |
 |---|---|---|
+| `judge.demo` | Judge demo (all features) | everything; "View as" previews any role below |
 | `vp.retail` | VP Retail | all regions |
 | `rm.central` | Regional Manager, Central | region Central |
 | `sm.st-b1hrp` | Store Manager, Saffron Hyper Vijay Nagar | store ST-B1HRP |
@@ -149,12 +151,12 @@ The region and store are the first in sorted order in the store master, so they 
 | Format (ruff format --check) | 86 files formatted | 106 files formatted | 20 new files |
 | Compile | ok | ok | |
 | Import | 16 pages | 16 pages, persona shell imports | |
-| Full test suite | 274 passed | **368 passed, 0 failed, 0 skipped** (9 min 12 s) | +20 core, +37 page renders, +37 browser |
+| Full test suite | 274 passed | **390 passed, 0 failed, 0 skipped** (10 min 16 s) | +23 core, +53 page renders, +40 browser |
 | Headless launch, flag off | health 200 | health 200 | browser tests start it on a free port |
 | Headless launch, flag on | n/a | health 200 | running for the owner on port 8600 |
 | Official outputs | | unchanged | no diff in `submission/`, `reference/`, `detect.py`, `experiments/` against `ba9caa7` |
 
-Browser tests (`pytest -m e2e`, Chromium, 37 tests, all pass):
+Browser tests (`pytest -m e2e`, Chromium, 40 tests, all pass):
 
 - Flag off: the 5 Regional Manager smoke tests from Step 1 still pass; no sign-in; 16 navigation links; persona
   addresses show nothing.
@@ -164,9 +166,11 @@ Browser tests (`pytest -m e2e`, Chromium, 37 tests, all pass):
   log, executive to Users) show "no permission" and no data table; the regional manager's region list holds
   only their region and the PDF downloads; a store manager acknowledges an issue and the status count
   changes; keyboard-only sign-in (Tab, type, Enter) and sign-out; a wrong password gets the generic message;
-  the admin sees sign-ins and failures in the audit log.
-- axe-core: no serious or critical violation on the sign-in page and five landing pages, at 1440x900 and
-  390x844, and the main area never overflows the screen (12 runs). The persona sidebar does not have the
+  the admin sees sign-ins and failures in the audit log; the judge account lands on the hub with all 26 pages,
+  "View as Store Manager" leaves exactly that role's two pages with the preview banner, and the audit log shows
+  `view_as`.
+- axe-core: no serious or critical violation on the sign-in page, the judge hub and five landing pages, at
+  1440x900 and 390x844, and the main area never overflows the screen (14 runs). The persona sidebar does not have the
   pre-existing sidebar issues from section 1, because it uses page links without the grouped navigation.
 
 ## 6. Unverified and known limits
@@ -176,7 +180,10 @@ Browser tests (`pytest -m e2e`, Chromium, 37 tests, all pass):
 - **Sessions live in the browser tab.** Reloading the page signs the person out (Streamlit keeps no cookie).
   Expiry and idle limits are enforced on the server side for the open tab.
 - **Single process, local SQLite.** Fine for a demo; concurrent editing by many people is not tested.
-- **One-click demo sign-in** must stay off anywhere but a local demo; it skips the password by design.
+- **One-click demo sign-in** must stay off anywhere but a local demo; it skips the password by design. The judge
+  account sees everything, including HR-sensitive text, so it is a demo account only.
+- **A preview ends on reload**, with the session. Actions taken while previewing are real (saved under
+  `judge.demo`), on demo data.
 - **Regional Manager and Executive pages are narrower than the design proposed** (DESIGN.md explains): the
   other operations pages read chain-wide data that the access layer cannot scope without editing them.
 - **Function-owner scope** uses the predicted owner function; a mispredicted record goes to the wrong owner
