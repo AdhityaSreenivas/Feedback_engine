@@ -53,6 +53,7 @@ def page_defs() -> list[PageDef]:
     """Every page in sidebar order."""
     return [
         PageDef("home", "Home", ":material/home:", "Start"),
+        PageDef("demo", "Judge demo", ":material/slideshow:", "Start"),
         PageDef("overview", "Operational overview", ":material/monitoring:", "Start"),
         PageDef("brief", "Regional brief", ":material/description:", "Operations"),
         PageDef("emerging", "Emerging issues", ":material/trending_up:", "Operations"),
@@ -72,10 +73,11 @@ def page_defs() -> list[PageDef]:
 
 def renderers() -> dict[str, Callable]:
     """Page key -> function(ctx, week)."""
-    from .ui import pages_home, pages_lab, pages_model, pages_ops, pages_taxonomy
+    from .ui import demo, pages_home, pages_lab, pages_model, pages_ops, pages_taxonomy
 
     return {
-        "home": lambda c, w: pages_home.render_home(c),
+        "home": lambda c, w: pages_home.render_home(c, lambda: demo.start(c)),
+        "demo": lambda c, w: demo.render_guide(c),
         "overview": lambda c, w: pages_home.render_overview(c),
         "brief": pages_ops.render_brief,
         "emerging": pages_ops.render_emerging,
@@ -106,20 +108,24 @@ def _context():
 
 
 def render_page(key: str) -> None:
-    """Render one page by key (used by the router and by the page tests)."""
+    """Render one page by key with the demo bar (used by the router and by the page tests)."""
     import streamlit as st
+
+    from .ui import demo
 
     ctx = _context()
     week = st.session_state.get("week")
     if week not in ctx.weeks:
         week = ctx.weeks[-1]
+    demo.bar(ctx)
     renderers()[key](ctx, week)
 
 
 def main() -> None:
-    """Streamlit entry point: grouped navigation and the global week selector."""
+    """Streamlit entry point: grouped navigation, global week selector, judge demo mode."""
     import streamlit as st
 
+    from .ui import demo
     from .ui import theme as T
 
     assets = ASSETS
@@ -154,5 +160,10 @@ def main() -> None:
         st.toggle("Wider P1 rule (optional)", key="p1_wide", help=wider_p1_help())
         if st.session_state["p1_wide"]:
             st.caption("Wider P1 is on: every predicted high-severity record is in P1 (dashboard only).")
+        if st.session_state.get("demo_step") is None:
+            st.button("Start judge demo", on_click=demo.start, args=(ctx,), width="stretch", type="primary")
+        else:
+            st.caption(f"Judge demo running · step {st.session_state['demo_step'] + 1}")
+            st.button("Exit demo", on_click=demo.stop, width="stretch")
         st.caption(SYNTHETIC_NOTICE)
     nav.run()

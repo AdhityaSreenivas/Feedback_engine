@@ -64,13 +64,14 @@ def taxonomy_link(where, key: str) -> None:
         st.rerun()
 
 
-def render_home(ctx: AppContext) -> None:
+def render_home(ctx: AppContext, start_demo) -> None:
     """Landing: one promise, proof near the top, three steps, the rules, the trust model, then the CTA."""
     b = ctx.bundle
     fb = b.feedback
     weeks = len(b.calendar)
     st.markdown(hero_html(b), unsafe_allow_html=True)
-    c2, c3, _ = st.columns([1.1, 1.3, 3])
+    c1, c2, c3, _ = st.columns([1.1, 1.1, 1.3, 1.9])
+    c1.button("Start the judge demo", type="primary", width="stretch", on_click=start_demo)
     if c2.button("Open the overview", width="stretch"):
         st.session_state["_goto"] = "overview"
         st.rerun()
