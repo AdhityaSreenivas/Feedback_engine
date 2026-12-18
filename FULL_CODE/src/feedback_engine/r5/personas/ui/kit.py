@@ -58,7 +58,39 @@ CSS = """
 .pe-rolecard-sum { font-size:var(--t12); color:var(--ink2); margin-top:4px; }
 .pe-sidecap { font-size:var(--t12); color:var(--ink2); line-height:1.5; }
 .pe-foot { font-size:var(--t12); color:var(--ink2); border-top:1px solid var(--line); padding-top:8px; margin-top:16px; }
-@media (prefers-reduced-motion: reduce) { .pe-block, .pe-tile, .pe-rolecard { transition:none !important; animation:none !important; } }
+.pe-hero { padding:8px 0 14px; }
+h2.pe-block-title .pe-ico, .pe-rolecard-name .pe-ico, .pe-judge-title .pe-ico { margin-right:8px; }
+@media (min-width: 641px) { .st-key-pe_signin_card { margin-top:14px; } }
+.pe-hub-more { font-size:var(--t12); color:var(--ink2); margin:-2px 0 2px; }
+.stMarkdown h1.pe-hero-title { font-size:2.1rem !important; letter-spacing:-.025em; margin:6px 0 8px !important; }
+.pe-judge-title { font-weight:600; font-size:var(--t16); color:var(--ink); display:flex; gap:8px; align-items:center; margin-bottom:2px; }
+.pe-acct { font-size:var(--t14); color:var(--ink); line-height:1.45; }
+.pe-acct .pe-mono, .pe-user .pe-mono { font-family:var(--mono); font-size:var(--t12); color:var(--ink2); }
+.pe-user-top { display:flex; gap:6px; align-items:flex-start; line-height:1.35; margin-bottom:4px; }
+.pe-user-tags { margin-top:6px; }
+.pe-navhead { font-size:var(--t12); letter-spacing:.08em; text-transform:uppercase; color:var(--ink2); font-weight:600; margin:14px 0 4px 2px; }
+.pe-preview { border:1px solid var(--accent); background:var(--accent-weak); border-radius:6px; padding:8px 12px; font-size:var(--t14);
+  color:var(--ink); display:flex; gap:8px; align-items:center; }
+.pe-list > div { border-left:2px solid var(--line2); padding:3px 0 3px 10px; margin:6px 0; font-size:var(--t14); color:var(--ink); }
+.pe-onb-text { font-size:var(--t14); color:var(--ink); margin:6px 0 4px; }
+.pe-tile { transition:border-color 150ms var(--ease); }
+.pe-tile:hover { border-color:var(--line2); }
+[class*="st-key-pe_rc_"], [class*="st-key-pe_hub_"], [class*="st-key-pe_da_"], .st-key-pe_signin_card, .st-key-pe_judge_card,
+.st-key-pe_onboarding { background:var(--card); border-radius:6px; transition:border-color 150ms var(--ease); }
+[class*="st-key-pe_rc_"]:hover, [class*="st-key-pe_hub_"]:hover, [class*="st-key-pe_da_"]:hover { border-color:var(--line2) !important; }
+[class*="st-key-pe_rc_"][class*="_on"] { border-color:var(--accent) !important; }
+.st-key-pe_judge_card { border-left:3px solid var(--accent) !important; }
+@keyframes pe-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+@media (max-width: 640px) {
+  .pe-head { flex-direction:column; gap:6px; }
+  .pe-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .stMarkdown h1.pe-title, h1.pe-title { font-size:var(--t22, 1.4rem) !important; }
+  .stMarkdown h1.pe-hero-title { font-size:1.6rem !important; }
+}
+.pe-head, .pe-hero, .pe-grid, .pe-preview { animation:pe-in 240ms var(--ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  .pe-head, .pe-hero, .pe-grid, .pe-preview, .pe-block, .pe-tile, .pe-rolecard, [class*="st-key-pe_"] { transition:none !important; animation:none !important; }
+}
 </style>
 """
 

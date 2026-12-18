@@ -1,9 +1,9 @@
-"""The shared sign-in page: role cards, the sign-in form and the demo accounts panel for judges."""
+"""The shared sign-in page: the judge account first, the sign-in form, role cards and the demo accounts panel."""
 
 from __future__ import annotations
 
 from ..config import demo_login_enabled
-from ..roles import ROLE_ICON, ROLE_LABEL, ROLE_SUMMARY, ROLES
+from ..roles import JUDGE, ROLE_ICON, ROLE_LABEL, ROLE_SUMMARY, ROLES
 from ..store import PersonaStore
 from . import kit as K
 
@@ -35,49 +35,33 @@ def _demo_sign_in(store: PersonaStore, username: str) -> None:
     res = store.sign_in_demo(username)
     if res.user:
         st.session_state[TOKEN_KEY] = res.token
+        st.session_state.pop("_pe_error", None)
     else:
         st.session_state["_pe_error"] = res.reason
 
 
-def render_login(store: PersonaStore, notice: str = "") -> None:
+def _judge_card(store: PersonaStore, one_click: bool) -> None:
     st = _st()
-    st.markdown(
-        '<div class="pe-head"><div><div class="pe-eyebrow">' + K.icon("sign-in") + "Feedback Engine</div>"
-        '<h1 class="pe-title">Sign in to Feedback Engine</h1>'
-        '<div class="pe-purpose">Store and customer feedback, classified, routed to the team that owns it and '
-        "escalated when it is a safety risk. Each role sees its own scope.</div></div></div>",
-        unsafe_allow_html=True,
-    )
-    if NOTICES.get(notice):
-        K.state("info", NOTICES[notice])
+    judge = next((u for u in store.demo_users() if u.role == JUDGE), None)
+    with st.container(border=True, key="pe_judge_card"):
+        st.markdown(
+            f"<div class='pe-judge-title'>{K.icon('identification-badge')} For judges: one account with every feature</div>"
+            "<div class='pe-rolecard-sum'>Every page, the guided twelve-step walk-through, and a preview of each role with "
+            "its real pages, scope and HR rule. Demo data only.</div>",
+            unsafe_allow_html=True,
+        )
+        if judge is None:
+            K.state("empty", "The judge account is created when ENABLE_DEMO_LOGIN is on, or by the seed script.")
+        elif one_click:
+            st.button("Sign in as the judge", key="pe_demo_judge", type="primary", on_click=_demo_sign_in,
+                      args=(store, judge.username), icon=":material/login:")  # fmt: skip
+        else:
+            st.button(f"Use {judge.username}", key="pe_fill_judge", on_click=_fill, args=(judge.username,))
 
-    K.block(
-        "Choose your role",
-        "Picking a role filters the demo accounts; it grants nothing by itself.",
-        "identification-badge",
-    )
-    chosen = st.session_state.get("_pe_role")
-    for row in (ROLES[:3], ROLES[3:]):
-        cols = st.columns(3)
-        for col, role in zip(cols, row, strict=True):
-            with col:
-                on = " on" if chosen == role else ""
-                st.markdown(
-                    f'<div class="pe-rolecard{on}"><div class="pe-rolecard-name">{K.icon(ROLE_ICON[role])}'
-                    f"{K.esc(ROLE_LABEL[role])}</div><div class='pe-rolecard-sum'>{K.esc(ROLE_SUMMARY[role])}</div></div>",
-                    unsafe_allow_html=True,
-                )
-                st.button(
-                    "Selected" if on else "Select",
-                    key=f"pe_role_{role}",
-                    on_click=_choose_role,
-                    args=(role,),
-                    help=f"Show the {ROLE_LABEL[role]} demo accounts",
-                    width="stretch",
-                )
 
-    left, right = st.columns([2, 3], gap="large")
-    with left:
+def _signin_form(store: PersonaStore) -> None:
+    st = _st()
+    with st.container(border=True, key="pe_signin_card"):
         K.block("Sign in", "Username and password.", "lock-key")
         with st.form("pe_signin", border=False):
             username = st.text_input("Username", key="pe_username", autocomplete="username")
@@ -93,47 +77,73 @@ def render_login(store: PersonaStore, notice: str = "") -> None:
         if st.session_state.get("_pe_error"):
             K.state("error", st.session_state["_pe_error"])
 
-    with right:
-        one_click = demo_login_enabled()
-        K.block(
-            "Demo accounts",
-            "Demo data only. "
-            + ("One click signs you in." if one_click else "Click to fill the username; the password is set locally."),
-            "users",
+
+def render_login(store: PersonaStore, notice: str = "") -> None:
+    st = _st()
+    one_click = demo_login_enabled()
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        st.markdown(
+            "<div class='pe-hero'><div class='pe-eyebrow'>" + K.icon("sign-in") + "Feedback Engine · RT-05</div>"
+            '<h1 class="pe-title pe-hero-title">Sign in to Feedback Engine</h1>'
+            "<div class='pe-purpose'>Store and customer feedback, classified, routed to the team that owns it and "
+            "escalated when it is a safety risk. Each role sees its own scope, and every action is logged.</div></div>",
+            unsafe_allow_html=True,
         )
-        demos = [u for u in store.demo_users() if not chosen or u.role == chosen]
-        if not demos:
-            K.state(
-                "empty",
-                "No demo accounts yet. Run FULL_CODE/scripts/r5/seed_demo_users.py, or turn on ENABLE_DEMO_LOGIN.",
-            )
-        for u in demos:
-            a, b = st.columns([3, 2], vertical_alignment="center")
+        if NOTICES.get(notice):
+            K.state("info", NOTICES[notice])
+        _judge_card(store, one_click)
+    with right:
+        _signin_form(store)
+
+    K.block(
+        "Or choose a role",
+        "Picking a role filters the demo accounts below; it grants nothing by itself.",
+        "identification-badge",
+    )
+    chosen = st.session_state.get("_pe_role")
+    for row in (ROLES[:3], ROLES[3:]):
+        cols = st.columns(3, gap="small")
+        for col, role in zip(cols, row, strict=True):
+            on = chosen == role
+            with col, st.container(border=True, key=f"pe_rc_{role}{'_on' if on else ''}"):
+                st.markdown(
+                    f"<div class='pe-rolecard-name'>{K.icon(ROLE_ICON[role])}{K.esc(ROLE_LABEL[role])}</div>"
+                    f"<div class='pe-rolecard-sum'>{K.esc(ROLE_SUMMARY[role])}</div>",
+                    unsafe_allow_html=True,
+                )
+                st.button("Selected" if on else "Select", key=f"pe_role_{role}", on_click=_choose_role, args=(role,),
+                          help=f"Show the {ROLE_LABEL[role]} demo accounts", type="primary" if on else "secondary")  # fmt: skip
+
+    K.block(
+        "Demo accounts",
+        "Demo data only. "
+        + ("One click signs you in." if one_click else "Click to fill the username; the password is set locally."),
+        "users",
+    )
+    demos = [u for u in store.demo_users() if u.role != JUDGE and (not chosen or u.role == chosen)]
+    if not demos:
+        K.state(
+            "empty", "No demo accounts yet. Run FULL_CODE/scripts/r5/seed_demo_users.py, or turn on ENABLE_DEMO_LOGIN."
+        )
+    cols = st.columns(2, gap="small")
+    for i, u in enumerate(demos):
+        with cols[i % 2], st.container(border=True, key=f"pe_da_{i}"):
+            a, b = st.columns([3, 1], vertical_alignment="center")
             a.markdown(
-                f"<div class='pe-user'>{K.icon(ROLE_ICON[u.role])} <b>{K.esc(u.designation)}</b><br>"
-                f"<span class='pe-mono'>{K.esc(u.username)} · {K.esc(u.scope_text)}</span> {K.tag('Demo', '', 'flag')}</div>",
+                f"<div class='pe-acct'>{K.icon(ROLE_ICON[u.role])} <b>{K.esc(u.designation)}</b>"
+                f"<div class='pe-mono'>{K.esc(u.username)} · {K.esc(u.scope_text)}</div></div>",
                 unsafe_allow_html=True,
             )
             if one_click:
-                b.button(
-                    "Sign in",
-                    key=f"pe_demo_{u.username}",
-                    on_click=_demo_sign_in,
-                    args=(store, u.username),
-                    help=f"Sign in as the demo {u.designation}",
-                    width="stretch",
-                )
+                b.button("Sign in", key=f"pe_demo_{u.username}", on_click=_demo_sign_in, args=(store, u.username),
+                         help=f"Sign in as the demo {u.designation}", width="stretch")  # fmt: skip
             else:
-                b.button(
-                    "Use this username",
-                    key=f"pe_fill_{u.username}",
-                    on_click=_fill,
-                    args=(u.username,),
-                    width="stretch",
-                )
+                b.button("Use", key=f"pe_fill_{u.username}", on_click=_fill, args=(u.username,), width="stretch",
+                         help=f"Fill the username {u.username}")  # fmt: skip
 
     st.markdown(
         '<div class="pe-foot">Feedback shown here is unverified customer and staff feedback until a person reviews it. '
-        "RT-05 data is synthetic (organiser-generated).</div>",
+        "RT-05 data is synthetic (organiser-generated). Demo accounts are for demonstration only.</div>",
         unsafe_allow_html=True,
     )
