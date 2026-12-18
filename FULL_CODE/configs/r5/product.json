@@ -11,5 +11,6 @@
   "top_n": 5,
   "quotes_per_issue": 2,
   "quote_chars": 150,
-  "safety_review_target": "same day"
+  "safety_review_target": "same day",
+  "p1_escalate_all_high": false
 }
