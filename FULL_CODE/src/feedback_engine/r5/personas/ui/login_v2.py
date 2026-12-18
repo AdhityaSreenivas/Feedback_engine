@@ -12,6 +12,8 @@ import base64
 import time
 from pathlib import Path
 
+from ...product.ui.hero import CSS as HERO_CSS
+from ...product.ui.hero import _stage, _typewriter
 from ..config import demo_login_enabled
 from ..roles import (
     ADMIN,
@@ -29,9 +31,12 @@ from ..roles import (
 from ..store import PersonaStore
 from . import kit as K
 
+PROMISE = "Store feedback, routed to the team that owns it."
+
 TOKEN_KEY = "_pe_token"
 CHOSEN_KEY = "_pe_chosen_role"
 NOTICE_KEY = "_pe_notice"
+GO_HOME_KEY = "_pe_go_home"  # set on every sign-in: the shell opens Home first
 NOTICE_SECONDS = 15  # a notice is shown only on the run right after the event, never on a later first load
 ROLE_KEY = "pe_lg_role"
 
@@ -102,8 +107,9 @@ section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [da
 .pe-lg-sub {{ font-size:var(--t16); color:var(--ink2); line-height:1.55; max-width:44ch; }}
 .pe-lg-trust {{ margin-top:24px; display:flex; gap:10px; align-items:flex-start; border-left:3px solid var(--accent);
   padding:4px 0 4px 12px; font-size:var(--t14); color:var(--ink); line-height:1.5; }}
-.pe-lg-facts {{ margin-top:24px; display:grid; gap:8px; }}
-.pe-lg-facts div {{ display:flex; gap:10px; align-items:center; font-size:var(--t14); color:var(--ink2); }}
+.pe-lg-stage {{ margin-top:32px; }}
+.pe-lg-stage .fe-note {{ color:var(--ink2); }}
+.pe-lg-stage .fe-stage {{ height:290px; }}
 
 /* The card */
 .st-key-pe_lg_card {{ background:var(--card); border-radius:8px !important; padding:24px 24px 16px !important; }}
@@ -203,10 +209,11 @@ section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [da
 @media (max-width: 900px) {{
   [data-testid="stMainBlockContainer"] {{ padding-top:24px !important; }}
   .stMarkdown h1.pe-lg-promise {{ font-size:1.6rem !important; margin:16px 0 8px !important; }}
-  .pe-lg-facts {{ display:none; }}
+  .pe-lg-stage {{ margin-top:16px; }}
   .pe-lg-trust {{ margin-top:12px; }}
   .pe-lg-brand {{ padding-top:0; position:static; }}
 }}
+@media (max-width: 640px) {{ .pe-lg-stage {{ display:none; }} }}
 @media (max-width: 520px) {{
   .st-key-pe_lg_roles [role="radiogroup"] {{ grid-template-columns:1fr; }}
   .st-key-pe_lg_card {{ padding:16px !important; }}
@@ -225,6 +232,7 @@ def _signed_in(token: str, chosen: str | None) -> None:
     st = _st()
     st.session_state[TOKEN_KEY] = token
     st.session_state[CHOSEN_KEY] = chosen or ""
+    st.session_state[GO_HOME_KEY] = True
     for k in ("_pe_error", "_pe_field_errors"):
         st.session_state.pop(k, None)
 
@@ -251,7 +259,7 @@ def _take_notice() -> str:
 
 
 # ------------------------------------------------------------------------------------------------ pieces
-def _brand() -> None:
+def _brand(taxonomy=None) -> None:
     st = _st()
     mark = ASSETS / "logo_mark.svg"
     img = (
@@ -261,15 +269,12 @@ def _brand() -> None:
     )
     st.markdown(
         f'<div class="pe-lg-brand"><div class="pe-lg-mark">{img}Feedback Engine <span class="pe-mono">RT-05</span></div>'
-        '<h1 class="pe-lg-promise">Store feedback, routed to the team that owns it.</h1>'
+        f'<h1 class="pe-lg-promise">{_typewriter(PROMISE)}</h1>'
         '<div class="pe-lg-sub">Classified, prioritised and escalated when it is a safety risk, so each team sees '
         "what needs doing this week.</div>"
         f'<div class="pe-lg-trust">{K.icon("shield-check")}<div>Every action is logged. Each role sees only its scope.</div></div>'
-        '<div class="pe-lg-facts">'
-        f"<div>{K.icon('users')}Six roles, one sign-in</div>"
-        f"<div>{K.icon('eye-slash')}Names and phone numbers masked</div>"
-        f"<div>{K.icon('warning')}Feedback stays unverified until a person reviews it</div>"
-        "</div></div>",
+        + (f'<div class="pe-lg-stage">{_stage(taxonomy)}</div>' if taxonomy is not None and len(taxonomy) else "")
+        + "</div>",
         unsafe_allow_html=True,
     )
 
@@ -400,15 +405,15 @@ def _judge_bar(store: PersonaStore, one_click: bool) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ page
-def render_login(store: PersonaStore, notice: str = "") -> None:
+def render_login(store: PersonaStore, notice: str = "", taxonomy=None) -> None:
     """The sign-in page. ``notice`` is accepted for compatibility; notices now come from ``set_notice``."""
     st = _st()
-    st.markdown(_css(), unsafe_allow_html=True)
+    st.markdown(_css() + HERO_CSS, unsafe_allow_html=True)
     one_click = demo_login_enabled()
     notice = _take_notice() or (notice if notice in NOTICES and notice != "logged_out" else "")
     left, _, right = st.columns([5, 1, 6], vertical_alignment="top")
     with left:
-        _brand()
+        _brand(taxonomy)
     with right, st.container(border=True, key="pe_lg_card"):
         if notice in NOTICES:
             st.markdown(f'<div class="pe-lg-note" role="status">{K.icon("info")}{K.esc(NOTICES[notice][1])}</div>',
