@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 from dataclasses import replace
+from pathlib import Path
 
 import altair as alt
 import pandas as pd
@@ -16,8 +17,9 @@ from ...settings import detector_settings
 from ...taxonomy import SEVERITY_ORDER
 from ...weeks import as_of_window
 from ..credibility import build_dimensions
+from ..requirements import LIMITED, PENDING, VERIFIED, coverage_table
 from . import theme as T
-from .context import AppContext, data_dir, read_json
+from .context import FULL_CODE, AppContext, data_dir, read_json
 from .flows import classify_flow
 from .pages_home import taxonomy_link
 from .review import store
@@ -583,3 +585,50 @@ def render_replay(ctx: AppContext, week: str) -> None:
                 "ok" if same else "fail",
                 "Causality proof.",
             )
+
+
+def render_requirements(ctx: AppContext) -> None:
+    T.page_header(
+        "Assurance",
+        "RT-05 requirement coverage",
+        "Each requirement, the feature that delivers it, where to see it, and the test that proves it.",
+    )
+    df = coverage_table()
+    n = df["status"].value_counts()
+    T.kpi_row(
+        [
+            ("Requirements", len(df), "RT-05 brief + organiser rules"),
+            ("Implemented and verified", int(n.get(VERIFIED, 0)), "", T.badge_html("verified", "ok")),
+            ("With known limitations", int(n.get(LIMITED, 0)), "", T.badge_html("limits", "warn")),
+            ("Pending external verification", int(n.get(PENDING, 0)), "", T.badge_html("pending", "unknown")),
+        ]
+    )
+    T.callout(
+        "The submission archive is built and rehearsed offline but not uploaded; the hidden-split score is unknown. "
+        "Compliance with Participant Coding Guidelines Rule 12 is not claimed: that document has not been checked.",
+        "warn",
+        "Not claimed.",
+    )
+    tone = {VERIFIED: "ok", LIMITED: "warn", PENDING: "unknown"}
+    for r in df.itertuples():
+        with st.container(border=True):
+            st.markdown(
+                f"**{T.esc(r.requirement)}** &nbsp; {T.badge_html(r.status, tone[r.status])}", unsafe_allow_html=True
+            )
+            c = st.columns([1.3, 1, 1.2])
+            c[0].markdown(
+                f"<span class='vs-meta'>Feature</span><br>{T.esc(r.feature)}<br><span class='vs-meta'>Evidence</span><br>{T.esc(r.evidence)}",
+                unsafe_allow_html=True,
+            )
+            c[1].markdown(f"<span class='vs-meta'>Dashboard</span><br>{T.esc(r.dashboard)}", unsafe_allow_html=True)
+            c[2].markdown(
+                f"<span class='vs-meta'>Code / tests</span><br><code>{'<br>'.join(T.esc(x) for x in r.modules.split(chr(10)))}</code><br><code>{'<br>'.join(T.esc(x) for x in r.tests.split(chr(10)))}</code>",
+                unsafe_allow_html=True,
+            )
+            if r.limitation:
+                st.markdown(f"<span class='vs-meta'>Limitation: {T.esc(r.limitation)}</span>", unsafe_allow_html=True)
+    doc = FULL_CODE / "docs" / "r5" / "REQUIREMENT_TRACEABILITY.md"
+    if Path(doc).exists():
+        st.download_button(
+            "Download the traceability document", Path(doc).read_bytes(), file_name="REQUIREMENT_TRACEABILITY.md"
+        )

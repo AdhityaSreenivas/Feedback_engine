@@ -66,6 +66,7 @@ def page_defs() -> list[PageDef]:
         PageDef("replay", "As-of replay", ":material/history:", "Model"),
         PageDef("taxonomy", "Issue taxonomy", ":material/menu_book:", "Model"),
         PageDef("lab", "Custom dataset lab", ":material/upload_file:", "Data"),
+        PageDef("requirements", "Requirement coverage", ":material/checklist:", "Assurance"),
     ]
 
 
@@ -88,6 +89,7 @@ def renderers() -> dict[str, Callable]:
         "replay": pages_model.render_replay,
         "taxonomy": lambda c, w: pages_taxonomy.render_taxonomy(c),
         "lab": lambda c, w: pages_lab.render_lab(c),
+        "requirements": lambda c, w: pages_model.render_requirements(c),
     }
 
 
