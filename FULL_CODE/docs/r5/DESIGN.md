@@ -15,13 +15,16 @@ calm and dense, like a developer tool or a printed report: flat surfaces, 1 px b
 | Status tones | P1 / P2 / P3, Measured / Estimated / Unknown, ok / warn / fail | each is a tint and a dark ink **plus a text label and a glyph** (✓ ✕ ! ● ◐ ○) |
 | Chart series | `#2563a8`, `#c2410c`, `#1b9e77`, then the validated default order | checked with the palette validator: lightness, chroma, colour-blind separation and contrast pass on white |
 
-No gradients, no heavy shadows, no emojis, no em dashes in interface copy.
+No emojis and no em dashes in interface copy. **What ships (December 2026):** at the owner's request the final
+pages use soft card shadows, hover lift and zoom, subtle gradients on hero panels and chart areas, carousels and
+entrance animations. All motion is transform and opacity only and is switched off under `prefers-reduced-motion`.
+The earlier "flat, no gradients, no shadows" rule below describes the first design pass and is superseded.
 
 ## Type
 
 - Families: IBM Plex Sans and IBM Plex Mono first, falling back to the system UI font and SF Mono / Menlo /
-  Consolas. Plex is under the SIL Open Font License and may be bundled. It is **not bundled yet**, because doing
-  so means downloading the font files; until then the system stack renders, and the app works offline either way.
+  Consolas. Plex is under the SIL Open Font License and is bundled as woff2 files (see below), so the app
+  renders the same offline.
 - Scale: 12 / 14 / 16 / 20 / 28 / 44 px (`--t12` to `--t44`). Display sizes use tighter tracking (-0.02 to
   -0.03 em). Labels are 12 px uppercase with wide tracking.
 - Mono with tabular figures for ids, counts, scores and timestamps, so columns line up. KPI values that are
@@ -93,8 +96,8 @@ above: same 16 pages, same navigation, no login. Status of the work and the base
 ### Visual rules for the persona screens
 
 - Same tokens as above (ink, bg, side, card, line, one rust accent), IBM Plex Sans and Mono, 12 to 28 px scale.
-- Flat: 1 px borders, no gradients, no shadows, no floating cards, no emojis, no em dashes. Motion limited to
-  120 to 200 ms hover and focus changes; none under reduced motion.
+- First pass: flat, 1 px borders. Superseded by the shipped depth and motion described at the top; still no emojis
+  or em dashes, and no motion under reduced motion.
 - Icons: bundled Phosphor "regular" SVGs (`static/icons/phosphor/`), 16 px, `currentColor`, always next to a
   text label, never alone.
 - Linear-style density: 32 px table rows, mono tabular figures, the row's state as a text badge, keyboard
@@ -288,8 +291,8 @@ list), form follows, judge bar last.
 | Forgot password | Not built: the backend has no reset. Shown as a gap, with the plain line "Forgot your password? Ask an admin to reset it" instead of a dead link |
 | Reduced motion | All transitions off; states still change instantly |
 
-Visual rules unchanged: IBM Plex Sans and Mono, Phosphor icons, no gradients, shadows, emojis, em dashes,
-Inter or Lucide; motion uses transform and opacity only, 120 to 250 ms.
+Visual rules: IBM Plex Sans and Mono, Phosphor icons, no emojis, em dashes, Inter or Lucide; shadows and gradients
+as described at the top; motion uses transform and opacity only.
 
 ### Files
 
@@ -307,7 +310,7 @@ out, `/login` alias, mismatch note, render the new page). Not touched: `auth.py`
 - Loading: while the app runs after "Sign in", the button is disabled and reads "Signing in".
 - Caps Lock: a small in-page listener shows "Caps Lock is on" under the password while focus is in it.
 - Mismatch: the note "You chose X; user is a Y account, so this is the Y view." appears once on the landing page.
-- Forgot password: no reset exists in the backend; the page says "Ask an admin to set a new one" (gap, not built).
+- Forgot password: no reset exists; the page says so ("Password reset is not available in this demo; an admin can create a new account"). Known gap.
 
 ### Follow-up: Home first, and the animation on the sign-in page (owner request, 2026-12-18)
 
