@@ -109,6 +109,8 @@ section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [da
   padding:4px 0 4px 12px; font-size:var(--t14); color:var(--ink); line-height:1.5; }}
 .pe-lg-stage {{ margin-top:32px; }}
 .pe-lg-stage .fe-note {{ color:var(--ink2); }}
+.pe-lg-stage .fe-chips {{ overflow:hidden; }}
+.pe-lg-stage .fe-chips .vs-badge {{ white-space:nowrap; }}
 .pe-lg-stage .fe-stage {{ height:290px; }}
 
 /* The card */
