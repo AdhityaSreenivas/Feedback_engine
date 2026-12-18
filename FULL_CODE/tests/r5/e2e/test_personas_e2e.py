@@ -249,3 +249,68 @@ def test_judge_account_has_every_page_and_previews_each_role(page, persona_app):
     page.locator("h1.pe-title", has_text="Audit log").wait_for(timeout=60_000)
     pills = " ".join(page.get_by_role("button").all_inner_texts())
     assert "view_as" in pills
+
+
+def _audit_pills(page) -> str:
+    page.locator("[data-testid='stSidebar']").get_by_text("Audit log", exact=True).click()
+    _idle(page)
+    page.locator("h1.pe-title", has_text="Audit log").wait_for(timeout=60_000)
+    return " ".join(page.get_by_role("button").all_inner_texts())
+
+
+def test_two_people_at_once_reroute_workflow_end_to_end(browser, persona_app):
+    """A function owner and an admin work at the same time in two browsers: request, decision, audit."""
+    url, _ = persona_app
+    fo_ctx, ad_ctx = browser.new_context(), browser.new_context()
+    fo, ad = fo_ctx.new_page(), ad_ctx.new_page()
+    for pg in (fo, ad):
+        pg.set_default_timeout(120_000)
+    try:
+        _open_signin(fo, url)
+        _open_signin(ad, url)
+        _demo_sign_in(fo, "fo.store-ops")
+        _demo_sign_in(ad, "admin.analyst")
+        fo.get_by_role("button", name="Skip").click()
+        _idle(fo)
+        fo.get_by_role("textbox", name="Reason").fill("customer describes a payment failure, not this issue")
+        fo.get_by_role("button", name="Request reroute").click()
+        fo.get_by_text("Reroute requested").first.wait_for(timeout=60_000)
+        _idle(fo)
+        fo.locator("[data-testid='stSidebar']").get_by_text("Reroute requests", exact=True).click()
+        _idle(fo)
+        assert fo.get_by_text("You have not requested any reroutes").count() == 0  # the table holds the request
+
+        ad.locator("[data-testid='stSidebar']").get_by_text("Reroute requests", exact=True).click()
+        _idle(ad)
+        ad.get_by_role("button", name="Save decision").click()  # default: approve the pending request
+        ad.get_by_text("Request approved").first.wait_for(timeout=60_000)
+        _idle(ad)
+        pills = _audit_pills(ad)
+        for event in ("reroute_request", "reroute_decision", "label_correction", "login_demo"):
+            assert event in pills, event
+
+        # The function owner's session is untouched by the admin's work.
+        fo.locator("[data-testid='stSidebar']").get_by_text("My work queue", exact=True).click()
+        _idle(fo)
+        assert fo.locator("h1.pe-title").first.inner_text().endswith("work queue")
+        assert fo.locator(".pe-state.denied, .pe-state.error").count() == 0
+    finally:
+        fo_ctx.close()
+        ad_ctx.close()
+
+
+def test_back_button_keeps_the_session_and_reload_signs_out(page, persona_app):
+    url, _ = persona_app
+    _open_signin(page, url)
+    _demo_sign_in(page, "cc.supervisor")
+    page.locator("[data-testid='stSidebar']").get_by_text("Duplicate groups", exact=True).click()
+    _idle(page)
+    page.locator("h1.pe-title", has_text="Duplicate").wait_for(timeout=60_000)
+    page.go_back()
+    _idle(page)
+    page.locator("h1.pe-title").first.wait_for(timeout=60_000)
+    assert page.get_by_text("Demo accounts").count() == 0  # still signed in after Back
+    assert _sidebar_links(page) == ["Call-centre desk", "Duplicate groups", "Issue taxonomy"]
+    page.reload()
+    page.get_by_text("Demo accounts").first.wait_for(timeout=120_000)  # a reload starts a new session
+    assert _sidebar_links(page) == []
