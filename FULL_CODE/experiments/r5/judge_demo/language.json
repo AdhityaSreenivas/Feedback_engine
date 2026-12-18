@@ -1,0 +1,103 @@
+{
+  "language_tag": "heuristic, from marker words and script; an estimate (the data has no language field)",
+  "language_mix_all_feedback": {
+    "English": 26158,
+    "Hinglish": 8496,
+    "Tamil (transliterated)": 3029,
+    "Marathi (transliterated)": 2086
+  },
+  "classifier_by_language": {
+    "dev folds (A+B)": {
+      "English": {
+        "n": 619,
+        "issue_accuracy": 0.9176,
+        "severity_accuracy": 0.9079,
+        "actionable_accuracy": 0.9661,
+        "true_high_or_critical": 110
+      },
+      "Hinglish": {
+        "n": 256,
+        "issue_accuracy": 0.8711,
+        "severity_accuracy": 0.918,
+        "actionable_accuracy": 0.9688,
+        "true_high_or_critical": 63
+      },
+      "Marathi (transliterated)": {
+        "n": 44,
+        "issue_accuracy": 0.8636,
+        "severity_accuracy": 0.8864,
+        "actionable_accuracy": 0.9091,
+        "true_high_or_critical": 6
+      },
+      "Tamil (transliterated)": {
+        "n": 81,
+        "issue_accuracy": 0.9259,
+        "severity_accuracy": 0.8642,
+        "actionable_accuracy": 0.9506,
+        "true_high_or_critical": 13
+      }
+    },
+    "locked fold (report only)": {
+      "English": {
+        "n": 306,
+        "issue_accuracy": 0.9477,
+        "severity_accuracy": 0.9641,
+        "actionable_accuracy": 0.9837,
+        "true_high_or_critical": 51
+      },
+      "Hinglish": {
+        "n": 97,
+        "issue_accuracy": 0.9691,
+        "severity_accuracy": 0.9588,
+        "actionable_accuracy": 0.9588,
+        "true_high_or_critical": 24
+      },
+      "Marathi (transliterated)": {
+        "n": 30,
+        "issue_accuracy": 0.8333,
+        "severity_accuracy": 0.7667,
+        "actionable_accuracy": 0.9333,
+        "true_high_or_critical": 6
+      },
+      "Tamil (transliterated)": {
+        "n": 42,
+        "issue_accuracy": 0.8095,
+        "severity_accuracy": 0.9048,
+        "actionable_accuracy": 0.9524,
+        "true_high_or_critical": 10
+      }
+    }
+  },
+  "safety_word_list_by_language": {
+    "English": {
+      "labelled": 1922,
+      "lexicon_hits": 90,
+      "hit_precision_vs_true_high_or_high_floor": 0.6333,
+      "recall_of_true_high_or_high_floor": 0.1717
+    },
+    "Hinglish": {
+      "labelled": 680,
+      "lexicon_hits": 60,
+      "hit_precision_vs_true_high_or_high_floor": 0.7333,
+      "recall_of_true_high_or_high_floor": 0.2839
+    },
+    "Marathi (transliterated)": {
+      "labelled": 135,
+      "lexicon_hits": 6,
+      "hit_precision_vs_true_high_or_high_floor": 0.6667,
+      "recall_of_true_high_or_high_floor": 0.1429
+    },
+    "Tamil (transliterated)": {
+      "labelled": 263,
+      "lexicon_hits": 37,
+      "hit_precision_vs_true_high_or_high_floor": 0.3243,
+      "recall_of_true_high_or_high_floor": 0.2609
+    }
+  },
+  "safety_word_list_overall": {
+    "hits": 193,
+    "precision": 0.6062,
+    "recall": 0.2086
+  },
+  "status": "report only; no model change"
+}
