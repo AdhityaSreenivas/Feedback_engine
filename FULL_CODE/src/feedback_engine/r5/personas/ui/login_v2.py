@@ -395,7 +395,8 @@ def _form(store: PersonaStore, role: str | None) -> None:
         with st.container(key="pe_lg_error"):
             K.state("error", st.session_state["_pe_error"])
     st.markdown(
-        '<div class="pe-lg-forgot">Forgot your password? Password reset is not available in this demo; an admin can create a new account.</div>', unsafe_allow_html=True
+        '<div class="pe-lg-forgot">Forgot your password? Password reset is not available in this demo; an admin can create a new account.</div>',
+        unsafe_allow_html=True,
     )
     st.html(CAPS_JS, unsafe_allow_javascript=True)
 

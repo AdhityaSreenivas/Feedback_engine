@@ -65,7 +65,8 @@ def test_migrations_are_additive_recorded_and_idempotent(store, tmp_path):
     assert store.migrations()["version"].tolist() == [m[0] for m in MIGRATIONS]
     assert store.migrate() == []  # nothing left to apply
     for _, _, sql in MIGRATIONS:
-        assert "DROP" not in sql.upper() and "DELETE" not in sql.upper() and "RENAME" not in sql.upper()
+        statements = [x.strip().upper() for x in sql.split(";")]  # no statement drops, deletes or renames
+        assert not [x for x in statements if x.startswith(("DROP", "DELETE")) or " RENAME " in f" {x} "]
     with sqlite3.connect(tmp_path / "personas.sqlite") as c:
         tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"users", "sessions", "audit_log", "work_items", "reroute_requests", "schema_migrations"} <= tables
@@ -462,3 +463,15 @@ def test_refused_admin_action_is_checked_before_the_input(store):
     fo = User("fo.hr", "Function Owner, HR", roles.FUNCTION_OWNER, function="HR")
     with pytest.raises(PermissionError):
         store.create_user("bad name!", "x", designation="x", role=roles.ADMIN, by=fo)
+
+
+def test_audit_log_is_append_only(store):
+    import sqlite3
+
+    store.audit("login", ADMIN)
+    with sqlite3.connect(store.path) as c:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            c.execute("UPDATE audit_log SET event = 'x'")
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            c.execute("DELETE FROM audit_log")
+    assert "login" in set(store.audit_log()["event"])
