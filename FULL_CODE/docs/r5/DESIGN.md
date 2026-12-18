@@ -320,5 +320,8 @@ out, `/login` alias, mismatch note, render the new page). Not touched: `auth.py`
   No feedback text appears on it at all, so HR text cannot. The judge in all-access view keeps the full Home.
 - Sidebar: "Start" group with Home at the top for every role. `roles.py` is unchanged; Home is opened in
   the shell for every signed-in role.
-- Sign-in page: the left panel now types its headline and shows the same looping illustration as Home
-  (CSS only, offline; reduced motion shows a still frame; hidden below 640 px so the form stays near the top).
+- Sign-in page (revised on request: not the same as Home): its own typed headline, "One sign-in. Six roles,
+  each in its own lane.", and its own illustration (`personas/ui/lanes.py`): the engine mark with six role
+  cards around it; a signal runs out along each lane in turn and lights that role's card and scope, while a
+  dashed orbit turns. SVG and CSS only, offline; reduced motion shows every card lit and still; hidden below
+  640 px so the form stays near the top. Home is unchanged.
