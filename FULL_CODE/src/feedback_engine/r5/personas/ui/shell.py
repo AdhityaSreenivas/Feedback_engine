@@ -40,11 +40,13 @@ from ..seed import ensure_demo_users
 from ..store import PersonaStore
 from . import kit as K
 from . import pages as P
-from .login_v2 import CHOSEN_KEY, TOKEN_KEY, mismatch_line, render_login, set_notice
+from .home import render_persona_home
+from .login_v2 import CHOSEN_KEY, GO_HOME_KEY, TOKEN_KEY, mismatch_line, render_login, set_notice
 
 # Existing pages that make no sense behind sign-in for a working role: the public landing page and the judge
 # walk-through. The judge account keeps both.
-NOT_IN_PERSONA_MODE = {"home", "demo"}
+NOT_IN_PERSONA_MODE = {"home", "demo"}  # "home" is still opened for every role below, scoped (HOME)
+HOME = "home"  # every sign-in lands here first
 VIEW_AS_KEY = "_pe_view_as"
 
 ONBOARDING = {
@@ -96,11 +98,11 @@ def allowed_pages(user: User) -> list[str]:
     keys = [k for k in ROLE_PAGES[user.role] if k != "*"]
     if "*" in ROLE_PAGES[user.role]:
         keys += [k for k in _existing(user) if k not in keys]
-    return keys
+    return [HOME, *[k for k in keys if k != HOME]]
 
 
 def _may_open(user: User, key: str) -> bool:
-    return may_open(user, key, set(_existing(user)))
+    return key == HOME or may_open(user, key, set(_existing(user)))
 
 
 # ------------------------------------------------------------------------------------------------ judge view-as
@@ -207,11 +209,11 @@ def render(key: str, pages: dict) -> None:
     user: User | None = st.session_state.get("_pe_user")
     real: User | None = st.session_state.get("_pe_real", user)
     if user is None:
-        render_login(store)
+        render_login(store, taxonomy=base_app._context().bundle.taxonomy)
         return
     landing = ROLE_LANDING[user.role]
-    if key in ("signin", "login"):
-        st.switch_page(pages[landing])
+    if key in ("signin", "login") or (st.session_state.pop(GO_HOME_KEY, False) and key != HOME):
+        st.switch_page(pages[HOME])  # every sign-in opens Home first
     _preview_banner(store, real, user)
     chosen = st.session_state.pop(CHOSEN_KEY, "")
     if chosen and chosen != user.role and real is not None and real.role != JUDGE:
@@ -234,7 +236,10 @@ def render(key: str, pages: dict) -> None:
     page_user = _page_user(store, user, key)
     scoped = scoped_context(ctx, page_user, cfg)
     try:
-        if key in PERSONA_PAGES:
+        if key == HOME and user.role != JUDGE:  # the judge's all-access view keeps the full Home page
+            links = [(k, page_title(k)) for k in allowed_pages(user) if k != HOME]
+            render_persona_home(P.PCtx(page_user, store, ctx, scoped, week, cfg), links, _go)
+        elif key in PERSONA_PAGES:
             pctx = P.PCtx(page_user, store, ctx, scoped, week, cfg)
             fn = {
                 "judge_hub": partial(P.render_judge_hub, personas=_personas(store),
@@ -260,6 +265,10 @@ def render(key: str, pages: dict) -> None:
             base_app.renderers()[key](scoped, week)
     except Exception as exc:  # one page failing must not take the app down; say why in plain words
         K.state("error", f"This page could not load: {exc}. Other pages still work.")
+
+
+def _go(key: str) -> None:
+    _st().session_state["_goto"] = key
 
 
 # ------------------------------------------------------------------------------------------------ sidebar
@@ -295,8 +304,10 @@ def _sidebar(store: PersonaStore, ctx, real: User, user: User, pages: dict) -> N
                          on_change=_view_as_changed, args=(store, real),
                          help="Preview any role with its real pages, scope and HR rule, without signing out.")  # fmt: skip
         keys = allowed_pages(user)
+        _nav_group("Start")
+        st.page_link(pages[HOME], label="Home")
         persona_keys = [k for k in keys if k in PERSONA_PAGES]
-        other = [k for k in keys if k not in PERSONA_PAGES]
+        other = [k for k in keys if k not in PERSONA_PAGES and k != HOME]
         _nav_group("Your pages" if user.role != JUDGE else "Judge")
         for k in persona_keys:
             st.page_link(pages[k], label=page_title(k))
@@ -348,7 +359,7 @@ def main() -> None:
     st.session_state["_pe_real"] = real
 
     pages: dict = {}
-    landing = ROLE_LANDING[user.role] if user else "signin"
+    landing = HOME if user else "signin"
     pages["signin"] = st.Page(
         lambda: render("signin", pages), title="Sign in", url_path="signin", default=landing == "signin"
     )
