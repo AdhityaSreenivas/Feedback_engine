@@ -290,7 +290,7 @@ Nothing counts as complete because a synthetic test or the one public incident p
 ## 10. Open questions for you
 1. ~~Should I push `validation-sprint-post-build` to origin as a backup, and branch `r5/migration` from `cface84`?~~ Approved 2026-12-17.
 2. Is anything on `level2/overnight-build` (32 commits not on main, diverged) still wanted, or is it superseded?
-3. What is your team ID, for `teamID_R5.zip`?
+3. ~~What is your team ID, for `teamID_R5.zip`?~~ ZE2K26264 (2026-12-18).
 
 ## 11. Amendment log (review of 12 suggested changes, 2026-12-17)
 | # | Suggestion | Verdict | Change |
@@ -370,9 +370,16 @@ These are decisions made while building the detector. None of them changes the r
 - Validation, bench with known cross-channel copies: 88.4% of 829 copy pairs linked as probable or exact; 76.3% of probable or exact links touching an injected record were true copy pairs.
 
 **Phase 5 packaging.**
-- `make_zip.sh TEAMID [REF]` builds the zip from a fresh clone with `git archive`. Only `README.md`, `.gitignore`, `submission/` and `FULL_CODE/` are included. The team id is still a placeholder (open question 3).
+- `make_zip.sh TEAMID [REF]` builds the zip from a fresh clone with `git archive`. Only `README.md`, `.gitignore`, `submission/` and `FULL_CODE/` are included. The team id is ZE2K26264, so the zip is `ZE2K26264_R5.zip`.
 - `rehearse_zip.py` runs the organisers' check on the zip, offline. On the zip of the Phase 5 branch it rebuilt all 75 flags identically, at 15.4 s a week at most, and the untouched evaluator ran cleanly.
 - Every README command was re-run from a fresh clone after the documented setup; all exited 0. The two submission CSVs were rebuilt byte for byte and both benches reproduced their committed results.
 - That re-run found one reproducibility gap: the novel-text bench's "current" candidate followed the detector default, which had changed to the adopted 0.5. It is now pinned to the Phase 3 setting (0.7), and a re-run of the first seeds matches the committed rows exactly.
 - The disguised 13-week rehearsal (5.3) is the test `test_disguised_rehearsal_gives_the_same_flags`.
 - The demo script and judge Q&A are in `docs/r5/`.
+
+### Phase 6 notes, 2026-12-18
+
+- The detector and brief settings moved into `configs/r5/detector.json` and `configs/r5/product.json`. They are read by `detect.py`, the dashboard and `make_briefs.py`, and a test keeps them equal to the code defaults, so the submitted files are unchanged. Unknown keys and wrong types are errors.
+- The escalation-rule text now follows the brief's top-N.
+- Six drills (new category, owner or floor change, budget or evidence threshold, new channel, new store and region, brief top-N) each pass with data or settings edits only: `tests/r5/test_onsite_drills.py` and `docs/r5/ONSITE_PLAYBOOK.md`.
+- The RT-05 code was formatted and linted with ruff (settings in `pyproject.toml`), and public functions gained docstrings and type hints. There were no behaviour changes: the full suite, including byte-for-byte reproduction of both submission files, passed after the pass.
