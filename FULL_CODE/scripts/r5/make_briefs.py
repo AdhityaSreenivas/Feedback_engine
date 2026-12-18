@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "FULL_CODE" / "src"))
 
 from feedback_engine.r5.io import load_bundle
-from feedback_engine.r5.product.pdf import render_all
+from feedback_engine.r5.product.overview import period_records
+from feedback_engine.r5.product.pdf import region_history, render_all
 from feedback_engine.r5.product.view_model import build_week_view, precision_statement_from
 from feedback_engine.r5.settings import product_settings
 
@@ -36,7 +37,8 @@ def main() -> int:
     locked = ROOT / "FULL_CODE" / "experiments" / "r5" / "phase2" / "locked_fold.json"
     precision = precision_statement_from(json.loads(locked.read_text())) if locked.exists() else ""
     view = build_week_view(b, pred, flags, a.as_of, cfg=product_settings(), precision_statement=precision)
-    pages = render_all(view, a.out)
+    history = region_history(period_records(b, pred), view.week_start)
+    pages = render_all(view, a.out, history)
     for region, n in pages.items():
         print(f"{region}: {n} page(s)")
     return 0 if all(n == 1 for n in pages.values()) else 1
