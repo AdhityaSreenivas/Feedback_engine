@@ -26,6 +26,8 @@ PERSONAS = {
     "admin.analyst": ("Admin console", ["Admin console", "Users and roles", "Audit log", "Reroute requests"]),
 }  # fmt: skip
 LANDED = "h1.pe-title, :text('Regional brief:')"
+ROLE_OF = {"vp.": "Executive (VP Retail)", "rm.": "Regional Manager", "sm.": "Store Manager", "fo.": "Function Owner",
+           "cc.": "Call-Centre Supervisor", "admin.": "Admin / Data Analyst"}  # fmt: skip
 
 
 def _idle(page) -> None:
@@ -38,7 +40,7 @@ def _idle(page) -> None:
 
 def _open_signin(page, url: str, path: str = "/") -> None:
     page.goto(url + path)
-    page.get_by_text("Demo accounts").first.wait_for(timeout=120_000)
+    page.get_by_text("Choose your role").first.wait_for(timeout=120_000)
     _idle(page)
 
 
@@ -46,11 +48,17 @@ def _demo_sign_in(page, username: str) -> None:
     if username == "judge.demo":
         page.get_by_role("button", name="Sign in as the judge").click()
     else:
-        card = page.locator(".pe-acct", has_text=username).first
-        card.locator("xpath=ancestor::div[@data-testid='stHorizontalBlock'][1]").get_by_role("button").click()
+        _choose_role(page, next(r for p, r in ROLE_OF.items() if username.startswith(p)))
+        page.locator(f"[class*='st-key-pe_lg_row_{username.replace('.', '_')}'] button").first.click()
     _idle(page)
     page.locator(f"{LANDED}, .pe-state.denied").first.wait_for(timeout=120_000)
     _idle(page)
+
+
+def _choose_role(page, label: str) -> None:
+    page.locator("[data-testid='stRadioOption']", has_text=label).click()
+    _idle(page)
+    page.get_by_text(f"Signing in as {label}").wait_for(timeout=60_000)
 
 
 def _sidebar_links(page) -> list[str]:
@@ -65,14 +73,18 @@ def _no_exceptions(page) -> None:
 def test_signin_page_shows_role_cards_and_demo_accounts(page, persona_app):
     url, _ = persona_app
     _open_signin(page, url)
-    assert page.locator("[class*='st-key-pe_rc_']").count() == 6
-    users = page.locator(".pe-acct").all_inner_texts()
+    assert page.locator("[data-testid='stRadioOption']").count() == 6  # the six roles, as one radio group
+    assert page.locator("[class*='st-key-pe_lg_row_']").count() == 0  # demo accounts only once a role is chosen
+    users = []
+    for label in ROLE_OF.values():
+        _choose_role(page, label)
+        users += page.locator("[class*='st-key-pe_lg_row_']").all_inner_texts()
     assert len(users) == 10 and not any("judge" in u for u in users)
-    assert page.get_by_role("button", name="Sign in as the judge").count() == 1  # the judge account comes first
+    assert page.get_by_role("button", name="Sign in as the judge").count() == 1  # one slim judge bar
     assert _sidebar_links(page) == []  # nothing to open before sign-in
-    assert (
-        "Unverified" in page.locator(".pe-foot").inner_text() or "unverified" in page.locator(".pe-foot").inner_text()
-    )
+    assert not page.locator("[data-testid='stSidebar']").is_visible()  # no app shell on the sign-in page
+    assert page.get_by_text("You are signed out.").count() == 0  # only after a real sign-out
+    assert "unverified" in page.locator(".pe-lg-foot").inner_text()
 
 
 @pytest.mark.parametrize("username", list(PERSONAS))
@@ -228,7 +240,7 @@ def test_judge_account_has_every_page_and_previews_each_role(page, persona_app):
     assert "Store Manager" in page.locator(".pe-preview").inner_text()
     _no_exceptions(page)
     page.goto(url + "/users")  # reloading signs out (the session lives in the tab), and with it the preview
-    page.get_by_text("Demo accounts").first.wait_for(timeout=120_000)
+    page.get_by_text("Choose your role").first.wait_for(timeout=120_000)
     _idle(page)
     _demo_sign_in(page, "judge.demo")
     assert page.locator(".pe-preview").count() == 0
@@ -309,8 +321,8 @@ def test_back_button_keeps_the_session_and_reload_signs_out(page, persona_app):
     page.go_back()
     _idle(page)
     page.locator("h1.pe-title").first.wait_for(timeout=60_000)
-    assert page.get_by_text("Demo accounts").count() == 0  # still signed in after Back
+    assert page.get_by_text("Choose your role").count() == 0  # still signed in after Back
     assert _sidebar_links(page) == ["Call-centre desk", "Duplicate groups", "Issue taxonomy"]
     page.reload()
-    page.get_by_text("Demo accounts").first.wait_for(timeout=120_000)  # a reload starts a new session
+    page.get_by_text("Choose your role").first.wait_for(timeout=120_000)  # a reload starts a new session
     assert _sidebar_links(page) == []
