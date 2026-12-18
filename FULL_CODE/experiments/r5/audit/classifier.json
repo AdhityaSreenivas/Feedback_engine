@@ -1,0 +1,296 @@
+{
+  "note": "Baseline is rule-based (no training): it is scored directly on each fold's test rows.",
+  "folds": {
+    "dev_a": {
+      "train_weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "test_weeks": [
+        8,
+        9
+      ],
+      "n_test": 518,
+      "selected": {
+        "issue_type_macro_f1": 0.884239,
+        "severity_weighted_f1": 0.8926,
+        "actionable_f1": 0.968454,
+        "classification_score": 0.907383,
+        "precision_statement": {
+          "escalated_records": 321,
+          "escalated_truly_actionable": 0.9564,
+          "escalated_high_or_critical": 80,
+          "escalated_high_or_critical_truly_actionable": 0.9625,
+          "recall_of_true_high_or_critical": 0.8646
+        }
+      },
+      "baseline": {
+        "issue_type_macro_f1": 0.578819,
+        "severity_weighted_f1": 0.442389,
+        "actionable_f1": 0.781341,
+        "classification_score": 0.595342,
+        "precision_statement": {
+          "escalated_records": 373,
+          "escalated_truly_actionable": 0.7185,
+          "escalated_high_or_critical": 53,
+          "escalated_high_or_critical_truly_actionable": 0.8113,
+          "recall_of_true_high_or_critical": 0.4062
+        }
+      },
+      "baseline_severity_recall": {
+        "critical_recall_exact": 0.4,
+        "high_recall_exact": 0.3736
+      }
+    },
+    "dev_b": {
+      "train_weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "test_weeks": [
+        10,
+        11
+      ],
+      "n_test": 482,
+      "selected": {
+        "issue_type_macro_f1": 0.890606,
+        "severity_weighted_f1": 0.920236,
+        "actionable_f1": 0.970228,
+        "classification_score": 0.917919,
+        "precision_statement": {
+          "escalated_records": 292,
+          "escalated_truly_actionable": 0.9486,
+          "escalated_high_or_critical": 72,
+          "escalated_high_or_critical_truly_actionable": 0.9306,
+          "recall_of_true_high_or_critical": 0.8542
+        }
+      },
+      "baseline": {
+        "issue_type_macro_f1": 0.547624,
+        "severity_weighted_f1": 0.44472,
+        "actionable_f1": 0.72814,
+        "classification_score": 0.567027,
+        "precision_statement": {
+          "escalated_records": 350,
+          "escalated_truly_actionable": 0.6543,
+          "escalated_high_or_critical": 52,
+          "escalated_high_or_critical_truly_actionable": 0.6538,
+          "recall_of_true_high_or_critical": 0.4167
+        }
+      },
+      "baseline_severity_recall": {
+        "critical_recall_exact": 0.3333,
+        "high_recall_exact": 0.4
+      }
+    },
+    "locked": {
+      "train_weeks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "test_weeks": [
+        12,
+        13
+      ],
+      "n_test": 475,
+      "selected": {
+        "issue_type_macro_f1": 0.924701,
+        "severity_weighted_f1": 0.94311,
+        "actionable_f1": 0.976234,
+        "classification_score": 0.942186,
+        "precision_statement": {
+          "escalated_records": 274,
+          "escalated_truly_actionable": 0.9745,
+          "escalated_high_or_critical": 70,
+          "escalated_high_or_critical_truly_actionable": 0.9857,
+          "recall_of_true_high_or_critical": 0.8901
+        }
+      },
+      "baseline": {
+        "issue_type_macro_f1": 0.567018,
+        "severity_weighted_f1": 0.456153,
+        "actionable_f1": 0.732577,
+        "classification_score": 0.580691,
+        "precision_statement": {
+          "escalated_records": 344,
+          "escalated_truly_actionable": 0.657,
+          "escalated_high_or_critical": 62,
+          "escalated_high_or_critical_truly_actionable": 0.7419,
+          "recall_of_true_high_or_critical": 0.4505
+        }
+      },
+      "baseline_severity_recall": {
+        "critical_recall_exact": 0.5,
+        "high_recall_exact": 0.4096
+      },
+      "matches_committed_locked_fold": true,
+      "p1": {
+        "n_rows": 475,
+        "queue_size": 55,
+        "true_high_or_critical": 91,
+        "queue_precision_vs_true_high_or_critical": {
+          "num": 53,
+          "den": 55,
+          "value": 0.9636
+        },
+        "queue_recall_of_true_high_or_critical": {
+          "num": 53,
+          "den": 91,
+          "value": 0.5824
+        },
+        "queue_recall_of_true_critical": {
+          "num": 8,
+          "den": 8,
+          "value": 1.0
+        },
+        "queue_precision_vs_same_rule_on_true_labels": {
+          "num": 52,
+          "den": 55,
+          "value": 0.9455
+        },
+        "queue_recall_vs_same_rule_on_true_labels": {
+          "num": 52,
+          "den": 59,
+          "value": 0.8814
+        },
+        "exact_critical_recall": {
+          "num": 3,
+          "den": 8,
+          "value": 0.375
+        },
+        "actionable_precision": {
+          "num": 267,
+          "den": 274,
+          "value": 0.9745
+        },
+        "missed_true_high_or_critical_by_true_type": {
+          "IT08": 5,
+          "IT11": 3,
+          "IT03": 3,
+          "IT02": 2,
+          "IT21": 2,
+          "IT15": 2,
+          "IT25": 2,
+          "IT09": 2,
+          "IT27": 2,
+          "IT14": 2,
+          "IT12": 1,
+          "IT19": 1,
+          "IT07": 1,
+          "IT01": 1,
+          "IT28": 1,
+          "IT30": 1,
+          "IT23": 1,
+          "IT29": 1,
+          "IT04": 1,
+          "IT05": 1,
+          "IT22": 1,
+          "IT16": 1,
+          "IT26": 1
+        }
+      },
+      "p1_baseline": {
+        "n_rows": 475,
+        "queue_size": 62,
+        "true_high_or_critical": 91,
+        "queue_precision_vs_true_high_or_critical": {
+          "num": 41,
+          "den": 62,
+          "value": 0.6613
+        },
+        "queue_recall_of_true_high_or_critical": {
+          "num": 41,
+          "den": 91,
+          "value": 0.4505
+        },
+        "queue_recall_of_true_critical": {
+          "num": 7,
+          "den": 8,
+          "value": 0.875
+        },
+        "queue_precision_vs_same_rule_on_true_labels": {
+          "num": 40,
+          "den": 62,
+          "value": 0.6452
+        },
+        "queue_recall_vs_same_rule_on_true_labels": {
+          "num": 40,
+          "den": 59,
+          "value": 0.678
+        },
+        "exact_critical_recall": {
+          "num": 4,
+          "den": 8,
+          "value": 0.5
+        },
+        "actionable_precision": {
+          "num": 226,
+          "den": 344,
+          "value": 0.657
+        },
+        "missed_true_high_or_critical_by_true_type": {
+          "IT08": 8,
+          "IT17": 4,
+          "IT11": 3,
+          "IT16": 3,
+          "IT15": 3,
+          "IT03": 3,
+          "IT02": 2,
+          "IT21": 2,
+          "IT06": 2,
+          "IT25": 2,
+          "IT27": 2,
+          "IT14": 2,
+          "IT12": 1,
+          "IT19": 1,
+          "IT07": 1,
+          "IT01": 1,
+          "IT28": 1,
+          "IT09": 1,
+          "IT30": 1,
+          "IT10": 1,
+          "IT23": 1,
+          "IT29": 1,
+          "IT05": 1,
+          "IT22": 1,
+          "IT26": 1,
+          "IT04": 1
+        }
+      }
+    }
+  },
+  "baseline_all_3000_labels": {
+    "issue_type_macro_f1": 0.559005,
+    "severity_weighted_f1": 0.447502,
+    "actionable_f1": 0.750696,
+    "classification_score": 0.579052,
+    "precision_statement": {
+      "escalated_records": 2175,
+      "escalated_truly_actionable": 0.6818,
+      "escalated_high_or_critical": 337,
+      "escalated_high_or_critical_truly_actionable": 0.7685,
+      "recall_of_true_high_or_critical": 0.4349
+    }
+  }
+}

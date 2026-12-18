@@ -1,0 +1,85 @@
+{
+  "method": "Chronological folds (train on earlier weeks, test on the next 2): dev A, dev B, locked. The out-of-time precision of a predicted issue type by confidence band replaces the shuffled 5-fold precision of phase3/evidence_oof.json; the rest of the calculation is unchanged.",
+  "precision_by_band_per_fold": {
+    "dev_a": {
+      "[0.0, 0.5)": {
+        "n": 192,
+        "precision": 0.724
+      },
+      "[0.5, 0.7)": {
+        "n": 141,
+        "precision": 0.9858
+      },
+      "[0.7, 0.9)": {
+        "n": 138,
+        "precision": 1.0
+      },
+      "[0.9, 1.01)": {
+        "n": 47,
+        "precision": 1.0
+      }
+    },
+    "dev_b": {
+      "[0.0, 0.5)": {
+        "n": 152,
+        "precision": 0.75
+      },
+      "[0.5, 0.7)": {
+        "n": 106,
+        "precision": 0.9717
+      },
+      "[0.7, 0.9)": {
+        "n": 151,
+        "precision": 1.0
+      },
+      "[0.9, 1.01)": {
+        "n": 73,
+        "precision": 1.0
+      }
+    },
+    "locked": {
+      "[0.0, 0.5)": {
+        "n": 112,
+        "precision": 0.7232
+      },
+      "[0.5, 0.7)": {
+        "n": 116,
+        "precision": 0.9914
+      },
+      "[0.7, 0.9)": {
+        "n": 142,
+        "precision": 1.0
+      },
+      "[0.9, 1.01)": {
+        "n": 105,
+        "precision": 1.0
+      }
+    }
+  },
+  "precision_by_band_pooled": {
+    "[0.0, 0.5)": {
+      "n": 456,
+      "precision": 0.7325
+    },
+    "[0.5, 0.7)": {
+      "n": 363,
+      "precision": 0.9835
+    },
+    "[0.7, 0.9)": {
+      "n": 431,
+      "precision": 1.0
+    },
+    "[0.9, 1.01)": {
+      "n": 225,
+      "precision": 1.0
+    }
+  },
+  "issue_accuracy_pooled": 0.9132,
+  "expected_valid_fraction": {
+    "test": 0.9991,
+    "train": 1.0
+  },
+  "flags_with_p_valid_below_0.9": 0,
+  "min_p_valid": 0.9835,
+  "n_flags": 75
+}
