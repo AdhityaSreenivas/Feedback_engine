@@ -29,8 +29,11 @@ LANDED = "h1.pe-title, :text('Regional brief:')"
 
 
 def _idle(page) -> None:
-    page.wait_for_timeout(400)
-    page.locator("[data-testid='stStatusWidget']").wait_for(state="detached", timeout=120_000)
+    """Wait until the app run has finished (Streamlit keeps stale elements on screen while a run is going)."""
+    for _ in range(2):
+        page.wait_for_timeout(400)
+        page.locator("[data-testid='stStatusWidget']").wait_for(state="detached", timeout=120_000)
+        page.locator("[data-testid='stSpinner']").first.wait_for(state="detached", timeout=120_000)
 
 
 def _open_signin(page, url: str, path: str = "/") -> None:
@@ -40,8 +43,11 @@ def _open_signin(page, url: str, path: str = "/") -> None:
 
 
 def _demo_sign_in(page, username: str) -> None:
-    card = page.locator(".pe-user", has_text=username).first
-    card.locator("xpath=ancestor::div[@data-testid='stHorizontalBlock'][1]").get_by_role("button").click()
+    if username == "judge.demo":
+        page.get_by_role("button", name="Sign in as the judge").click()
+    else:
+        card = page.locator(".pe-acct", has_text=username).first
+        card.locator("xpath=ancestor::div[@data-testid='stHorizontalBlock'][1]").get_by_role("button").click()
     _idle(page)
     page.locator(f"{LANDED}, .pe-state.denied").first.wait_for(timeout=120_000)
     _idle(page)
@@ -59,9 +65,10 @@ def _no_exceptions(page) -> None:
 def test_signin_page_shows_role_cards_and_demo_accounts(page, persona_app):
     url, _ = persona_app
     _open_signin(page, url)
-    assert page.locator(".pe-rolecard").count() == 6
-    users = page.locator(".pe-user").all_inner_texts()
-    assert len(users) == 10 and all("Demo" in u for u in users)
+    assert page.locator("[class*='st-key-pe_rc_']").count() == 6
+    users = page.locator(".pe-acct").all_inner_texts()
+    assert len(users) == 10 and not any("judge" in u for u in users)
+    assert page.get_by_role("button", name="Sign in as the judge").count() == 1  # the judge account comes first
     assert _sidebar_links(page) == []  # nothing to open before sign-in
     assert (
         "Unverified" in page.locator(".pe-foot").inner_text() or "unverified" in page.locator(".pe-foot").inner_text()
@@ -174,7 +181,7 @@ def test_admin_sees_actions_in_the_audit_log(page, persona_app):
 
 
 @pytest.mark.parametrize("viewport", [(1440, 900), (390, 844)], ids=["desktop", "mobile"])
-@pytest.mark.parametrize("username", ["", "vp.retail", "sm.", "fo.hr", "cc.supervisor", "admin.analyst"])
+@pytest.mark.parametrize("username", ["", "judge.demo", "vp.retail", "sm.", "fo.hr", "cc.supervisor", "admin.analyst"])
 def test_axe_scan_and_no_horizontal_overflow(browser, persona_app, viewport, username):
     from axe_playwright_python.sync_playwright import Axe
 
@@ -198,3 +205,47 @@ def test_axe_scan_and_no_horizontal_overflow(browser, persona_app, viewport, use
         assert overflow <= 1, f"main area wider than the screen by {overflow}px"
     finally:
         ctx.close()
+
+
+def test_judge_account_has_every_page_and_previews_each_role(page, persona_app):
+    url, _ = persona_app
+    _open_signin(page, url)
+    _demo_sign_in(page, "judge.demo")
+    assert page.locator("h1.pe-title").first.inner_text() == "Everything in one account"
+    links = _sidebar_links(page)
+    for name in ("Judge hub", "Executive overview", "My store", "Admin console", "Audit log", "Home", "Judge demo",
+                 "Regional brief", "Custom dataset lab", "Requirement coverage"):  # fmt: skip
+        assert name in links, name
+    assert len(links) == 26  # 10 persona pages + all 16 existing pages
+    _no_exceptions(page)
+
+    # Preview the store manager: that role's pages, scope and refusals, under the judge's own username.
+    page.locator(".st-key-pe_hub_store_manager").get_by_role("button").click()
+    _idle(page)
+    page.locator(".pe-preview").wait_for(timeout=120_000)
+    _idle(page)
+    assert _sidebar_links(page) == ["My store", "Issue taxonomy"]
+    assert "Store Manager" in page.locator(".pe-preview").inner_text()
+    _no_exceptions(page)
+    page.goto(url + "/users")  # reloading signs out (the session lives in the tab), and with it the preview
+    page.get_by_text("Demo accounts").first.wait_for(timeout=120_000)
+    _idle(page)
+    _demo_sign_in(page, "judge.demo")
+    assert page.locator(".pe-preview").count() == 0
+    assert page.locator("h1.pe-title").first.inner_text() == "Users and roles"  # all access again
+    page.locator("[data-testid='stSidebar']").get_by_text("Judge hub", exact=True).click()
+    _idle(page)
+    page.locator("h1.pe-title", has_text="Everything in one account").wait_for(timeout=120_000)
+
+    # Back on all access, the audit log shows the preview.
+    page.locator(".st-key-pe_hub_call_centre_supervisor").get_by_role("button").click()
+    _idle(page)
+    page.locator(".pe-preview").wait_for(timeout=120_000)
+    page.get_by_role("button", name="Back to all access").click()
+    _idle(page)
+    page.locator("h1.pe-title", has_text="Everything in one account").wait_for(timeout=120_000)
+    page.locator("[data-testid='stSidebar']").get_by_text("Audit log", exact=True).click()
+    _idle(page)
+    page.locator("h1.pe-title", has_text="Audit log").wait_for(timeout=60_000)
+    pills = " ".join(page.get_by_role("button").all_inner_texts())
+    assert "view_as" in pills

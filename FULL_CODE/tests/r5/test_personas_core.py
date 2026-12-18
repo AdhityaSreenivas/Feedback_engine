@@ -280,7 +280,7 @@ STORES = pd.DataFrame(
 
 def test_demo_accounts_cover_every_role_and_use_designations(store):
     specs = seed.demo_specs(STORES)
-    assert {s.role for s in specs} == set(roles.ROLES)
+    assert {s.role for s in specs} == set(roles.ALL_ROLES)
     assert {s.function for s in specs if s.role == roles.FUNCTION_OWNER} == set(roles.FUNCTIONS)
     sm = next(s for s in specs if s.role == roles.STORE_MANAGER)
     rm = next(s for s in specs if s.role == roles.REGIONAL_MANAGER)
@@ -326,3 +326,37 @@ def test_shipped_config_lists_the_hr_sensitive_types_and_designations():
     cfg = config.persona_settings()
     assert cfg.hr_sensitive_issue_types == ["IT04", "IT05"]
     assert cfg.store_designations and all(" " in d or d.isalpha() for d in cfg.store_designations)
+
+
+def test_judge_account_opens_every_page_and_every_action():
+    from feedback_engine.r5.personas.ui.shell import allowed_pages
+
+    judge = roles.User("judge.demo", "Judge demo (all features)", roles.JUDGE)
+    pages = set(allowed_pages(judge))
+    from feedback_engine.r5.product.app import page_defs
+
+    existing = {d.key for d in page_defs()}
+    assert existing <= pages  # all existing pages, Home and Judge demo included
+    assert set(roles.PERSONA_PAGES) <= pages
+    for others in roles.ACTIONS.values():
+        assert others <= roles.ACTIONS[roles.JUDGE]
+
+
+def test_judge_view_as_takes_the_persona_scope_and_keeps_the_judge_username():
+    from feedback_engine.r5.personas.ui.shell import allowed_pages, as_role
+
+    judge = roles.User("judge.demo", "Judge demo (all features)", roles.JUDGE)
+    sm = roles.User("sm.s1", "Store Manager, x", roles.STORE_MANAGER, "East", "S1")
+    seen = as_role(judge, sm)
+    assert seen.username == "judge.demo" and seen.role == roles.STORE_MANAGER and seen.store_id == "S1"
+    assert set(allowed_pages(seen)) == set(allowed_pages(sm))
+    assert not roles.can(seen, "manage_users")
+
+
+def test_view_as_is_an_audit_event(store):
+    judge = store.create_user(
+        "judge.demo", "x" * 12, designation="Judge demo (all features)", role=roles.JUDGE, is_demo=True
+    )
+    store.audit("view_as", judge, target="sm.s1")
+    log = store.audit_log()
+    assert ((log["event"] == "view_as") & (log["target"] == "sm.s1") & (log["role"] == roles.JUDGE)).any()

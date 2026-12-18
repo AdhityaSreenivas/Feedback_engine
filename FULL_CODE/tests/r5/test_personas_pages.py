@@ -41,7 +41,7 @@ def _cases():
     for spec in demo_specs(stores):
         u = roles.User(spec.username, spec.designation, spec.role, spec.region, spec.store_id, spec.function)
         pages = allowed_pages(u)
-        if spec.role == roles.ADMIN:
+        if spec.role in (roles.ADMIN, roles.JUDGE):  # existing pages have their own render tests
             pages = [p for p in pages if p in roles.PERSONA_PAGES] + ["brief", "safety", "taxonomy"]
         uname = (
             "sm" if spec.role == roles.STORE_MANAGER else "rm" if spec.role == roles.REGIONAL_MANAGER else spec.username
@@ -89,3 +89,40 @@ def test_no_page_of_the_existing_app_was_renamed_or_removed():
                     "classify", "model", "credibility", "replay", "taxonomy", "lab", "requirements"]  # fmt: skip
     assert set(renderers()) == set(keys)
     assert not set(keys) & set(roles.PERSONA_PAGES)  # persona pages never shadow an existing address
+
+
+def _judge_script():
+    import os
+
+    import streamlit as st
+
+    from feedback_engine.r5.io import load_bundle
+    from feedback_engine.r5.personas.roles import User
+    from feedback_engine.r5.personas.seed import demo_specs
+    from feedback_engine.r5.personas.ui import kit, shell
+
+    specs = demo_specs(load_bundle(__import__("pathlib").Path(os.environ["R5_DATA_DIR"]) / "feedback.csv").stores)
+    judge = next(s for s in specs if s.role == "judge")
+    sm = next(s for s in specs if s.role == "store_manager")
+    real = User(judge.username, judge.designation, judge.role, None, None, None, True)
+    persona = User(sm.username, sm.designation, sm.role, sm.region, sm.store_id, sm.function, True)
+    st.session_state.setdefault("week", os.environ["R5_TEST_WEEK"])
+    st.session_state["_pe_real"] = real
+    st.session_state["_pe_user"] = shell.as_role(real, persona)
+    st.session_state["_pe_view_as"] = sm.username
+    st.session_state["_pe_onboard_skip"] = True
+    kit.inject()
+    shell.render(os.environ["R5_TEST_PAGE"], {})
+
+
+@pytest.mark.parametrize(("page", "denied"), [("my_store", False), ("users", True), ("brief", True)])
+def test_judge_view_as_applies_the_persona_rules(app_env, monkeypatch, page, denied):  # noqa: F811
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("R5_TEST_PAGE", page)
+    at = AppTest.from_function(_judge_script, default_timeout=300)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    text = " ".join(m.value for m in at.markdown)
+    assert "pe-preview" in text  # the preview banner says whose view this is
+    assert ("pe-state denied" in text) is denied
