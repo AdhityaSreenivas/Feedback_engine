@@ -95,3 +95,17 @@ def test_tiny_training_set_drops_svm_but_still_predicts(data):
     assert "svm" not in model.issue_kinds
     pred = model.predict(fb[fb["week"] == first])
     assert len(pred) == int((fb["week"] == first).sum())
+
+
+def test_identical_unlabelled_texts_get_one_issue_type(data):
+    """Same text, different channel and rating: the group shares the issue type with the highest mean probability."""
+    _b, fb, lab, tax = data
+    from feedback_engine.r5.model_configs import SELECTED
+
+    clf = R5Classifier(tax, SELECTED).fit(lab[lab["week"].isin(lab["week"].unique()[:4])])
+    unseen = fb[~fb["feedback_id"].isin(lab["feedback_id"])].head(40).copy()
+    twins = pd.concat([unseen.assign(channel=c, rating=r) for c, r in (("in_app", 1), ("online_review", 5))])
+    twins["feedback_id"] = [f"X{i}" for i in range(len(twins))]
+    pred = clf.predict(twins.reset_index(drop=True))
+    key = twins["text"].map(normalise_text).to_numpy()
+    assert pd.Series(pred["issue_type_id"].to_numpy()).groupby(key).nunique().max() == 1

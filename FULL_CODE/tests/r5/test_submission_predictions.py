@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+import pandas as pd
 import pytest
 
 from feedback_engine.r5.evalref import load_reference_evaluator
@@ -50,3 +51,13 @@ def test_committed_predictions_reproduce_byte_for_byte(committed, r5_data_dir, t
         return hashlib.sha256(p.read_bytes()).hexdigest()
 
     assert digest(out) == digest(committed)
+
+
+def test_identical_texts_carry_one_issue_type(committed, r5_data_dir):
+    """Organiser guarantee: identical texts always carry the same issue type (raw and normalised text)."""
+    from feedback_engine.r5.features import normalise_text
+
+    fb = load_bundle(r5_data_dir / "feedback.csv").feedback[["feedback_id", "text"]]
+    m = fb.merge(pd.read_csv(committed, dtype=str), on="feedback_id")
+    assert (m.groupby("text")["issue_type_id"].nunique() == 1).all()
+    assert (m.groupby(m["text"].map(normalise_text))["issue_type_id"].nunique() == 1).all()
