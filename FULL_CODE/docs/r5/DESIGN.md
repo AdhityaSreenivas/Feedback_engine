@@ -308,3 +308,17 @@ out, `/login` alias, mismatch note, render the new page). Not touched: `auth.py`
 - Caps Lock: a small in-page listener shows "Caps Lock is on" under the password while focus is in it.
 - Mismatch: the note "You chose X; user is a Y account, so this is the Y view." appears once on the landing page.
 - Forgot password: no reset exists in the backend; the page says "Ask an admin to set a new one" (gap, not built).
+
+### Follow-up: Home first, and the animation on the sign-in page (owner request, 2026-12-18)
+
+- Every sign-in (all six roles and the judge, by form, demo row or judge bar, from any address) opens Home
+  first. This replaces decision A's "the page they asked for, else the role's start page". The role's start
+  page is one click away: the primary button on Home ("Open my store", "Open my work queue", ...).
+- Home for a role (chosen: scope the figures, not hide them): the same animated hero as the public Home, the
+  role's designation and scope, buttons only to pages the role may open, and this week's counts (records,
+  actionable, high/critical, P1, emerging flags) computed from the same scoped data every persona page uses.
+  No feedback text appears on it at all, so HR text cannot. The judge in all-access view keeps the full Home.
+- Sidebar: "Start" group with Home at the top for every role. `roles.py` is unchanged; Home is opened in
+  the shell for every signed-in role.
+- Sign-in page: the left panel now types its headline and shows the same looping illustration as Home
+  (CSS only, offline; reduced motion shows a still frame; hidden below 640 px so the form stays near the top).

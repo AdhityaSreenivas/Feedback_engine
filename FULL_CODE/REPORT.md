@@ -243,3 +243,27 @@ Not touched: `auth.py`, `store.py`, `policy.py`, `roles.py`, `config.py`, every 
 - The "Signing in" button state depends on Streamlit's running indicator; it is not timed in a test.
 - Safari and Firefox were not tested; Chromium only.
 - Password reset is not built (no backend support); the page says to ask an admin.
+
+## Follow-up: Home first and the sign-in animation (branch `feat/login-redesign`, 2026-12-18)
+
+- Every sign-in opens the animated Home first (all roles and the judge). Home is scoped: figures come from the
+  role's scoped data, buttons lead only to the role's pages, no feedback text is shown. The judge's all-access
+  Home is the full existing page.
+- The sign-in page's brand panel types its headline and runs the Home illustration.
+
+| File | Change |
+|---|---|
+| `personas/ui/home.py` | new: Home for a signed-in role |
+| `personas/ui/login_v2.py` | headline typed, illustration in the brand panel; flag that sends a new sign-in to Home |
+| `personas/ui/shell.py` | Home allowed for every role and first in the sidebar; sign-in goes to Home; Home renders scoped |
+| `tests/r5/e2e/test_personas_e2e.py` | helpers: sign-in lands on Home, then the start page; no-permission test navigates in-app |
+| `tests/r5/e2e/test_login_redesign.py` | 10 new tests: Home first for 7 accounts (with axe), numbers follow the scope, HR Home shows no text |
+
+| Check | Before the follow-up (`78629c0`) | After |
+|---|---|---|
+| ruff check / format | pass | pass, 110 files formatted |
+| Browser tests | 59 passed | 68 passed, 0 failed |
+| Full suite | 413 passed | 431 passed, 0 failed, 0 skipped |
+
+Unverified (follow-up): the illustration's motion on real phones and in Safari; the Home numbers were checked
+for order (chain > region > store, call-centre below chain), not against hand-counted totals.
