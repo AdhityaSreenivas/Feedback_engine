@@ -231,7 +231,13 @@ Held-out results for the adopted settings, by kind:
 - **Why the local check is optimistic.** Locally, check (d) uses our predictions, which equal the true
   labels on labelled rows, so it overstates validity.
 - **The estimate.** Using 5-fold out-of-fold precision by confidence band (0.79 below 0.5, 0.98 at
-  0.5–0.7, ≥ 0.999 above), the expected share of the 75 flags passing the hidden check is 99.9%.
+  0.5–0.7, ≥ 0.999 above), the expected share of the 75 flags passing the hidden check is 99.9%. Those
+  folds were shuffled, not chronological (`phase3/evidence_oof.json`), so this is not an out-of-time
+  estimate.
+- **Out-of-time check (final audit).** Precision by band on the later weeks of the three chronological
+  folds (dev A, dev B, locked; `experiments/r5/audit/evidence.json`): 0.73 below 0.5, 0.98 at 0.5–0.7,
+  1.00 above 0.7. This also gives 99.9% (lowest flag 0.98). The hidden weeks lie up to 13 weeks after the
+  last label, further ahead than the folds test (2 weeks), so drift could make this optimistic.
 
 **Runtime and rehearsal.**
 - **Runtime:** 10.9 s per week on average and 15.4 s at most, against a 10-minute limit.

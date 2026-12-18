@@ -4,11 +4,19 @@ Feedback Engine turns noisy store feedback (app reviews, online reviews, call-ce
 shift notes) into labelled, routed issues, one-page regional briefs, and early warnings of problems that
 are starting at a single store. This repository is our submission for **RT-05 (R5): Voice of Store**.
 
-> **Status: submission-ready (all six phases complete). Team ZE2K26264.** The classifier, the weekly
+> **Status: all six build phases are complete. Team ZE2K26264.** The classifier, the weekly
 > emerging-issue detector, the five one-page regional briefs, the RT-05 dashboard and the incident
-> association are built and tested. All three graded files are in `submission/`, and the submission zip is
-> built from a fresh clone and rehearsed offline. On-site changes are drilled as settings-only edits. Every
-> number below says how it was obtained, and section 9 separates verified, estimated and unknown results.
+> association are built and tested. The three graded files are in `submission/`. The submission zip is
+> built locally from a fresh clone and rehearsed offline; it has **not** been uploaded. Section 9 says, for
+> every number, whether it is verified, estimated or unknown. The full report is
+> [FULL_CODE/docs/r5/PROJECT_REPORT.md](FULL_CODE/docs/r5/PROJECT_REPORT.md).
+>
+> **RT-05 code versus legacy code.** The RT-05 system is the `r5` package
+> (`FULL_CODE/src/feedback_engine/r5/`), `FULL_CODE/detect.py`, `FULL_CODE/r5_app.py`, `FULL_CODE/scripts/r5/`,
+> `FULL_CODE/tests/r5/` and `FULL_CODE/docs/r5/`. Everything else under `FULL_CODE/` (other modules,
+> `configs/*.yaml`, the top-level tests and the other documents) is the earlier **pre-R5** system, built
+> before the organiser data existed. It is kept for history and marked legacy. The RT-05 submission does
+> not depend on it, except that the dashboard reuses its safety word list as a second opinion.
 
 ## For reviewers (human and AI)
 
@@ -23,7 +31,7 @@ after the setup in section 6, with the organiser CSVs in `data/`.
 | Precision statement | Printed by `evaluate.py`; our out-of-fold version in `FULL_CODE/experiments/r5/phase2/locked_fold.json`, shown on every brief | section 9 |
 | Routing and escalation rule (owner and severity for every issue) | Owners and floors from `issue_taxonomy.csv` (`r5/taxonomy.py`); rule in `r5/product/view_model.py` (`escalation_rule`) | `cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5/test_product.py` |
 | Weekly one-page brief per region (top 5, quotes, stores, trend) | `r5/product/view_model.py`, `pdf.py`; samples in `FULL_CODE/docs/r5/sample_briefs/` | `.venv/bin/python FULL_CODE/scripts/r5/make_briefs.py --as-of 2026-09-21 --out FULL_CODE/outputs/r5/briefs` |
-| Stretch: the same incident on several channels shown once | `r5/product/association.py`; dashboard page Incident Explorer | `cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5/test_product.py -k association` |
+| Stretch: records that look like the same incident on several channels are linked and shown as one card (no row is deleted) | `r5/product/association.py`; dashboard page Incident Explorer | `cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5/test_product.py -k association` |
 | Dashboard | `FULL_CODE/r5_app.py`, `r5/product/app.py` | `.venv/bin/streamlit run FULL_CODE/r5_app.py --server.headless true --server.port 8599` |
 | No future data, disguised-data run | `r5/weeks.py`, detector step 1 | `cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5/test_detector_core.py tests/r5/test_detector_cli.py` |
 | On-site changes without code edits | `FULL_CODE/configs/r5/detector.json`, `product.json`, the taxonomy and store CSVs; [on-site playbook](FULL_CODE/docs/r5/ONSITE_PLAYBOOK.md) | `cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5/test_onsite_drills.py` |
@@ -101,19 +109,25 @@ The full design, with its reasoning, is in
 ├── dist/                NOT committed: the built submission zip
 ├── submission/          graded files: R5_predictions.csv, R5_emerging_flags.csv, detector_cmd.txt
 └── FULL_CODE/
-    ├── src/feedback_engine/r5/   R5 code: io, weeks, taxonomy, attribution, submission, features, heads, experiment
-    ├── src/feedback_engine/...   pre-R5 modules (ingestion, models, routing, policy, dashboard, ...)
+    ├── src/feedback_engine/r5/   RT-05 code: io, weeks, taxonomy, attribution, submission, features, heads,
+    │                             experiment, settings; detector/, product/ (briefs, dashboard, association), bench/
+    ├── src/feedback_engine/...   legacy pre-R5 modules (ingestion, models, routing, policy, dashboard, ...)
     ├── detect.py                 the detector command (submission/detector_cmd.txt runs it)
     ├── r5_app.py                 the RT-05 dashboard
     ├── tests/r5/                 R5 tests (evaluator parity, disguised copy, validators, detector, product)
-    ├── tests/                    pre-R5 test suite
+    ├── tests/                    legacy pre-R5 test suite (still run in CI)
     ├── reference/r5_pack/        untouched organiser evaluate.py, baseline.py, README, SHA256SUMS.txt
     ├── scripts/r5/               audit, baseline, classifier, detector bench, flags, briefs, zip build and rehearsal
     ├── experiments/r5/           committed results: phase0/ (audit, baseline), phase2/ (classifier folds),
-    │                             phase3/ (detector bench, EX-1 diagnostic, public score), phase4/ (association checks)
+    │                             phase3/ (detector bench, EX-1 diagnostic, public score), phase4/ (association checks),
+    │                             audit/ (final audit: baseline on the same folds, P1 queue, out-of-time evidence,
+    │                             min_score bench, new-category label counts)
     ├── configs/r5/               detector.json and product.json: settings to change on site without code edits
-    ├── docs/r5/                  build plan, model card, demo script, judge Q&A, on-site playbook, sample briefs
-    └── README.md                 documentation of the pre-R5 system
+    ├── docs/r5/                  project report, build plan, model card, demo script, judge Q&A, on-site playbook,
+    │                             sample briefs
+    ├── docs/                     legacy pre-R5 documents (each marked as legacy)
+    ├── AGENTS.md                 repository map for AI agents and automated reviewers
+    └── README.md                 documentation of the legacy pre-R5 system
 ```
 
 ## 6. Setup
@@ -222,7 +236,9 @@ The five regional briefs for one week (each must be exactly one page, or the scr
 - **P2 emerging store issue:** a detector flag, routed to the owner function.
 - **P3 weekly operational:** the regional top 5.
 
-**Incident association (one incident shown once).**
+**Incident association (linking, not deletion).** This is the stretch goal "one incident shown once". It
+is done by linking records, not by deleting them, and it is not complete deduplication: links are
+estimates (probable or possible), and every record stays in predictions, flags, evidence and counts.
 - **What it does:** it links records that look like the same incident, within the as-of week and the 7
   days before it. It reads no data after the as-of Sunday.
 - **The five states:**
@@ -323,8 +339,10 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 ## 8. Evaluation methodology
 
 - **Official scorer, untouched.** `FULL_CODE/reference/r5_pack/evaluate.py` and `baseline/baseline.py`
-  are byte-identical copies of the organiser files (SHA-256 in `reference/r5_pack/SHA256SUMS.txt`). We
-  never edit them; tests import them read-only.
+  are byte-identical copies of the organiser files. We never edit them; our code and tests only import
+  them read-only. To check them, run `shasum -a 256 -c SHA256SUMS.txt` in `FULL_CODE/reference/r5_pack/`:
+  `evaluate.py` and `baseline/baseline.py` report OK. The data files in the manifest live in `data/`, so they
+  show as missing there. No automated test runs this check.
 - **Evaluator-exact evidence semantics.** Our store matching, evidence-ID parsing and evidence checks
   reproduce the evaluator's rules exactly and are tested for parity against it.
 - **Chronological validation.** Two development folds (weeks 1–7 → 8–9 and 1–9 → 10–11) for all tuning
@@ -375,20 +393,22 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 | Classifier, development folds (out-of-fold, used for selection) | Classification composite **0.9074** and **0.9179** | `experiments/r5/phase2/dev_summary.json` |
 | Classifier, locked confirmation fold (out-of-fold, run once) | Composite **0.9422** (issue macro-F1 0.9247, severity wF1 0.9431, actionable F1 0.9762) | `experiments/r5/phase2/locked_fold.json` |
 | Precision statement, locked fold | 97.5% of 274 records marked actionable were truly actionable; 98.6% of the 70 also marked high/critical | same file |
+| Organiser baseline on the same folds (apples to apples) | Locked fold composite **0.5807** (issue macro-F1 0.5670, severity wF1 0.4562, actionable F1 0.7326) against our **0.9422**; dev A 0.5953 vs 0.9074; dev B 0.5670 vs 0.9179. The baseline is rule-based and has no training, so it is scored directly on each fold's test rows | `FULL_CODE/experiments/r5/audit/classifier.json` (`scripts/r5/audit_final.py classifier`) |
+| P1 safety queue, locked fold (report only, no change made) | 55 records in the queue; **96.4%** are truly high or critical (53 of 55). The queue holds **58.2%** of the true high/critical records (53 of 91) and **all 8** true critical records. Exact critical recall of the classifier is 37.5% (3 of 8), and actionable precision is 97.45%. These are three different measures | same file |
 | Classifier on its own training labels | 1.0 (**in-sample memorisation, not an estimate**) | `experiments/r5/phase2/final_in_sample.json` |
 | `submission/R5_predictions.csv` | 39,769 rows; passes our validators and the evaluator's loader; reproduces byte for byte | `tests/r5/test_submission_predictions.py` |
-| Detector, fresh held-out injected incidents, novel-text bench (scored once; **our honest detector estimate**) | Mean incident score **0.491** (mean lead +0.94 weeks; 31 of 36 flagged no later than one week after the naive week). The previous ≥ 0.7 evidence setting scored 0.417 on the same seeds; matching the naive rule scores 0.333 | `FULL_CODE/experiments/r5/phase3/heldout_v2.json` |
+| Detector, fresh held-out injected incidents, novel-text bench (scored once; **our main detector estimate**) | Mean incident score **0.491** (mean lead +0.94 weeks; 31 of 36 flagged no later than one week after the naive week). The previous ≥ 0.7 evidence setting scored 0.417 on the same seeds; matching the naive rule scores 0.333 | `FULL_CODE/experiments/r5/phase3/heldout_v2.json` |
 | Detector, tuning seeds, novel-text bench (used for selection) | 0.444 adopted, 0.366 previous | `experiments/r5/phase3/tuning_v2.json` |
 | Detector, Phase 3 held-out seeds (familiar-text bench; **spent**) | 0.472 | `experiments/r5/phase3/heldout.json` |
 | Detector on the public data, untouched `evaluate.py` | Lead score **0.5000**: EX-1 flagged one week before its naive week (lead +1; it was 0 before Phase 3.1, and +2 was possible); 36 flags in the 13 scored weeks (2.77 a week, flood factor 1.0), 36 valid, 0 rejected. Primary 0.8000, but its classification part (1.0) is in-sample, so **this primary is not an estimate** | `experiments/r5/phase3/score_public.json`, `EX1_DIAGNOSTIC.md` |
-| Evidence validity under true labels (estimate) | Expected 99.9% of the 75 flags pass the hidden check (d); local validity is optimistic because our predictions equal the true labels on labelled rows | `experiments/r5/phase3/evidence_oof.json` (5-fold out-of-fold precision by confidence) |
+| Evidence validity under true labels (estimate) | Expected **99.9%** of the 75 flags pass the hidden check (d); the lowest single flag is 0.98. The first estimate used **shuffled** 5-fold folds, so it was not out-of-time. Recomputed on the three chronological folds (train on earlier weeks, test on the next 2), it gives the same 99.9%. Caveat: the hidden weeks lie up to 13 weeks after the last label. Local validity is optimistic because our predictions equal the true labels on labelled rows | `experiments/r5/phase3/evidence_oof.json` (shuffled), `experiments/r5/audit/evidence.json` (out-of-time) |
 | Incident association, blinded pair sample | Probable links: 23 of 28 sampled pairs judged the same incident (3 unclear, 2 not). Possible links: 6 of 30 (10 unclear), which is why they are labelled only "possible" and hidden by default. Unlinked same-store, same-issue pairs: 0 of 20. **Judged by the AI assistant, blinded to the link state, not by a person** | `FULL_CODE/experiments/r5/phase4/association_manual_sample.json`, blind sheet and key beside it |
 | Incident association, injected cross-channel copies | 88.4% of 829 known copy pairs linked as probable or exact. 76.3% of probable or exact links touching an injected record were true copy pairs; most of the rest link two different injected customers whose texts were paraphrased from the same source text | `experiments/r5/phase4/association_bench.json` |
 | Detector runtime | 10.9 s per week on average, 15.4 s at most (limit 10 minutes) | `experiments/r5/phase3/cli_run_log.json` |
 | `submission/R5_emerging_flags.csv` | 75 flags over 26 weeks (none in week 1, which has no history; 3 in every other week); equals the command run week by week | `tests/r5/test_detector_cli.py` |
 | Submission zip rehearsal | `ZE2K26264_R5.zip` (top level only `README.md`, `.gitignore`, `submission/`, `FULL_CODE/`): detector command run from the unzipped folder for all 26 weeks with the network blocked and imports pinned to the unzipped code; rebuilt 75 flags **identical** to the submitted file; 15.4 s a week at most; untouched `evaluate.py` exits cleanly with the same scores as above | `rehearse_zip.py` (report written next to the zip) |
 | README commands | Every command in sections 6 and 7 re-run from a fresh clone on 2026-12-18 after the documented setup (venv and install: 30 s). All exited 0. Classifier selection, `final` and `make_flags.py` rewrote `R5_predictions.csv` and `R5_emerging_flags.csv` **byte for byte**; both detector benches reproduced their committed results (only timing fields differ); the baseline reproduced 0.4808; the held-out steps refused to run again, as designed | Phase 5 note in the [build plan](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md) |
-| Test suite | 237 tests. In a fresh setup: **229 passed, 8 skipped** (7 need the optional `[muril]` extra of the pre-R5 code; 1 needs the organiser pack folder beside the repository) | `pytest -q` from `FULL_CODE/` |
+| Test suite (canonical result) | 237 tests (101 RT-05, 136 legacy). Fresh clone, installed exactly as in section 6: **229 passed, 8 skipped**. 7 skipped tests need the optional `[muril]` extra (PyTorch) of the legacy code, and 1 needs the organiser pack folder beside the repository. With `[muril]` also installed, 236 pass and 1 is skipped. The one skipped RT-05 test compares against the organiser's sample predictions, which are not in the repository | `pytest -q -rs` from `FULL_CODE/`, re-run on 2026-12-18 |
 
 Critical-severity recall is the weakest classifier output (9 of 19 true criticals across the three
 folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
@@ -414,10 +434,10 @@ folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
 - The incident-association sample was judged by the AI assistant that built the system, blinded to the
   link state; a human review of the same blind sheet (`experiments/r5/phase4/association_blind_sheet.csv`)
   is still to do.
-- Rule 12 of the *Participant Coding Guidelines* (what this README must cover) has not been published yet.
-  This README covers the organiser pack's list: setup, data placement, model setup (trained at run time,
-  nothing to download), generating the outputs, re-running the detector, and the causal statement. It also
-  covers the ZENITH'26 prototype guidelines (deliverables, dataset use, on-site changes, demo).
+- Rule 12 of the *Participant Coding Guidelines* (what this README must cover) has not been published, and
+  this README has **not** been checked against it. It follows the organiser pack's own list: setup, data
+  placement, model setup (trained at run time, nothing to download), generating the outputs, re-running
+  the detector, and the causal statement.
 
 ## 11. Further documentation
 

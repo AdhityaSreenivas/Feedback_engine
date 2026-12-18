@@ -52,8 +52,10 @@ Run from the repository root after the setup in README section 6
 CSVs in `data/`.
 
 - **All tests:** `cd FULL_CODE && ../.venv/bin/python -m pytest -q`. The suite has 237 tests: 101 for RT-05
-  and 136 legacy. A fresh clone gives 236 passed, 1 skipped; the skipped test needs the organiser pack
-  folder beside the repository.
+  and 136 legacy. With the README install (no optional extras) a fresh clone gives **229 passed,
+  8 skipped**. 7 skipped tests need the optional `[muril]` extra (PyTorch) of the legacy code, and 1 needs
+  the organiser pack folder beside the repository. With `[muril]` installed the result is 236 passed,
+  1 skipped.
 - **RT-05 tests only:** `cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5`
 - **Detector for one week:**
   `.venv/bin/python FULL_CODE/detect.py --feedback data/feedback.csv --as-of 2026-07-13 --out week.csv`.
