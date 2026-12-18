@@ -41,7 +41,7 @@ HOLDOUT_FRAC = 0.3
 
 
 def candidates() -> dict[str, DetectorConfig]:
-    cur = DetectorConfig()
+    cur = replace(DetectorConfig(), min_score=0.0)  # the setting before this audit
     return {"current": cur, "min_score_4": replace(cur, min_score=4.0), "min_score_5": replace(cur, min_score=5.0)}
 
 

@@ -67,7 +67,8 @@ def main() -> int:
     ap.add_argument("--seeds", type=int, default=None, help="use only the first N seeds (smoke test; writes nothing)")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    base = DetectorConfig()
+    # Pinned to the Phase 3 setting (min_score 0.0) so a re-run reproduces the committed results.
+    base = replace(DetectorConfig(), min_score=0.0)
     if a.step in ("tune2", "heldout2"):
         return v2(a.step, a.seeds)
     if a.step == "tune":
@@ -133,7 +134,7 @@ def v2_candidates() -> dict:
     high-floor taxonomy types, and both."""
     # "current" is pinned to the Phase 3 setting this experiment started from (evidence 0.7), so a re-run
     # reproduces the committed result after the default changed to the adopted 0.5.
-    cur = replace(DetectorConfig(), evidence_min_confidence=0.7, safety_boost=0.0)
+    cur = replace(DetectorConfig(), evidence_min_confidence=0.7, safety_boost=0.0, min_score=0.0)
     return {
         "current": cur,
         "evidence_0.5": replace(cur, evidence_min_confidence=0.5),
