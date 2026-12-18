@@ -1,5 +1,11 @@
 # Model, Calibration & Annotation Readiness Verification
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 > **Model Evaluation Status:** **`NOT EVALUATED — NO VALID RT-05 LABELS`**  
 > Real classification accuracy (`TF-IDF + LogisticRegression` vs experimental `Frozen MuRIL`) cannot be measured until genuine human-annotated RT-05 Round 2 operational datasets arrive. All quantitative figures in this audit verify **software execution, calibration plumbing, split leakage isolation, throughput, and provenance enforcement** (`SYNTHETIC_DEV_ONLY` only).
 

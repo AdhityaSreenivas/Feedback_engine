@@ -152,13 +152,15 @@ def evaluate(
     last_w = min(max(widx.values()), naive + 1)
     rows = []
     for name, cfg in cfgs.items():
-        team, decoy_flags, flags_seen = None, 0, 0
+        team, decoy_flags, flags_seen, other_flags, weeks_run = None, 0, 0, 0, 0
         for w in range(onset, last_w + 1):
+            weeks_run += 1
             monday = cal.loc[cal["week_index"] == w, "week_start"].iloc[0]
             f = run_week(inj.bundle, monday, cfg, cache=cache).flags
             flags_seen += len(f)
             if scenario.decoy_type and w == scenario.decoy_week:
                 decoy_flags = int((f["issue_type_id"] == scenario.decoy_type).sum())
+            other_flags += int(((f["issue_type_id"] != scenario.issue_type) | ~f["store_id"].isin(first)).sum())
             for r in f.itertuples():
                 good = sum(truth.get(x) == r.issue_type_id for x in r.evidence_feedback_ids.split(";"))
                 if (
@@ -187,6 +189,9 @@ def evaluate(
                 "lead_weeks": lead,
                 "incident_score": (lead - LEAD_MIN) / (LEAD_MAX - LEAD_MIN),
                 "decoy_flags": decoy_flags,
+                "weeks_run": weeks_run,
+                "flags_emitted": flags_seen,
+                "flags_not_on_incident": other_flags,
             }
         )
     return rows

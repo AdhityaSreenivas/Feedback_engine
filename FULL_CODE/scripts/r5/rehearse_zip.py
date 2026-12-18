@@ -8,7 +8,9 @@
 3. Runs the one line in the zip's submission/detector_cmd.txt from the unzipped top folder, for every week of
    week_calendar.csv, with the network blocked and the import path pointing only at the unzipped code.
 4. Checks the rebuilt flags equal the zip's submission/R5_emerging_flags.csv.
-5. Runs the zip's untouched evaluate.py on the zip's predictions and the rebuilt flags.
+5. Retrains the classifier from the unzipped code (network blocked) and checks the rebuilt predictions equal
+   the zip's submission/R5_predictions.csv byte for byte; records the detector command file's SHA-256.
+6. Runs the zip's untouched evaluate.py on the zip's predictions and the rebuilt flags.
 Writes a JSON report next to the zip.
 """
 
@@ -122,6 +124,43 @@ def main() -> int:
         report["rebuilt_flags"] = len(rebuilt)
         report["rebuilt_equals_submitted"] = bool(rebuilt.reset_index(drop=True).equals(submitted))
 
+        # Rebuild the predictions file from the unzipped code alone.
+        pred_dir = Path(tmp) / "pred"
+        penv = dict(env, PYTHONPATH=os.pathsep.join([str(block), str(root / "FULL_CODE" / "src")]))
+        t0 = time.time()
+        pr = subprocess.run(
+            [
+                sys.executable,
+                "FULL_CODE/scripts/r5/phase2_classifier.py",
+                "final",
+                "--feedback",
+                "data/feedback.csv",
+                "--submission-dir",
+                str(pred_dir),
+            ],
+            cwd=root,
+            env=penv,
+            capture_output=True,
+            text=True,
+        )
+        report["predictions_rebuild_exit_code"] = pr.returncode
+        report["predictions_rebuild_seconds"] = round(time.time() - t0, 1)
+        if pr.returncode != 0:
+            report["predictions_rebuild_stderr"] = pr.stderr[-2000:]
+        rebuilt_pred = pred_dir / "R5_predictions.csv"
+        sub_pred = root / "submission" / "R5_predictions.csv"
+        report["rebuilt_predictions_equal_submitted"] = bool(
+            rebuilt_pred.exists() and rebuilt_pred.read_bytes() == sub_pred.read_bytes()
+        )
+        report["sha256"] = {
+            "zip": report["sha256"],
+            "R5_predictions.csv": hashlib.sha256(sub_pred.read_bytes()).hexdigest(),
+            "R5_emerging_flags.csv": hashlib.sha256(
+                (root / "submission" / "R5_emerging_flags.csv").read_bytes()
+            ).hexdigest(),
+            "detector_cmd.txt": hashlib.sha256((root / "submission" / "detector_cmd.txt").read_bytes()).hexdigest(),
+        }
+
         score = Path(tmp) / "score.json"
         ev = subprocess.run(
             [
@@ -168,7 +207,11 @@ def main() -> int:
     out = zpath.with_suffix(".rehearsal.json")
     out.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({k: v for k, v in report.items() if k != "weeks"}, indent=2))
-    ok = report["rebuilt_equals_submitted"] and report["evaluator_exit_code"] == 0
+    ok = (
+        report["rebuilt_equals_submitted"]
+        and report["rebuilt_predictions_equal_submitted"]
+        and report["evaluator_exit_code"] == 0
+    )
     return 0 if ok else 1
 
 

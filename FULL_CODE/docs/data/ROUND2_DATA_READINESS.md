@@ -1,5 +1,11 @@
 # Round 2 RT-05 Data Readiness, Annotation & Evaluation Preparation Guide
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 This document defines the non-destructive ingestion audit, dual-annotator workflow, leakage-free splitting protocol, and provenance/licensing rules built for **ZENITH'26 RT-05** (`Feedback_engine`).
 
 > **Current Status:** Organiser Round 2 datasets, final ~30-class taxonomy, and human-reviewed RT-05 ground truth have **not yet been supplied**. No real RT-05 data has been validated or claimed here.

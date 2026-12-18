@@ -1,5 +1,11 @@
 # Feedback Engine — Statistical Validation v2: Production Threshold, Mixed Alternatives & False Discovery Analysis
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 > **Provenance & Scope Notice:** Every experiment, table, confidence interval, and runtime number in this validation report was generated using **`SYNTHETIC_DEV_ONLY`** parametric Monte Carlo simulations via [`scripts/run_statistical_validation_v2.py`](../../scripts/run_statistical_validation_v2.py). This campaign validates **Stage 5 statistical surveillance** (`src/feedback_engine/anomaly/`) independently of ML text-classifier accuracy, is distinct from the `40,000`-record pipeline capacity benchmark ([`docs/PRE_ROUND2_READINESS_REPORT.md`](../PRE_ROUND2_READINESS_REPORT.md)), and **does not establish unseen Round 2 organiser accuracy (`NOT EVALUATED — NO VALID RT-05 LABELS`)**.
 
 ---

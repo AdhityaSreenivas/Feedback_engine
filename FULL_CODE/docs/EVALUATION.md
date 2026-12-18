@@ -1,5 +1,11 @@
 # Evaluation & Verification Record
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 This document consolidates the current verified test suite, Quality Gate 1–3 audits, Policy Guardrail v2 evaluations, statistical calibration results, uninstrumented 40,000-record throughput benchmarks, and Round 2 readiness checks for **Feedback Engine**, strictly separated by experiment type and provenance.
 
 > **Provenance & Real-Data Boundary:** All classification benchmarks, Monte Carlo stress campaigns, challenge suites, and 40k capacity runs below use **`SYNTHETIC_DEV_ONLY`**, **`SYNTHETIC_DEMO_ONLY`**, or unreviewed candidate suites (`SYNTHETIC_CANDIDATE_UNREVIEWED_NO_HUMAN_GROUND_TRUTH` / `SYNTHETIC_CANDIDATE_AWAITING_HUMAN_REVIEW`). Real-world `RT-05` classifier accuracy remains **`NOT EVALUATED — NO VALID RT-05 LABELS`** until organiser Round 2 data arrives.

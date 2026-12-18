@@ -165,9 +165,10 @@ true × predicted table).
      keeps its full score.
    - **Corroboration bonus.** Added for distinct channels and distinct days. There is no reporter
      identity in the data, so none is claimed.
-5. Flags the top candidates, at most 3 a week (configurable). Each flag needs at least 2 records
-   predicted as the type with probability ≥ 0.5. Out-of-fold, the predicted type is right 98% of the time
-   for confidences 0.5–0.7. A store and type flagged in the last 4 weeks is not flagged again unless its
+5. Flags the top candidates, at most 3 a week (configurable), and only those scoring at least 4.0
+   (`min_score`, adopted in the final audit; before that every week used all 3 slots). Each flag
+   needs at least 2 records predicted as the type with probability ≥ 0.5. Out-of-fold, the predicted
+   type is right 98% of the time for confidences 0.5–0.7. A store and type flagged in the last 4 weeks is not flagged again unless its
    evidence is 1.5 times larger and at least 2 records more.
 6. Cites every same-store, same-week record predicted as that type, most confident first. Every flag
    passes the evaluator-exact evidence check before it is written.
@@ -222,7 +223,8 @@ Held-out results for the adopted settings, by kind:
 **On the public data** (untouched `evaluate.py`; EX-1 is a sanity check only, never tuned on):
 - **EX-1 result.** EX-1 is now flagged one week before the naive detector: a lead of +1 and an incident
   score of 0.500. It was 0 in Phase 3, and +2 was the best possible.
-- **Flags.** There were 36 flags in the 13 scored weeks (2.77 a week, flood factor 1.0). All 36 were
+- **Flags.** There were 28 flags in the 13 scored weeks (2.15 a week, flood factor 1.0; 36 before the
+  minimum score of 4.0 was adopted in the final audit). All 28 were
   valid and none was rejected.
 - **Not an estimate.** The primary score of 0.800 is not an estimate: its classification part (1.0) is
   in-sample.
@@ -231,7 +233,13 @@ Held-out results for the adopted settings, by kind:
 - **Why the local check is optimistic.** Locally, check (d) uses our predictions, which equal the true
   labels on labelled rows, so it overstates validity.
 - **The estimate.** Using 5-fold out-of-fold precision by confidence band (0.79 below 0.5, 0.98 at
-  0.5–0.7, ≥ 0.999 above), the expected share of the 75 flags passing the hidden check is 99.9%.
+  0.5–0.7, ≥ 0.999 above), the expected share of the flags passing the hidden check is 99.9%. Those
+  folds were shuffled, not chronological (`phase3/evidence_oof.json`), so this is not an out-of-time
+  estimate.
+- **Out-of-time check (final audit).** Precision by band on the later weeks of the three chronological
+  folds (dev A, dev B, locked; `experiments/r5/audit/evidence.json`): 0.73 below 0.5, 0.98 at 0.5–0.7,
+  1.00 above 0.7. This also gives 99.9% (lowest flag 0.98). The hidden weeks lie up to 13 weeks after the
+  last label, further ahead than the folds test (2 weeks), so drift could make this optimistic.
 
 **Runtime and rehearsal.**
 - **Runtime:** 10.9 s per week on average and 15.4 s at most, against a 10-minute limit.

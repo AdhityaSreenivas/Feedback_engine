@@ -1,5 +1,11 @@
 # QUALITY GATE 3 — Final Uninstrumented 40,000-Record Performance Benchmark
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 > **Performance Acceptance Verdict:** **`PASS`** *(Local Batch Operation, Laptop Live Demonstration, and `40,000`-Record Competition Workload on `16.0 GiB` Apple M4)*
 >
 > **Provenance Notice (`SYNTHETIC_DEV_ONLY`):** Every benchmark figure, stage duration, throughput measurement, memory snapshot, and record count below was generated from deterministic `SYNTHETIC_DEV_ONLY` workloads via [`scripts/generate_scale_test_data.py`](../../scripts/generate_scale_test_data.py) and [`scripts/run_final_40k_benchmark.py`](../../scripts/run_final_40k_benchmark.py) using placeholder categories (`Scale_Placeholder_Cat_01..30`, marked `SYNTHETIC_SCALE_PLACEHOLDER_TAXONOMY`) and frozen **`monte_carlo_null_simulations = 400`**. Synthetic capacity & speed **never establish unseen Round 2 `RT-05` classifier accuracy (`NOT EVALUATED — NO VALID RT-05 LABELS`)** or distributed multi-tenant production server SLAs.

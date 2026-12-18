@@ -84,7 +84,7 @@ def test_budget_is_configurable(bundle, hidden_mondays, cache):
 def test_repeat_suppression_rule():
     cfg = DetectorConfig()
     scored = pd.DataFrame(
-        {"store": ["S1", "S2"], "store_name": ["A", "B"], "type": ["T", "T"], "n_conf": [3, 3], "score": [9.0, 1.0]}
+        {"store": ["S1", "S2"], "store_name": ["A", "B"], "type": ["T", "T"], "n_conf": [3, 3], "score": [9.0, 5.0]}
     )
     open_state = {("S1", "T"): (10, 3)}
     # S1/T flagged last week with 3 records: an unchanged repeat is suppressed.
@@ -94,6 +94,9 @@ def test_repeat_suppression_rule():
     assert _select(stronger, open_state, 11, cfg)["store"].tolist() == ["S1", "S2"]
     # Outside the open window the pair is free again.
     assert _select(scored, open_state, 10 + cfg.open_weeks + 1, cfg)["store"].tolist() == ["S1", "S2"]
+    # A candidate below the minimum score is never flagged, however few other flags there are.
+    weak = scored.assign(score=[9.0, cfg.min_score - 0.5])
+    assert _select(weak, {}, 11, cfg)["store"].tolist() == ["S1"]
 
 
 def test_walk_forward_training_in_public_replay(bundle):
@@ -113,4 +116,7 @@ def test_default_config_is_the_bench_selected_and_held_out_confirmed_one():
     tuned = json.loads((phase3 / "tuning_v2.json").read_text())
     heldout = json.loads((phase3 / "heldout_v2.json").read_text())
     assert heldout["adopt"] and heldout["selected_on_tuning"] == tuned["selected"]
-    assert DetectorConfig().to_dict() == tuned["selected_config"]
+    audit = FULL_CODE_ROOT / "experiments" / "r5" / "audit"
+    confirm = json.loads((audit / "min_score_confirm.json").read_text())
+    assert confirm["adopt"] and confirm["candidate"] == "min_score_4"
+    assert DetectorConfig().to_dict() == {**tuned["selected_config"], "min_score": 4.0}

@@ -1,5 +1,11 @@
 # Feedback Engine — Level 1 Statistical Sign-off Record
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 - **Status:** Frozen and statistically verified on synthetic dev fixtures and Monte Carlo simulations
 - **Frozen Level 1 Commit:** `fe22206362d39c6de4722d97dda22a10a5b53d5c` (`fe22206`, `origin/main`)
 - **Verification Branch:** `level2/overnight-build`

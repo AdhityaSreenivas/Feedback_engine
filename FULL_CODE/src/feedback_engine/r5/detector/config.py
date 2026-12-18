@@ -18,7 +18,9 @@ class DetectorConfig:
     min_evidence: int = 2  # cited records needed (organiser rule)
     # Issue-type probability for a record to count as evidence (Phase 3.1, novel-text bench).
     evidence_min_confidence: float = 0.5
-    min_score: float = 0.0  # candidates below this score are never flagged
+    # Candidates below this score are never flagged. 4.0 since the final audit: tied on tuning seeds 1-36 and on
+    # fresh seeds 3001-3036 with fewer flags (experiments/r5/audit/min_score_*.json).
+    min_score: float = 4.0
 
     # Expected counts: footfall exposure x chain rate of the type, shrunk to the store's own history
     baseline_weeks: int = 8  # prior weeks used for rates and history (as the organiser's naive rule)

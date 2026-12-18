@@ -1,0 +1,50 @@
+{
+  "n_flags": 66,
+  "weeks": 26,
+  "flags_per_week_histogram": {
+    "0": 1,
+    "1": 3,
+    "2": 3,
+    "3": 19
+  },
+  "weeks_with_3_flags": 19,
+  "score_quantiles": {
+    "0.0": 4.08,
+    "0.1": 4.32,
+    "0.25": 4.66,
+    "0.5": 5.03,
+    "0.75": 5.98,
+    "0.9": 7.11,
+    "1.0": 28.41
+  },
+  "flags_kept_at_min_score": {
+    "1.0": 66,
+    "2.0": 66,
+    "3.0": 66,
+    "4.0": 66,
+    "6.0": 15
+  },
+  "weeks_with_no_flag_at_min_score": {
+    "1.0": 1,
+    "2.0": 1,
+    "3.0": 1,
+    "4.0": 1,
+    "6.0": 17
+  },
+  "public_incident_flags": [
+    {
+      "as_of_week_start": "2026-05-11",
+      "store_id": "ST-D69EG",
+      "issue_type_id": "IT17",
+      "score": 5.97
+    },
+    {
+      "as_of_week_start": "2026-05-18",
+      "store_id": "ST-D69EG",
+      "issue_type_id": "IT17",
+      "score": 28.41
+    }
+  ],
+  "labelled_half_flags_not_matching_public_incident": 26,
+  "score_note": "score = -log10 tail probability of the week's count plus small corroboration bonuses; confidence in the flags file = score / (score + 3)."
+}

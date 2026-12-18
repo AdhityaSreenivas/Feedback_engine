@@ -1,5 +1,11 @@
 # Data Card — Feedback Engine
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 This Data Card specifies expected organiser schemas, multi-channel/multilingual inputs, annotation contracts, synthetic-data boundaries, third-party dataset governance, and privacy controls for **Feedback Engine — Voice-of-Store Intelligence Platform**.
 
 > **Current Status:** Organiser Round 2 datasets (`~40k` records, `store_master`, ~30-class taxonomy) and human-reviewed RT-05 labels (`0` labelled rows currently) have **not yet been released**. All existing shipped outputs come from synthetic generators tagged `SYNTHETIC_DEV_ONLY` or `SYNTHETIC_DEMO_ONLY`.

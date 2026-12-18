@@ -1,5 +1,11 @@
 # Policy Guardrail Challenge Pack Evaluation Results (`SYNTHETIC_DEV_ONLY`)
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 > **Provenance & Validation Discipline:**
 > - **Set 1 (`Frozen 56-Case Historical Regression`):** Manually authored `SYNTHETIC_DEV_ONLY` baseline kept **100% unmodified** between v1 and v2.
 > - **Set 2 (`v2 Context & Ambiguity Development Suite`, `N = 22`):** `SYNTHETIC_DEV_ONLY` engineering verification of Section 4 & Section 6 context rules.

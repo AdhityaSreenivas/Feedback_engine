@@ -1,5 +1,11 @@
 # Feedback Engine — Final Judge Demonstration Walkthrough (`5–7 Minutes` + `2-Minute` Fallback)
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 > **Provenance & Scope Disclosure (`SYNTHETIC_DEMO_ONLY`):** Every record, store metric, safety flag, statistical escalation, and PDF shown in this demonstration is produced deterministically (`seed=42`) from **`SYNTHETIC_DEMO_ONLY`** / **`SYNTHETIC_DEV_ONLY`** fixtures. None of these metrics represent hidden Round 2 organiser accuracy (`RT-05` real labels remain `NOT EVALUATED — NO VALID RT-05 LABELS`).
 
 ---

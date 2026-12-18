@@ -1,5 +1,11 @@
 # Feedback Engine (`RT-05`) — Pre-Round-2 Release Freeze Reference
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 > **Post-Freeze Quality Gate & Validation Sprint Update:** Following the `pre-round2-quality` (`9b8b1a3`) release freeze snapshot, Quality Gates `1–3` were merged to `main` (`7ee11c1`) and a Post-Build Validation Sprint was completed cleanly on `validation-sprint-post-build` (`dfb5da2`, `4b56850`, `fac0c63`) — keeping Level 1 statistical thresholds and policy lexicons frozen untouched while raising verified test coverage to **`136 passed`** (`90%` branch coverage; clean PyTorch-free `[dev,dashboard]` install `129 passed, 7 skipped`) and `pip-audit` returning `0` known external dependency vulnerabilities:
 > - **Gate 1 ([`POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md)):** Anonymized/shuffled two-reviewer 128-case blinded kit ([`qg1_reviewer_packet/`](../data/annotations/qg1_reviewer_packet/)) + CLI (`BLOCKED_PENDING_HUMAN_REVIEW`; `0` human annotations yet; 7 root causes queued unmerged).
 > - **Gate 2 ([`STATISTICAL_CALIBRATION_AUDIT.md`](verification/STATISTICAL_CALIBRATION_AUDIT.md)):** **`CONDITIONAL PASS`** across `22.46B` MC draws (`0.0020–0.0190` GP null FWER, `0.0025–0.0203` GP mixed FDR at `q_BY <= 0.05`); explicitly separates `q_BY <= 0.05` (`5%` BY FDR) from `0.05 < q_BY <= 0.15` permissive screening and surfaces runtime `validate_historical_baseline()` overdispersion warnings (`>= 1.25`).

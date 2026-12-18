@@ -1,5 +1,11 @@
 # Judge Technical Q&A Reference (`RT-05` Feedback Engine)
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 > **Grounded Disclosure:** Every architectural claim, threshold, latency, and validation figure below reflects verified repository code, [`POLICY_GUARDRAIL_V2.md`](verification/POLICY_GUARDRAIL_V2.md), [`POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md`](verification/POLICY_GUARDRAIL_INDEPENDENT_REVIEW.md), [`STATISTICAL_VALIDATION_V2.md`](verification/STATISTICAL_VALIDATION_V2.md), [`STATISTICAL_CALIBRATION_AUDIT.md`](verification/STATISTICAL_CALIBRATION_AUDIT.md), and [`FINAL_40K_PERFORMANCE.md`](verification/FINAL_40K_PERFORMANCE.md). **No unseen organiser Round 2 `RT-05` accuracy is claimed (`NOT EVALUATED — NO VALID RT-05 LABELS`).**
 
 ---

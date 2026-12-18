@@ -23,7 +23,9 @@ and the dashboard's As-of Replay reproduces the submitted flags exactly.
 
 **Why at most 3 flags a week?**
 The evaluator divides lead credit by flags beyond 3 a week (flood factor). Three is also a queue a regional
-team can act on.
+team can act on. Three is a ceiling, not a quota: a flag also needs a score of at least 4.0, so quiet weeks
+get fewer flags. That threshold was tested on tuning seeds and then once on a fresh seed set. It lost no
+lead and removed 9 of the 75 public-data flags.
 
 **How do you avoid flagging chain-wide waves as store problems?**
 Each store's count is compared with its own footfall-adjusted history, and the score is softly reduced when
@@ -38,9 +40,12 @@ against 0.417 for 0.7, with fewer flags spent on decoy waves. At 0.5, the predic
 time (out-of-fold). We report the earlier held-out set as spent.
 
 **Will your flags pass the hidden evidence check?**
-The check uses true labels, which we cannot see. Using out-of-fold precision by confidence, we expect about
-99.9% of the cited evidence to pass. Locally all 36 scored-week flags are valid, but that is optimistic
-because our predictions equal the true labels on labelled rows.
+The check uses true labels, which we cannot see. We estimate about 99.9% of the flags pass, in two ways that
+agree. The first used shuffled 5-fold folds, so it is not a test over time. The second is out-of-time: it
+trains on earlier weeks and measures the next two weeks, on all three chronological folds. Even so, the
+hidden weeks lie up to 13 weeks after the last label, further ahead than those folds test, so the estimate
+may be optimistic. Locally all 36 scored-week flags are valid, but that is optimistic too, because our
+predictions equal the true labels on labelled rows.
 
 **Did you write any rule for EX-1, its store or its weeks?**
 No. Runtime code holds no ids, dates or week numbers; a test scans for them, and the detector gives the

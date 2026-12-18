@@ -1,5 +1,11 @@
 # Feedback Engine (`RT-05`) — Pre-Round-2 Readiness Report
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 > **Provenance & Evidence Discipline:** Every finding in this readiness report is explicitly categorized by evidence source:
 > - **[IMPLEMENTED]** Actual verified code/UI/configuration behavior
 > - **[SYNTHETIC_FUNCTIONAL]** Deterministic `SYNTHETIC_DEV_ONLY` / `SYNTHETIC_DEMO_ONLY` integration & workflow validation

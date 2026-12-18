@@ -1,5 +1,11 @@
 # Feedback Engine — Final System Audit & Promotion Record
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 - **Repository:** `Feedback_engine` (`https://github.com/AdhityaSreenivas/Feedback_engine.git`)
 - **Frozen Level 1 Baseline (`main` pre-promotion):** `fe22206362d39c6de4722d97dda22a10a5b53d5c` (`fe22206`)
 - **Development Branch (`level2/overnight-build` pre-promotion head):** `74f3a3c` (local safety backup ref: `backup/level2-overnight-build-pre-promotion` @ `effc9cd`, never pushed)
