@@ -1,4 +1,5 @@
-"""SQLite storage for sign-in and persona actions, in the git-ignored workspace (``personas.sqlite``).
+"""Storage for sign-in and persona actions: SQLite in the git-ignored workspace (``personas.sqlite``) by default,
+or the shared PostgreSQL database when ``DATABASE_URL`` is set (hosting; see :mod:`feedback_engine.r5.db`).
 
 Migrations are additive only (new tables or nullable columns) and each is recorded in ``schema_migrations``.
 Rollback for every migration: delete ``<workspace>/personas.sqlite`` (nothing else reads it), or drop the
@@ -8,7 +9,6 @@ table it created. The existing review database (``review.sqlite``) is never alte
 from __future__ import annotations
 
 import json
-import sqlite3
 import time
 from contextlib import closing
 from dataclasses import dataclass
@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..db import Database, is_unique_violation, read_df
 from ..lab.workspace import workspace_root
 from . import auth
 from .config import PersonaConfig, demo_login_enabled, persona_settings
@@ -122,20 +123,15 @@ class PersonaStore:
     """Users, sessions, work items, reroute requests and the audit log."""
 
     def __init__(self, path: Path | None = None, cfg: PersonaConfig | None = None, clock=time.time) -> None:
-        self.path = Path(path or default_db_path())
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # An explicit path is a SQLite file; otherwise DATABASE_URL (shared PostgreSQL) or the workspace file.
+        self.db = Database.resolve(path, default_db_path)
+        self.path = self.db.sqlite_path
         self.cfg = cfg or persona_settings()
         self.clock = clock
         self.migrate()
 
-    def _conn(self) -> sqlite3.Connection:
-        # Several browser sessions write at once: wait for a lock instead of failing, and let readers run
-        # beside a writer (WAL).
-        c = sqlite3.connect(self.path, timeout=15)
-        c.row_factory = sqlite3.Row
-        c.execute("PRAGMA busy_timeout = 15000")
-        c.execute("PRAGMA journal_mode = WAL")
-        return c
+    def _conn(self):
+        return self.db.connect()
 
     def _require(self, user: User | None, *actions: str, target: str = "") -> None:
         """Server-side action check (the pages also hide what a role cannot do): refuse and log otherwise."""
@@ -148,6 +144,7 @@ class PersonaStore:
         """Apply any migration not yet recorded; return the versions applied now."""
         applied: list[int] = []
         with closing(self._conn()) as c, c:
+            self.db.migration_lock(c, 5_100_001)  # one process migrates at a time; the others then see it done
             c.execute(
                 "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, description TEXT,"
                 " applied_at TEXT NOT NULL)"
@@ -163,7 +160,7 @@ class PersonaStore:
 
     def migrations(self) -> pd.DataFrame:
         with closing(self._conn()) as c:
-            return pd.read_sql_query("SELECT * FROM schema_migrations ORDER BY version", c)
+            return read_df(c, "SELECT * FROM schema_migrations ORDER BY version")
 
     # ------------------------------------------------------------------------------------------ audit
     def audit(self, event: str, user: User | None = None, *, username: str = "", target: str = "", **details) -> None:
@@ -186,10 +183,8 @@ class PersonaStore:
 
     def audit_log(self, limit: int = 500) -> pd.DataFrame:
         with closing(self._conn()) as c:
-            return pd.read_sql_query(
-                "SELECT at, username, role, event, target, details FROM audit_log ORDER BY id DESC LIMIT ?",
-                c,
-                params=(limit,),
+            return read_df(
+                c, "SELECT at, username, role, event, target, details FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
             )
 
     # ------------------------------------------------------------------------------------------ users
@@ -220,19 +215,24 @@ class PersonaStore:
             raise ValueError("the judge role exists only as a demo account")
         h, s = auth.hash_password(password)
         now = _now()
-        with closing(self._conn()) as c, c:
-            if c.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
-                raise ValueError(f"username {username!r} is taken")
-            c.execute(
-                "INSERT INTO users (username, designation, role, region, store_id, function, password_hash,"
-                " password_salt, is_demo, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)",
-                (username, designation, role, region, store_id, function, h, s, int(is_demo), now, now),
-            )
+        try:
+            with closing(self._conn()) as c, c:
+                if c.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+                    raise ValueError(f"username {username!r} is taken")
+                c.execute(
+                    "INSERT INTO users (username, designation, role, region, store_id, function, password_hash,"
+                    " password_salt, is_demo, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)",
+                    (username, designation, role, region, store_id, function, h, s, int(is_demo), now, now),
+                )
+        except Exception as err:  # two admins creating the same name at once: the second gets a clear message
+            if is_unique_violation(err):
+                raise ValueError(f"username {username!r} is taken") from None
+            raise
         user = User(username, designation, role, region, store_id, function, is_demo)
         self.audit("user_created", by, target=username, role=role, scope=user.scope_text, demo=is_demo)
         return user
 
-    def _row_user(self, r: sqlite3.Row) -> User:
+    def _row_user(self, r) -> User:
         return User(
             r["username"],
             r["designation"],
@@ -252,10 +252,10 @@ class PersonaStore:
 
     def users(self) -> pd.DataFrame:
         with closing(self._conn()) as c:
-            return pd.read_sql_query(
+            return read_df(
+                c,
                 "SELECT username, designation, role, region, store_id, function, is_demo, active, onboarded_at,"
                 " created_at, updated_at FROM users ORDER BY role, username",
-                c,
             )
 
     def demo_users(self) -> list[User]:
@@ -437,10 +437,10 @@ class PersonaStore:
 
     def work_history(self, item_key: str) -> pd.DataFrame:
         with closing(self._conn()) as c:
-            return pd.read_sql_query(
-                "SELECT at, status, assignee, note, username, role FROM work_items WHERE item_key = ? ORDER BY id",
+            return read_df(
                 c,
-                params=(item_key,),
+                "SELECT at, status, assignee, note, username, role FROM work_items WHERE item_key = ? ORDER BY id",
+                (item_key,),
             )
 
     # ------------------------------------------------------------------------------------------ reroutes
@@ -467,7 +467,7 @@ class PersonaStore:
             q += " WHERE requested_by = ?"
             params = (requested_by,)
         with closing(self._conn()) as c:
-            return pd.read_sql_query(q + " ORDER BY id DESC", c, params=params)
+            return read_df(c, q + " ORDER BY id DESC", params)
 
     def decide_reroute(self, request_id: int, decision: str, user: User, note: str = "") -> dict:
         self._require(user, "decide_reroute", target=str(request_id))
@@ -479,10 +479,13 @@ class PersonaStore:
                 raise ValueError(f"no reroute request {request_id}")
             if r["decision"]:
                 raise ValueError("this request is already decided")
-            c.execute(
+            # Conditional update: if another admin decided it a moment ago, nothing changes and this one is refused.
+            done = c.execute(
                 "UPDATE reroute_requests SET decision = ?, decided_by = ?, decided_at = ?, decision_note = ?"
-                " WHERE id = ?",
+                " WHERE id = ? AND decision IS NULL",
                 (decision, user.username, _now(), note, request_id),
             )
+            if done.rowcount != 1:
+                raise ValueError("this request is already decided")
         self.audit("reroute_decision", user, target=r["feedback_id"], request=request_id, decision=decision)
         return dict(r)

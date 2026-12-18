@@ -1,4 +1,4 @@
-"""Persistent human review (SQLite, standard library only).
+"""Persistent human review (SQLite locally; the shared PostgreSQL database when ``DATABASE_URL`` is set).
 
 Two append-only tables:
 
@@ -8,18 +8,19 @@ Two append-only tables:
 * ``link_reviews``: human verdicts on incident-association links (same incident, different, unclear). They give
   a human-measured link precision next to the AI-judged sample, and list disagreements with the model's label.
 
-The database lives in the git-ignored workspace (``<workspace>/review.sqlite``), never in an official file.
+Locally the database lives in the git-ignored workspace (``<workspace>/review.sqlite``), never in an official
+file; hosted, it is the PostgreSQL database named by ``DATABASE_URL`` (see :mod:`feedback_engine.r5.db`).
 """
 
 from __future__ import annotations
 
-import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
 
+from ..db import Database, read_df
 from ..lab.workspace import workspace_root
 
 DECISIONS = ("confirmed", "rejected", "corrected", "resolved", "in_progress", "note")
@@ -57,13 +58,15 @@ class ReviewStore:
     """Append-only store of human decisions; model predictions are kept alongside, never replaced."""
 
     def __init__(self, path: Path | None = None) -> None:
-        self.path = Path(path or default_db_path())
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        # An explicit path is a SQLite file; otherwise DATABASE_URL (shared PostgreSQL) or the workspace file.
+        self.db = Database.resolve(path, default_db_path)
+        self.path = self.db.sqlite_path
         with closing(self._conn()) as c, c:
+            self.db.migration_lock(c, 5_100_002)
             c.executescript(_SCHEMA)
 
-    def _conn(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.path)
+    def _conn(self):
+        return self.db.connect()
 
     # ---------------------------------------------------------------- records
     def record_decision(
@@ -114,7 +117,7 @@ class ReviewStore:
             q += " AND feedback_id = ?"
             args.append(feedback_id)
         with closing(self._conn()) as c:
-            return pd.read_sql_query(q + " ORDER BY id", c, params=args)
+            return read_df(c, q + " ORDER BY id", tuple(args))
 
     def latest(self, dataset: str = "official") -> pd.DataFrame:
         """The current (latest) decision per record."""
@@ -171,7 +174,7 @@ class ReviewStore:
     def link_reviews(self, dataset: str = "official") -> pd.DataFrame:
         """Latest verdict per link."""
         with closing(self._conn()) as c:
-            h = pd.read_sql_query("SELECT * FROM link_reviews WHERE dataset = ? ORDER BY id", c, params=[dataset])
+            h = read_df(c, "SELECT * FROM link_reviews WHERE dataset = ? ORDER BY id", (dataset,))
         if h.empty:
             return h
         return h.groupby(["feedback_id_a", "feedback_id_b"], as_index=False).tail(1).reset_index(drop=True)
