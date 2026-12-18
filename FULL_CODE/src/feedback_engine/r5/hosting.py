@@ -79,7 +79,7 @@ def _download(url: str, header: str) -> bytes:
     if header and ":" in header:
         k, v = header.split(":", 1)
         req.add_header(k.strip(), v.strip())
-    with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 - https only, checked above
+    with urllib.request.urlopen(req, timeout=120) as r:  # https (or a localhost test server) only, checked above
         blob = r.read(MAX_BYTES + 1)
     if len(blob) > MAX_BYTES:
         raise DataFetchError("the data zip is larger than allowed")
