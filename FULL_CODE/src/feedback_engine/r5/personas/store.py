@@ -1,0 +1,458 @@
+"""SQLite storage for sign-in and persona actions, in the git-ignored workspace (``personas.sqlite``).
+
+Migrations are additive only (new tables or nullable columns) and each is recorded in ``schema_migrations``.
+Rollback for every migration: delete ``<workspace>/personas.sqlite`` (nothing else reads it), or drop the
+table it created. The existing review database (``review.sqlite``) is never altered by this module.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+
+from ..lab.workspace import workspace_root
+from . import auth
+from .config import PersonaConfig, persona_settings
+from .roles import User, validate_scope
+
+# (version, description, SQL). Append new migrations; never edit or remove a published one.
+MIGRATIONS: list[tuple[int, str, str]] = [
+    (
+        1,
+        "users and sessions",
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            username TEXT PRIMARY KEY,
+            designation TEXT NOT NULL,
+            role TEXT NOT NULL,
+            region TEXT, store_id TEXT, function TEXT,
+            password_hash TEXT NOT NULL, password_salt TEXT NOT NULL,
+            is_demo INTEGER NOT NULL DEFAULT 0,
+            active INTEGER NOT NULL DEFAULT 1,
+            onboarded_at TEXT,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS sessions (
+            token_sha256 TEXT PRIMARY KEY,
+            username TEXT NOT NULL,
+            created_at REAL NOT NULL, last_seen REAL NOT NULL, expires_at REAL NOT NULL,
+            ended_at REAL
+        );
+        """,
+    ),
+    (
+        2,
+        "audit log",
+        """
+        CREATE TABLE IF NOT EXISTS audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at TEXT NOT NULL, at_epoch REAL NOT NULL,
+            username TEXT, role TEXT,
+            event TEXT NOT NULL, target TEXT, details TEXT
+        );
+        CREATE INDEX IF NOT EXISTS ix_audit_user ON audit_log(username, event, at_epoch);
+        """,
+    ),
+    (
+        3,
+        "work items and reroute requests",
+        """
+        CREATE TABLE IF NOT EXISTS work_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_key TEXT NOT NULL,
+            status TEXT NOT NULL, assignee TEXT, note TEXT,
+            username TEXT NOT NULL, role TEXT NOT NULL, at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_work_key ON work_items(item_key, id);
+        CREATE TABLE IF NOT EXISTS reroute_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            feedback_id TEXT NOT NULL, current_issue_type_id TEXT, proposed_issue_type_id TEXT NOT NULL,
+            reason TEXT NOT NULL, requested_by TEXT NOT NULL, requested_at TEXT NOT NULL,
+            decision TEXT, decided_by TEXT, decided_at TEXT, decision_note TEXT
+        );
+        """,
+    ),
+]
+
+AUDIT_EVENTS = (
+    "login",
+    "login_demo",
+    "login_failed",
+    "login_locked",
+    "logout",
+    "session_expired",
+    "no_permission",
+    "status_change",
+    "label_correction",
+    "reroute_request",
+    "reroute_decision",
+    "duplicate_link",
+    "rule_change",
+    "user_created",
+    "role_change",
+    "user_deactivated",
+    "user_reactivated",
+    "onboarding_done",
+)
+
+
+def default_db_path() -> Path:
+    return workspace_root() / "personas.sqlite"
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+@dataclass
+class SignInResult:
+    user: User | None
+    token: str = ""
+    reason: str = ""  # why sign-in failed, phrased for the person (never says whether the username exists)
+
+
+class PersonaStore:
+    """Users, sessions, work items, reroute requests and the audit log."""
+
+    def __init__(self, path: Path | None = None, cfg: PersonaConfig | None = None, clock=time.time) -> None:
+        self.path = Path(path or default_db_path())
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.cfg = cfg or persona_settings()
+        self.clock = clock
+        self.migrate()
+
+    def _conn(self) -> sqlite3.Connection:
+        c = sqlite3.connect(self.path)
+        c.row_factory = sqlite3.Row
+        return c
+
+    # ------------------------------------------------------------------------------------------ migrations
+    def migrate(self) -> list[int]:
+        """Apply any migration not yet recorded; return the versions applied now."""
+        applied: list[int] = []
+        with closing(self._conn()) as c, c:
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, description TEXT,"
+                " applied_at TEXT NOT NULL)"
+            )
+            done = {r[0] for r in c.execute("SELECT version FROM schema_migrations")}
+            for version, desc, sql in MIGRATIONS:
+                if version in done:
+                    continue
+                c.executescript(sql)
+                c.execute("INSERT INTO schema_migrations VALUES (?,?,?)", (version, desc, _now()))
+                applied.append(version)
+        return applied
+
+    def migrations(self) -> pd.DataFrame:
+        with closing(self._conn()) as c:
+            return pd.read_sql_query("SELECT * FROM schema_migrations ORDER BY version", c)
+
+    # ------------------------------------------------------------------------------------------ audit
+    def audit(self, event: str, user: User | None = None, *, username: str = "", target: str = "", **details) -> None:
+        """Append one audit event (never updated or deleted)."""
+        if event not in AUDIT_EVENTS:
+            raise ValueError(f"unknown audit event {event!r}")
+        with closing(self._conn()) as c, c:
+            c.execute(
+                "INSERT INTO audit_log (at, at_epoch, username, role, event, target, details) VALUES (?,?,?,?,?,?,?)",
+                (
+                    _now(),
+                    self.clock(),
+                    user.username if user else username,
+                    user.role if user else "",
+                    event,
+                    target,
+                    json.dumps(details, sort_keys=True, default=str) if details else "",
+                ),
+            )
+
+    def audit_log(self, limit: int = 500) -> pd.DataFrame:
+        with closing(self._conn()) as c:
+            return pd.read_sql_query(
+                "SELECT at, username, role, event, target, details FROM audit_log ORDER BY id DESC LIMIT ?",
+                c,
+                params=(limit,),
+            )
+
+    # ------------------------------------------------------------------------------------------ users
+    def create_user(
+        self,
+        username: str,
+        password: str,
+        *,
+        designation: str,
+        role: str,
+        region: str = "",
+        store_id: str = "",
+        function: str = "",
+        is_demo: bool = False,
+        by: User | None = None,
+    ) -> User:
+        username = username.strip().lower()
+        if not username or not username.replace(".", "").replace("-", "").replace("_", "").isalnum():
+            raise ValueError("username: letters, digits, dots, dashes and underscores only")
+        if len(password) < self.cfg.min_password_chars:
+            raise ValueError(f"password: at least {self.cfg.min_password_chars} characters")
+        problem = validate_scope(role, region, store_id, function)
+        if problem:
+            raise ValueError(problem)
+        h, s = auth.hash_password(password)
+        now = _now()
+        with closing(self._conn()) as c, c:
+            if c.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+                raise ValueError(f"username {username!r} is taken")
+            c.execute(
+                "INSERT INTO users (username, designation, role, region, store_id, function, password_hash,"
+                " password_salt, is_demo, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?)",
+                (username, designation, role, region, store_id, function, h, s, int(is_demo), now, now),
+            )
+        user = User(username, designation, role, region, store_id, function, is_demo)
+        self.audit("user_created", by, target=username, role=role, scope=user.scope_text, demo=is_demo)
+        return user
+
+    def _row_user(self, r: sqlite3.Row) -> User:
+        return User(
+            r["username"],
+            r["designation"],
+            r["role"],
+            r["region"] or "",
+            r["store_id"] or "",
+            r["function"] or "",
+            bool(r["is_demo"]),
+        )
+
+    def get_user(self, username: str, *, active_only: bool = True) -> User | None:
+        with closing(self._conn()) as c:
+            r = c.execute("SELECT * FROM users WHERE username = ?", (username.strip().lower(),)).fetchone()
+        if r is None or (active_only and not r["active"]):
+            return None
+        return self._row_user(r)
+
+    def users(self) -> pd.DataFrame:
+        with closing(self._conn()) as c:
+            return pd.read_sql_query(
+                "SELECT username, designation, role, region, store_id, function, is_demo, active, onboarded_at,"
+                " created_at, updated_at FROM users ORDER BY role, username",
+                c,
+            )
+
+    def demo_users(self) -> list[User]:
+        with closing(self._conn()) as c:
+            rows = c.execute("SELECT * FROM users WHERE is_demo = 1 AND active = 1 ORDER BY rowid").fetchall()
+        return [self._row_user(r) for r in rows]
+
+    def change_role(
+        self, username: str, role: str, *, region: str = "", store_id: str = "", function: str = "", by: User
+    ) -> None:
+        problem = validate_scope(role, region, store_id, function)
+        if problem:
+            raise ValueError(problem)
+        before = self.get_user(username, active_only=False)
+        if before is None:
+            raise ValueError(f"no user {username!r}")
+        with closing(self._conn()) as c, c:
+            c.execute(
+                "UPDATE users SET role = ?, region = ?, store_id = ?, function = ?, updated_at = ? WHERE username = ?",
+                (role, region, store_id, function, _now(), before.username),
+            )
+        after = self.get_user(username, active_only=False)
+        self.audit(
+            "role_change", by, target=before.username, before=f"{before.role} ({before.scope_text})",
+            after=f"{after.role} ({after.scope_text})" if after else role,
+        )  # fmt: skip
+        self.end_sessions(before.username)
+
+    def set_active(self, username: str, active: bool, *, by: User) -> None:
+        if by.username == username.strip().lower() and not active:
+            raise ValueError("you cannot deactivate your own account")
+        with closing(self._conn()) as c, c:
+            c.execute(
+                "UPDATE users SET active = ?, updated_at = ? WHERE username = ?",
+                (int(active), _now(), username.strip().lower()),
+            )
+        self.audit("user_reactivated" if active else "user_deactivated", by, target=username)
+        if not active:
+            self.end_sessions(username)
+
+    def mark_onboarded(self, user: User) -> None:
+        with closing(self._conn()) as c, c:
+            c.execute("UPDATE users SET onboarded_at = ? WHERE username = ?", (_now(), user.username))
+        self.audit("onboarding_done", user)
+
+    def is_onboarded(self, user: User) -> bool:
+        with closing(self._conn()) as c:
+            r = c.execute("SELECT onboarded_at FROM users WHERE username = ?", (user.username,)).fetchone()
+        return bool(r and r[0])
+
+    # ------------------------------------------------------------------------------------------ sign-in
+    def locked_for(self, username: str) -> float:
+        """Seconds left on a lock-out for ``username`` (0 when it may try)."""
+        now = self.clock()
+        window = now - self.cfg.failed_window_minutes * 60
+        with closing(self._conn()) as c:
+            rows = c.execute(
+                "SELECT at_epoch, event FROM audit_log WHERE username = ? AND at_epoch >= ?"
+                " AND event IN ('login_failed', 'login', 'login_demo') ORDER BY at_epoch",
+                (username.strip().lower(), window),
+            ).fetchall()
+        fails: list[float] = []
+        for at, event in rows:
+            fails = [] if event != "login_failed" else [*fails, at]
+        if len(fails) < self.cfg.max_failed_logins:
+            return 0.0
+        return max(0.0, fails[-1] + self.cfg.lockout_seconds - now)
+
+    def sign_in(self, username: str, password: str) -> SignInResult:
+        name = username.strip().lower()
+        wait = self.locked_for(name)
+        if wait > 0:
+            self.audit("login_locked", username=name, seconds_left=round(wait))
+            return SignInResult(None, reason=f"Too many attempts. Try again in {int(wait) + 1} seconds.")
+        with closing(self._conn()) as c:
+            r = c.execute("SELECT * FROM users WHERE username = ? AND active = 1", (name,)).fetchone()
+        if r is None or not auth.verify_password(password, r["password_hash"], r["password_salt"]):
+            self.audit("login_failed", username=name)
+            return SignInResult(None, reason="That username and password do not match an active account.")
+        user = self._row_user(r)
+        return SignInResult(user, self._start_session(user, "login"))
+
+    def sign_in_demo(self, username: str) -> SignInResult:
+        """One-click sign-in for a seeded demo account (the caller checks ``ENABLE_DEMO_LOGIN``)."""
+        user = self.get_user(username)
+        if user is None or not user.is_demo:
+            return SignInResult(None, reason="That demo account is not available.")
+        return SignInResult(user, self._start_session(user, "login_demo"))
+
+    def _start_session(self, user: User, event: str) -> str:
+        token = auth.new_token()
+        now = self.clock()
+        with closing(self._conn()) as c, c:
+            c.execute(
+                "INSERT INTO sessions (token_sha256, username, created_at, last_seen, expires_at) VALUES (?,?,?,?,?)",
+                (auth.token_digest(token), user.username, now, now, now + self.cfg.session_hours * 3600),
+            )
+        self.audit(event, user)
+        return token
+
+    def session_user(self, token: str) -> tuple[User | None, str]:
+        """The user of a live session and ``""``, or ``(None, reason)`` (expired, idle, ended, deactivated)."""
+        if not token:
+            return None, "signed_out"
+        now = self.clock()
+        digest = auth.token_digest(token)
+        with closing(self._conn()) as c, c:
+            r = c.execute("SELECT * FROM sessions WHERE token_sha256 = ?", (digest,)).fetchone()
+            if r is None or r["ended_at"] is not None:
+                return None, "signed_out"
+            if now > r["expires_at"] or now - r["last_seen"] > self.cfg.idle_minutes * 60:
+                c.execute("UPDATE sessions SET ended_at = ? WHERE token_sha256 = ?", (now, digest))
+                expired_user = r["username"]
+            else:
+                c.execute("UPDATE sessions SET last_seen = ? WHERE token_sha256 = ?", (now, digest))
+                expired_user = ""
+        if expired_user:
+            self.audit("session_expired", username=expired_user)
+            return None, "expired"
+        user = self.get_user(r["username"])
+        return (user, "") if user else (None, "signed_out")
+
+    def sign_out(self, token: str, user: User | None) -> None:
+        with closing(self._conn()) as c, c:
+            c.execute(
+                "UPDATE sessions SET ended_at = ? WHERE token_sha256 = ? AND ended_at IS NULL",
+                (self.clock(), auth.token_digest(token)),
+            )
+        self.audit("logout", user)
+
+    def end_sessions(self, username: str) -> None:
+        with closing(self._conn()) as c, c:
+            c.execute(
+                "UPDATE sessions SET ended_at = ? WHERE username = ? AND ended_at IS NULL",
+                (self.clock(), username.strip().lower()),
+            )
+
+    # ------------------------------------------------------------------------------------------ work items
+    def set_status(
+        self, item_key: str, status: str, user: User, *, assignee: str = "", note: str = "", event_target: str = ""
+    ) -> None:
+        if status not in self.cfg.work_statuses:
+            raise ValueError(f"status must be one of {self.cfg.work_statuses}")
+        if assignee and assignee not in self.cfg.store_designations:
+            raise ValueError("assign to a designation from the list")
+        prev = self.work_state([item_key]).get(item_key, {})
+        with closing(self._conn()) as c, c:
+            c.execute(
+                "INSERT INTO work_items (item_key, status, assignee, note, username, role, at) VALUES (?,?,?,?,?,?,?)",
+                (item_key, status, assignee, note, user.username, user.role, _now()),
+            )
+        self.audit(
+            "status_change", user, target=event_target or item_key, before=prev.get("status", "open"),
+            after=status, assignee=assignee, note=note,
+        )  # fmt: skip
+
+    def work_state(self, keys: list[str] | None = None) -> dict[str, dict]:
+        """Latest status row per work item (``open`` when there is none)."""
+        with closing(self._conn()) as c:
+            rows = c.execute(
+                "SELECT w.* FROM work_items w JOIN (SELECT item_key, MAX(id) AS id FROM work_items GROUP BY item_key)"
+                " m ON w.id = m.id"
+            ).fetchall()
+        out = {r["item_key"]: dict(r) for r in rows}
+        return out if keys is None else {k: out[k] for k in keys if k in out}
+
+    def work_history(self, item_key: str) -> pd.DataFrame:
+        with closing(self._conn()) as c:
+            return pd.read_sql_query(
+                "SELECT at, status, assignee, note, username, role FROM work_items WHERE item_key = ? ORDER BY id",
+                c,
+                params=(item_key,),
+            )
+
+    # ------------------------------------------------------------------------------------------ reroutes
+    def request_reroute(self, feedback_id: str, current: str, proposed: str, reason: str, user: User) -> int:
+        if not reason.strip():
+            raise ValueError("give a reason for the reroute")
+        if proposed == current:
+            raise ValueError("the proposed issue type is the current one")
+        with closing(self._conn()) as c, c:
+            cur = c.execute(
+                "INSERT INTO reroute_requests (feedback_id, current_issue_type_id, proposed_issue_type_id, reason,"
+                " requested_by, requested_at) VALUES (?,?,?,?,?,?)",
+                (feedback_id, current, proposed, reason.strip(), user.username, _now()),
+            )
+            rid = int(cur.lastrowid)
+        self.audit("reroute_request", user, target=feedback_id, current=current, proposed=proposed, reason=reason)
+        return rid
+
+    def reroutes(self, requested_by: str | None = None) -> pd.DataFrame:
+        q = "SELECT * FROM reroute_requests"
+        params: tuple = ()
+        if requested_by:
+            q += " WHERE requested_by = ?"
+            params = (requested_by,)
+        with closing(self._conn()) as c:
+            return pd.read_sql_query(q + " ORDER BY id DESC", c, params=params)
+
+    def decide_reroute(self, request_id: int, decision: str, user: User, note: str = "") -> dict:
+        if decision not in ("approved", "rejected"):
+            raise ValueError("decision must be approved or rejected")
+        with closing(self._conn()) as c, c:
+            r = c.execute("SELECT * FROM reroute_requests WHERE id = ?", (request_id,)).fetchone()
+            if r is None:
+                raise ValueError(f"no reroute request {request_id}")
+            if r["decision"]:
+                raise ValueError("this request is already decided")
+            c.execute(
+                "UPDATE reroute_requests SET decision = ?, decided_by = ?, decided_at = ?, decision_note = ?"
+                " WHERE id = ?",
+                (decision, user.username, _now(), note, request_id),
+            )
+        self.audit("reroute_decision", user, target=r["feedback_id"], request=request_id, decision=decision)
+        return dict(r)

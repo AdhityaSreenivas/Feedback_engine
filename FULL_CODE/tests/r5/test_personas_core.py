@@ -1,0 +1,328 @@
+"""Role-based sign-in: hashing, sessions, lock-out, audit, additive migrations, demo seed and the access layer."""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pandas as pd
+import pytest
+
+from feedback_engine.r5.personas import auth, config, policy, roles, seed
+from feedback_engine.r5.personas.config import PersonaConfig
+from feedback_engine.r5.personas.roles import User
+from feedback_engine.r5.personas.store import MIGRATIONS, PersonaStore
+from feedback_engine.r5.product.view_model import IssueRow, Quote, RegionView, WeekView
+
+CFG = PersonaConfig(
+    hr_sensitive_issue_types=["IT04", "IT05"],
+    store_designations=["Shift Supervisor", "Floor Manager"],
+)
+PW = "correct horse battery"
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
+@pytest.fixture
+def store(tmp_path, clock):
+    return PersonaStore(tmp_path / "personas.sqlite", CFG, clock=clock)
+
+
+ADMIN = User("admin.analyst", "Admin / Data Analyst", roles.ADMIN)
+
+
+# ------------------------------------------------------------------------------------------------ hashing
+def test_scrypt_hash_verifies_and_never_stores_the_password():
+    h, s = auth.hash_password(PW)
+    assert PW not in h and len(h) == 64 and len(s) == 32
+    assert auth.verify_password(PW, h, s)
+    assert not auth.verify_password(PW + "x", h, s)
+    assert not auth.verify_password(PW, h, "not-hex")
+    assert auth.hash_password(PW)[0] != h  # fresh salt each time
+
+
+# ------------------------------------------------------------------------------------------------ migrations
+def test_migrations_are_additive_recorded_and_idempotent(store, tmp_path):
+    assert store.migrations()["version"].tolist() == [m[0] for m in MIGRATIONS]
+    assert store.migrate() == []  # nothing left to apply
+    for _, _, sql in MIGRATIONS:
+        assert "DROP" not in sql.upper() and "DELETE" not in sql.upper() and "RENAME" not in sql.upper()
+    with sqlite3.connect(tmp_path / "personas.sqlite") as c:
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"users", "sessions", "audit_log", "work_items", "reroute_requests", "schema_migrations"} <= tables
+    assert not (tmp_path / "review.sqlite").exists()  # the review database is never touched
+
+
+# ------------------------------------------------------------------------------------------------ sign-in
+def test_sign_in_failure_does_not_reveal_whether_the_username_exists(store):
+    store.create_user("fo.hr", PW, designation="Function Owner, HR", role=roles.FUNCTION_OWNER, function="HR")
+    ok = store.sign_in("FO.HR", PW)
+    assert ok.user and ok.user.username == "fo.hr" and ok.token
+    wrong = store.sign_in("fo.hr", "nope nope nope")
+    unknown = store.sign_in("nobody", PW)
+    assert wrong.user is None and unknown.user is None and wrong.reason == unknown.reason
+    events = store.audit_log()["event"].tolist()
+    assert events.count("login_failed") == 2 and "login" in events
+
+
+def test_lockout_after_repeated_failures_then_released(store, clock):
+    store.create_user("cc.supervisor", PW, designation="Call-Centre Supervisor", role=roles.CALL_CENTRE)
+    for _ in range(CFG.max_failed_logins):
+        assert store.sign_in("cc.supervisor", "wrong password!").user is None
+    locked = store.sign_in("cc.supervisor", PW)
+    assert locked.user is None and "Too many attempts" in locked.reason
+    assert "login_locked" in store.audit_log()["event"].tolist()
+    clock.t += CFG.lockout_seconds + 1
+    assert store.sign_in("cc.supervisor", PW).user is not None
+
+
+def test_sessions_expire_on_idle_and_absolute_limits(store, clock):
+    store.create_user("vp.retail", PW, designation="VP Retail", role=roles.EXECUTIVE)
+    tok = store.sign_in("vp.retail", PW).token
+    assert store.session_user(tok)[0].username == "vp.retail"
+    clock.t += CFG.idle_minutes * 60 + 1
+    assert store.session_user(tok) == (None, "expired")
+    tok = store.sign_in("vp.retail", PW).token
+    for _ in range(int(CFG.session_hours * 60 / 20) + 1):  # active every 20 minutes, past the absolute limit
+        clock.t += 20 * 60
+        user, why = store.session_user(tok)
+    assert user is None and why == "expired"
+    assert "session_expired" in store.audit_log()["event"].tolist()
+
+
+def test_sign_out_deactivation_and_role_change_end_sessions(store):
+    store.create_user("sm.x", PW, designation="Store Manager", role=roles.STORE_MANAGER, store_id="S1")
+    tok = store.sign_in("sm.x", PW).token
+    store.sign_out(tok, store.get_user("sm.x"))
+    assert store.session_user(tok) == (None, "signed_out")
+    tok = store.sign_in("sm.x", PW).token
+    store.change_role("sm.x", roles.REGIONAL_MANAGER, region="East", by=ADMIN)
+    assert store.session_user(tok)[0] is None
+    tok = store.sign_in("sm.x", PW).token
+    store.set_active("sm.x", False, by=ADMIN)
+    assert store.session_user(tok)[0] is None and store.sign_in("sm.x", PW).user is None
+    with pytest.raises(ValueError):
+        store.set_active("admin.analyst", False, by=ADMIN)
+    assert {"role_change", "user_deactivated", "logout"} <= set(store.audit_log()["event"])
+
+
+def test_user_validation(store):
+    with pytest.raises(ValueError, match="characters"):
+        store.create_user("a.b", "short", designation="x", role=roles.EXECUTIVE)
+    with pytest.raises(ValueError, match="store"):
+        store.create_user("a.b", PW, designation="x", role=roles.STORE_MANAGER)
+    with pytest.raises(ValueError, match="function"):
+        store.create_user("a.b", PW, designation="x", role=roles.FUNCTION_OWNER, function="Legal")
+    with pytest.raises(ValueError, match="letters"):
+        store.create_user("a b;", PW, designation="x", role=roles.EXECUTIVE)
+    store.create_user("a.b", PW, designation="x", role=roles.EXECUTIVE)
+    with pytest.raises(ValueError, match="taken"):
+        store.create_user("A.B", PW, designation="x", role=roles.EXECUTIVE)
+
+
+# ------------------------------------------------------------------------------------------------ actions
+def test_work_items_use_designations_and_are_audited(store):
+    sm = User("sm.x", "Store Manager", roles.STORE_MANAGER, store_id="S1")
+    store.set_status("k1", "acknowledged", sm)
+    store.set_status("k1", "in progress", sm, assignee="Floor Manager")
+    store.set_status("k1", "resolved", sm, note="Mopped and signage placed")
+    assert store.work_state(["k1"])["k1"]["status"] == "resolved"
+    assert store.work_history("k1")["status"].tolist() == ["acknowledged", "in progress", "resolved"]
+    with pytest.raises(ValueError, match="designation"):
+        store.set_status("k1", "in progress", sm, assignee="Priya Sharma")
+    with pytest.raises(ValueError):
+        store.set_status("k1", "closed forever", sm)
+    log = store.audit_log()
+    assert (log["event"] == "status_change").sum() == 3
+
+
+def test_reroute_request_and_decision(store):
+    fo = User("fo.digital", "Function Owner, Digital", roles.FUNCTION_OWNER, function="Digital")
+    rid = store.request_reroute("R1", "IT26", "IT27", "payment failed, not an app crash", fo)
+    with pytest.raises(ValueError):
+        store.request_reroute("R1", "IT26", "IT26", "same", fo)
+    store.decide_reroute(rid, "approved", ADMIN, "agreed")
+    with pytest.raises(ValueError, match="already"):
+        store.decide_reroute(rid, "rejected", ADMIN)
+    assert store.reroutes("fo.digital")["decision"].tolist() == ["approved"]
+    assert {"reroute_request", "reroute_decision"} <= set(store.audit_log()["event"])
+
+
+# ------------------------------------------------------------------------------------------------ roles
+def test_page_access_by_role():
+    sm = User("sm.x", "Store Manager", roles.STORE_MANAGER, store_id="S1")
+    assert roles.may_open(sm, "my_store") and not roles.may_open(sm, "brief")
+    assert not roles.may_open(sm, "users") and not roles.may_open(None, "my_store")
+    ex = User("vp.retail", "VP Retail", roles.EXECUTIVE)
+    assert roles.may_open(ex, "brief") and not roles.may_open(ex, "users") and not roles.may_open(ex, "lab")
+    assert roles.may_open(ADMIN, "lab", {"lab"}) and roles.may_open(ADMIN, "users")
+    assert not roles.may_open(ADMIN, "my_store")  # persona pages of other roles are not admin pages
+    assert roles.can(sm, "assign") and not roles.can(sm, "manage_users") and roles.can(ADMIN, "change_rule")
+    for role in roles.ROLES:
+        assert roles.ROLE_LANDING[role] in roles.ROLE_PAGES[role]
+
+
+# ------------------------------------------------------------------------------------------------ policy
+RECORDS = pd.DataFrame(
+    {
+        "feedback_id": ["R1", "R2", "R3", "R4", "R5", "R6"],
+        "region": ["East", "East", "West", "West", "East", ""],
+        "attributed_store_id": ["S1", "S2", "S3", "S3", "S1", ""],
+        "owner": ["Store Ops", "HR", "Digital", "HR", "HR", "Digital"],
+        "channel": [
+            "in_app",
+            "call_centre_ticket",
+            "online_review",
+            "staff_shift_note",
+            "in_app",
+            "call_centre_ticket",
+        ],
+        "issue_type_id": ["IT08", "IT04", "IT26", "IT05", "IT02", "IT27"],
+        "text": [
+            "wet floor near billing, call me on 98765 43210",
+            "my name is Ravi and the guard shouted at me",
+            "app crashed",
+            "salary delayed again",
+            "too few staff",
+            "money debited, order failed",
+        ],
+    }
+)
+
+
+def _ids(df):
+    return sorted(df["feedback_id"])
+
+
+def test_each_role_sees_only_its_scope():
+    def scoped(u):
+        return policy.scope_frame(RECORDS, u, CFG)
+
+    assert _ids(scoped(User("rm", "RM", roles.REGIONAL_MANAGER, region="East"))) == ["R1", "R2", "R5"]
+    assert _ids(scoped(User("sm", "SM", roles.STORE_MANAGER, store_id="S1"))) == ["R1", "R5"]
+    assert "S2" not in set(scoped(User("sm", "SM", roles.STORE_MANAGER, store_id="S1"))["attributed_store_id"])
+    assert _ids(scoped(User("fo", "FO", roles.FUNCTION_OWNER, function="Digital"))) == ["R3", "R6"]
+    assert _ids(scoped(User("cc", "CC", roles.CALL_CENTRE))) == ["R2", "R6"]
+    assert _ids(scoped(User("vp", "VP", roles.EXECUTIVE))) == _ids(RECORDS)
+    assert _ids(scoped(ADMIN)) == _ids(RECORDS)
+
+
+def test_hr_sensitive_text_is_counted_but_withheld_outside_hr_exec_admin():
+    rm = policy.scope_frame(RECORDS, User("rm", "RM", roles.REGIONAL_MANAGER, region="East"), CFG)
+    assert rm.set_index("feedback_id").loc["R2", "text"] == policy.HR_WITHHELD
+    assert rm.set_index("feedback_id").loc["R5", "text"] == "too few staff"  # HR-owned but not sensitive
+    cc = policy.scope_frame(RECORDS, User("cc", "CC", roles.CALL_CENTRE), CFG)
+    assert cc.set_index("feedback_id").loc["R2", "text"] == policy.HR_WITHHELD
+    hr = policy.scope_frame(RECORDS, User("fo", "FO", roles.FUNCTION_OWNER, function="HR"), CFG)
+    assert hr.set_index("feedback_id").loc["R4", "text"] == "salary delayed again"
+    for u in (User("vp", "VP", roles.EXECUTIVE), ADMIN):
+        t = policy.scope_frame(RECORDS, u, CFG).set_index("feedback_id")["text"]
+        assert "guard shouted" in t["R2"] and "Ravi" not in t["R2"]  # visible, name masked
+
+
+def test_names_and_phone_numbers_are_masked_for_every_role():
+    for u in (User("rm", "RM", roles.REGIONAL_MANAGER, region="East"), User("vp", "VP", roles.EXECUTIVE)):
+        t = policy.scope_frame(RECORDS, u, CFG).set_index("feedback_id")["text"]
+        assert "98765" not in t["R1"] and "[number]" in t["R1"]
+
+
+def test_flags_scope():
+    flags = pd.DataFrame({"store_id": ["S1", "S3"], "region": ["East", "West"], "owner": ["HR", "Digital"]})
+    reg = {"S1": "East", "S3": "West"}
+    assert policy.scope_flags(flags, User("sm", "SM", roles.STORE_MANAGER, store_id="S3"), reg)[
+        "store_id"
+    ].tolist() == ["S3"]
+    assert policy.scope_flags(flags, User("rm", "RM", roles.REGIONAL_MANAGER, region="East"), reg)[
+        "store_id"
+    ].tolist() == ["S1"]
+    assert policy.scope_flags(flags, User("cc", "CC", roles.CALL_CENTRE), reg).empty
+    assert len(policy.scope_flags(flags, ADMIN, reg)) == 2
+
+
+def _region(name, issue):
+    quote = Quote("Q1", "in_app", "d", "store id", "the guard abused me")
+    row = IssueRow(1, issue, "x", "HR", 3, 1, 0.1, 0.05, "up", 1.0, {"high": 3}, 0, ["S1"], [quote])
+    p1 = pd.DataFrame({"feedback_id": ["P1"], "issue_type_id": [issue], "text": ["the guard abused me"]})
+    return RegionView(name, 1, 100.0, 5, 3, [row], pd.DataFrame(), p1)
+
+
+def test_scoped_view_limits_a_regional_manager_to_their_region_and_withholds_hr_quotes():
+    frame = pd.DataFrame({"region": ["East", "West"], "text": ["a", "b"], "issue_type_id": ["IT01", "IT01"]})
+    view = WeekView(
+        "w", "w", "p", {"East": _region("East", "IT04"), "West": _region("West", "IT04")}, frame, frame, frame,
+        frame, {"HR": frame}, frame, frame, {},
+    )  # fmt: skip
+    rm = User("rm", "RM", roles.REGIONAL_MANAGER, region="East")
+    v = policy.scope_view(view, rm, CFG)
+    assert list(v.regions) == ["East"]
+    issue = v.regions["East"].top_issues[0]
+    assert issue.count == 3 and issue.quotes == []  # counted, no text
+    assert v.regions["East"].p1["text"].tolist() == [policy.HR_WITHHELD]
+    assert v.safety_queue["region"].tolist() == ["East"] and v.team_queues["HR"]["region"].tolist() == ["East"]
+    assert policy.scope_view(view, User("vp", "VP", roles.EXECUTIVE), CFG) is view
+
+
+# ------------------------------------------------------------------------------------------------ seed and flags
+STORES = pd.DataFrame(
+    {"store_id": ["S9", "S2", "S1"], "store_name": ["Nine", "Two", "One"], "region": ["West", "East", "East"]}
+)
+
+
+def test_demo_accounts_cover_every_role_and_use_designations(store):
+    specs = seed.demo_specs(STORES)
+    assert {s.role for s in specs} == set(roles.ROLES)
+    assert {s.function for s in specs if s.role == roles.FUNCTION_OWNER} == set(roles.FUNCTIONS)
+    sm = next(s for s in specs if s.role == roles.STORE_MANAGER)
+    rm = next(s for s in specs if s.role == roles.REGIONAL_MANAGER)
+    assert (rm.region, sm.store_id, sm.region) == ("East", "S1", "East")
+    assert seed.ensure_demo_users(store, STORES, PW) == [s.username for s in specs]
+    assert seed.ensure_demo_users(store, STORES, PW) == []  # idempotent
+    assert all(u.is_demo for u in store.demo_users())
+    assert store.sign_in_demo("vp.retail").user.role == roles.EXECUTIVE
+
+
+def test_demo_accounts_without_a_password_only_work_by_one_click(tmp_path, monkeypatch):
+    monkeypatch.delenv("R5_DEMO_PASSWORD", raising=False)
+    st = PersonaStore(tmp_path / "p.sqlite", CFG)
+    seed.ensure_demo_users(st, STORES)
+    assert st.sign_in("vp.retail", "").user is None
+    assert st.sign_in_demo("vp.retail").user is not None
+    st.create_user("real.user", PW, designation="Analyst", role=roles.ADMIN)
+    assert st.sign_in_demo("real.user").user is None  # only demo accounts have one-click sign-in
+
+
+def test_flags_default_off(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "ENV_FILE", tmp_path / "missing.env")
+    monkeypatch.delenv("ENABLE_PERSONAS", raising=False)
+    monkeypatch.delenv("ENABLE_DEMO_LOGIN", raising=False)
+    assert not config.personas_enabled() and not config.demo_login_enabled()
+    monkeypatch.setenv("ENABLE_PERSONAS", "1")
+    assert config.personas_enabled()
+
+
+def test_env_file_never_overrides_the_environment(monkeypatch, tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("# comment\nENABLE_DEMO_LOGIN=1\nR5_X_TEST='abc'\n", encoding="utf-8")
+    monkeypatch.setenv("ENABLE_DEMO_LOGIN", "0")
+    monkeypatch.delenv("R5_X_TEST", raising=False)
+    config.load_env_file(env)
+    import os
+
+    assert os.environ["ENABLE_DEMO_LOGIN"] == "0" and os.environ["R5_X_TEST"] == "abc"
+    monkeypatch.delenv("R5_X_TEST")
+
+
+def test_shipped_config_lists_the_hr_sensitive_types_and_designations():
+    cfg = config.persona_settings()
+    assert cfg.hr_sensitive_issue_types == ["IT04", "IT05"]
+    assert cfg.store_designations and all(" " in d or d.isalpha() for d in cfg.store_designations)

@@ -1,0 +1,21 @@
+{
+  "_comment": "Role-based sign-in (ENABLE_PERSONAS). hr_sensitive_issue_types: shown in full only to the HR owner, executives and admins; other roles see a count only. store_designations: who a store manager can assign work to (designations, never personal names).",
+  "session_hours": 8.0,
+  "idle_minutes": 30.0,
+  "max_failed_logins": 5,
+  "failed_window_minutes": 10.0,
+  "lockout_seconds": 60.0,
+  "min_password_chars": 10,
+  "hr_owner_function": "HR",
+  "hr_sensitive_issue_types": ["IT04", "IT05"],
+  "store_designations": [
+    "Shift Supervisor",
+    "Floor Manager",
+    "Fresh Section Lead",
+    "Cashier Lead",
+    "Maintenance Technician",
+    "Inventory Controller",
+    "Customer Service Desk"
+  ],
+  "work_statuses": ["open", "acknowledged", "in progress", "resolved"]
+}
