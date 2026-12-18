@@ -4,8 +4,8 @@ Branch `feat/role-personas`, cut from `main` at `ba9caa7`. This branch is not me
 owner's approval. This file lives in `FULL_CODE/` because the submission layout allows only `README.md`,
 `submission/`, `FULL_CODE/` and `.gitignore` at the top level.
 
-Status: Step 1 (safety net) done. Step 2 (design, `docs/r5/DESIGN.md`) written and waiting for approval.
-Steps 3 to 5 not started.
+Status: Steps 1 to 5 done (2026-12-18). The design was approved with three decisions (section 3). The branch
+is pushed; it is **not merged into `main`**, which waits for the owner's approval.
 
 ## 1. Baseline before any change (`main` at `ba9caa7`, 2026-12-18)
 
@@ -60,7 +60,129 @@ Regional Manager smoke tests (`pytest -m e2e`), all on the unchanged app: 5 pass
 Install for these tests: `pip install -e ".[e2e]"`, then `playwright install chromium`. Run only them with
 `pytest -m e2e`; leave them out with `pytest -m "not e2e"`.
 
-## 3. Steps 3 to 5
+## 3. What was added (Step 3)
 
-Not started. Sections for what was added, files touched (existing versus new), migrations with rollback,
-results against this baseline, demo account usernames and an Unverified section will be filled in then.
+Everything is behind `ENABLE_PERSONAS`, off by default. With it off the dashboard is the one on `main`: same
+16 pages, same navigation, no sign-in (checked in the browser, section 5).
+
+Owner decisions applied: HR-sensitive issues (IT04, IT05) are counted but their text is withheld outside HR,
+executives and admins; demo accounts have one-click sign-in when `ENABLE_DEMO_LOGIN=1`; no personal names,
+only designations (accounts and store assignments).
+
+| Piece | What it does |
+|---|---|
+| Sign-in page | One shared page: six role cards, username and password, demo accounts panel (one-click sign-in when enabled), footer saying feedback is unverified. A wrong password and an unknown username get the same message; 5 failures in 10 minutes lock that username for 60 s. |
+| Sessions | Random token kept in the browser tab; only its SHA-256 is stored. 8 h absolute, 30 min idle. Sign-out, deactivation and role change end sessions. |
+| Passwords | scrypt (n 2^14, r 8, p 1, 16-byte salt), standard library. At least 10 characters. Never stored or logged in plain text. |
+| Access layer (`personas/policy.py`) | Every frame a persona page gets is scoped in Python before rendering: executive and admin all, regional manager own region, store manager own store, function owner own function, call-centre supervisor call-centre tickets only. Names and phone numbers masked in every text. Existing pages receive a scoped context, so they show only the scope. |
+| Page guard (`personas/ui/shell.py`) | Navigation is hidden; the sidebar lists only the role's pages; every page re-checks the role, so a typed address shows "no permission" (logged) and no data. |
+| Executive overview | Five region tiles with trend arrows (icon plus words), critical issues grouped by type with evidence and channels, precision statement, escalation rules (read only). |
+| My store (Store Manager) | Store tiles, issues this week with evidence quotes and status chips, acknowledge, assign to a designation, resolve with a required note; emerging flags for the store. |
+| My work queue (Function Owner) | Region and status chips with counts, work items with evidence count and channels, status change with note, reroute request for a wrongly tagged record. |
+| Reroute requests | Function owners see their own; admins approve or reject. Approval is saved as a label correction in the existing review store, beside the model prediction. |
+| Call-centre desk, Duplicate groups | Call-centre tickets with label correction; duplicate incident groups that include a call-centre ticket, linked as "same incident" (recorded links, nothing deleted or merged). |
+| Admin console, Users and roles, Audit log | Locked-fold model health, review summary, label corrections, recent activity; create users, change role or scope, deactivate; full append-only audit log with event chips and CSV download. Admins also open every existing page except Home and Judge demo, and own the wider-P1 switch (each change logged as a rule change). |
+| First sign-in strip | Three short steps (your scope, your page, how you act), Next and Skip, shown once. |
+| Demo accounts | `scripts/r5/seed_demo_users.py`, or automatically when `ENABLE_DEMO_LOGIN=1`. Scopes come from the store master. Marked demo-only in the database and on screen. |
+
+### Files
+
+Existing files changed (minimal wiring only):
+
+| File | Change |
+|---|---|
+| `src/feedback_engine/r5/product/app.py` | `main()`: 6 lines at the top hand over to the persona shell when `ENABLE_PERSONAS` is on. Nothing else changed. |
+| `pyproject.toml` | Optional `e2e` extra and `e2e` pytest marker (Step 1); persona UI files allowed long lines, like the dashboard UI. |
+| `docs/r5/DESIGN.md` | New persona section (Step 2), updated with the decisions and what was built. |
+
+No existing page, route, function, setting, environment variable or database field was renamed or removed
+(a test pins the 16 page keys). New files: the `src/feedback_engine/r5/personas/` package (`config`, `roles`,
+`auth`, `store`, `policy`, `seed`, `ui/kit`, `ui/login`, `ui/pages`, `ui/shell`), `configs/r5/personas.json`,
+`scripts/r5/seed_demo_users.py`, `.env.example`, `static/icons/phosphor/` (56 icons, MIT), tests
+`tests/r5/test_personas_core.py`, `tests/r5/test_personas_pages.py`, `tests/r5/e2e/` (4 files), and this report.
+
+### Migrations (new SQLite file `<workspace>/personas.sqlite`, git-ignored)
+
+Each migration is recorded in `schema_migrations` and only creates tables (a test checks no migration drops,
+deletes or renames anything). The existing `review.sqlite` is not altered; persona actions that are reviews
+(label corrections, duplicate links) are appended through the existing `ReviewStore` API.
+
+| Version | Creates | Rollback |
+|---|---|---|
+| 1 | `users`, `sessions` | Delete `personas.sqlite` (nothing else reads it), or `DROP TABLE sessions; DROP TABLE users;` |
+| 2 | `audit_log` (+ index) | Delete the file, or `DROP TABLE audit_log;` |
+| 3 | `work_items`, `reroute_requests` (+ index) | Delete the file, or `DROP TABLE work_items; DROP TABLE reroute_requests;` |
+
+Rows the persona screens add to `review.sqlite` (queues `reroute`, `call_centre`, `admin`, and link verdicts
+by the call-centre supervisor) can be removed with `DELETE FROM record_reviews WHERE queue IN ('reroute',
+'call_centre', 'admin');` and by reviewer in `link_reviews`; nothing else depends on them.
+
+### Configuration
+
+| Setting | Where | Default |
+|---|---|---|
+| `ENABLE_PERSONAS` | environment or `FULL_CODE/.env` | off |
+| `ENABLE_DEMO_LOGIN` | environment or `FULL_CODE/.env` | off |
+| `R5_DEMO_PASSWORD` | environment or `FULL_CODE/.env` (git-ignored) | empty: random passwords, one-click only |
+| Session lengths, lock-out, HR-sensitive types, designations, statuses | `configs/r5/personas.json` | as listed there |
+
+No secret is in the code or in git; `.env.example` documents the variables.
+
+## 4. Demo accounts (usernames only; demo data only)
+
+| Username | Designation | Scope |
+|---|---|---|
+| `vp.retail` | VP Retail | all regions |
+| `rm.central` | Regional Manager, Central | region Central |
+| `sm.st-b1hrp` | Store Manager, Saffron Hyper Vijay Nagar | store ST-B1HRP |
+| `fo.store-ops`, `fo.supply-chain`, `fo.merchandising`, `fo.digital`, `fo.hr` | Function Owner, (function) | that function |
+| `cc.supervisor` | Call-Centre Supervisor | call-centre tickets |
+| `admin.analyst` | Admin / Data Analyst | all |
+
+The region and store are the first in sorted order in the store master, so they follow the data.
+
+## 5. Verification against the baseline (Step 4)
+
+| Check | Baseline (`main`) | Branch | Note |
+|---|---|---|---|
+| Lint (ruff check) | all passed | all passed | |
+| Format (ruff format --check) | 86 files formatted | 106 files formatted | 20 new files |
+| Compile | ok | ok | |
+| Import | 16 pages | 16 pages, persona shell imports | |
+| Full test suite | 274 passed | **368 passed, 0 failed, 0 skipped** (9 min 12 s) | +20 core, +37 page renders, +37 browser |
+| Headless launch, flag off | health 200 | health 200 | browser tests start it on a free port |
+| Headless launch, flag on | n/a | health 200 | running for the owner on port 8600 |
+| Official outputs | | unchanged | no diff in `submission/`, `reference/`, `detect.py`, `experiments/` against `ba9caa7` |
+
+Browser tests (`pytest -m e2e`, Chromium, 37 tests, all pass):
+
+- Flag off: the 5 Regional Manager smoke tests from Step 1 still pass; no sign-in; 16 navigation links; persona
+  addresses show nothing.
+- Flag on: the sign-in page shows six role cards and ten demo accounts with nothing to navigate to; each of the
+  seven demo personas tried lands on its own page and the sidebar lists exactly its pages; typed addresses
+  outside the role (store manager to Users and Regional brief, call-centre to My store, function owner to Audit
+  log, executive to Users) show "no permission" and no data table; the regional manager's region list holds
+  only their region and the PDF downloads; a store manager acknowledges an issue and the status count
+  changes; keyboard-only sign-in (Tab, type, Enter) and sign-out; a wrong password gets the generic message;
+  the admin sees sign-ins and failures in the audit log.
+- axe-core: no serious or critical violation on the sign-in page and five landing pages, at 1440x900 and
+  390x844, and the main area never overflows the screen (12 runs). The persona sidebar does not have the
+  pre-existing sidebar issues from section 1, because it uses page links without the grouped navigation.
+
+## 6. Unverified and known limits
+
+- **Not tested by a person.** All checks above are automated; nobody has used the persona screens on a real
+  screen reader or a phone.
+- **Sessions live in the browser tab.** Reloading the page signs the person out (Streamlit keeps no cookie).
+  Expiry and idle limits are enforced on the server side for the open tab.
+- **Single process, local SQLite.** Fine for a demo; concurrent editing by many people is not tested.
+- **One-click demo sign-in** must stay off anywhere but a local demo; it skips the password by design.
+- **Regional Manager and Executive pages are narrower than the design proposed** (DESIGN.md explains): the
+  other operations pages read chain-wide data that the access layer cannot scope without editing them.
+- **Function-owner scope** uses the predicted owner function; a mispredicted record goes to the wrong owner
+  until a reroute is approved.
+- **Store scope** uses the display attribution of each record; records with no attributed store are seen by
+  executives, admins, function owners and (for call-centre tickets) the call-centre supervisor only.
+- **Customer text is shown verbatim** (after masking), so quotes may contain the customers' own emojis.
+- **Pre-existing axe findings** on the flag-off app (section 1) are unchanged and not fixed.
+- **The submission zip** in `dist/` does not contain any of this work and was not rebuilt.

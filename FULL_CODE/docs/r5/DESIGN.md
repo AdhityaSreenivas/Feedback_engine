@@ -85,7 +85,7 @@ and the illustration as a still frame. Below 1100 px the two columns stack. Code
 `FULL_CODE/assets/logo.svg` (wordmark) and `logo_mark.svg` (26 px mark): a dark rounded square with three text
 lines and one accent dot, with the wordmark "Feedback Engine", readable at favicon size.
 
-## Role-based login and persona dashboards (proposal, waiting for approval)
+## Role-based login and persona dashboards (approved and built, 2026-12-18)
 
 Everything in this section is behind `ENABLE_PERSONAS` (off by default). With it off, the app is exactly as
 above: same 16 pages, same navigation, no login. Status of the work and the baseline: `FULL_CODE/REPORT.md`.
@@ -113,9 +113,10 @@ Stripe-style structure, top to bottom:
    Choosing a card preselects the role and focuses the username field; it never grants anything on its own.
 3. Sign-in form: username, password, "Sign in". Errors are specific but never say whether the username exists.
    After 5 failed attempts for a username, a 60 s cool-down (logged).
-4. Demo accounts panel (for judges): a table of the demo usernames, their role and scope, marked
-   "Demo data only". Each row has a "Use this account" button that fills the username. Passwords are not in
-   git: the seed script sets them from `R5_DEMO_PASSWORD` in a local `.env` (see `.env.example`).
+4. Demo accounts panel (for judges): the demo accounts by designation, role and scope, marked "Demo data
+   only". With `ENABLE_DEMO_LOGIN=1` each row has a one-click "Sign in" button; otherwise "Use this username"
+   fills the username. Passwords are not in git: the seed script sets them from `R5_DEMO_PASSWORD` in a local
+   `.env` (see `.env.example`); without one the accounts get random passwords and only one-click works.
 5. Footer: "Feedback shown here is unverified customer and staff feedback until a person reviews it."
 
 After sign-in each persona lands on its own dashboard (table below). A first login shows a three-step
@@ -127,12 +128,12 @@ Sign out is in the sidebar footer, with the user's name, role and scope.
 
 | Persona | Lands on | Sidebar (only these pages) |
 |---|---|---|
-| Executive (VP Retail) | Executive overview: five region tiles with trend arrows, critical issues across regions, precision statement, escalation rules (read only) | Executive overview, Regional brief (any region), Emerging issues, Safety review queue (read only), Issue taxonomy, Model credibility |
-| Regional Manager (existing) | Regional brief, locked to their region | Regional brief, Emerging issues, Safety review queue, Team action queues, Incident explorer, Store network; all scoped to their region |
+| Executive (VP Retail) | Executive overview: five region tiles with trend arrows, critical issues across regions, precision statement, escalation rules (read only) | Executive overview, Regional brief (any region), Emerging issues, Issue taxonomy, Model credibility, Model & evaluation lab |
+| Regional Manager (existing) | Regional brief, locked to their region | Regional brief, Issue taxonomy; scoped to their region |
 | Store Manager | My store: issues this week, evidence quotes, emerging flags, an action list | My store, Issue taxonomy |
 | Function Owner (one of Store Ops, Supply Chain, Merchandising, Digital, HR) | My work queue: issues routed to the function, all regions | My work queue, Reroute requests (own), Issue taxonomy |
 | Call-Centre Supervisor | Call-centre desk: call-centre-ticket records, duplicate incident groups | Call-centre desk, Duplicate groups, Issue taxonomy |
-| Admin / Data Analyst | Admin console: model health, label corrections, reroute requests to decide, flag audit log, users and roles | Admin console, every existing page, Users and roles, Audit log |
+| Admin / Data Analyst | Admin console: model health, label corrections, recent activity | Admin console, Users and roles, Audit log, Reroute requests, every existing page except Home and Judge demo |
 
 The existing pages are reused as they are; scoping happens in the data they receive, not in their code.
 
@@ -146,7 +147,7 @@ checks the policy again, so a typed URL shows the no-permission state, never the
 |---|---|---|---|
 | Executive | all regions, all stores, all channels | yes | read; download briefs |
 | Regional Manager | own region | count only, no text | existing review actions in own region |
-| Store Manager | own store | count only, no text | acknowledge, assign (to a named person in the store, free text), resolve with a note |
+| Store Manager | own store | count only, no text | acknowledge, assign (to a designation from `personas.json`, never a personal name), resolve with a note |
 | Function Owner | issues whose owner function is theirs, all regions | yes for the HR owner, otherwise not routed to them | change status (open, in progress, resolved), note, request a reroute of a wrong issue tag |
 | Call-Centre Supervisor | channel `call_centre_ticket` only, all regions | count only, no text | link duplicates (recorded as "same incident" links, never deleting a record), correct a label |
 | Admin / Data Analyst | all | yes | correct labels, decide reroute requests, view the audit log, create users, change roles, deactivate users |
@@ -182,10 +183,15 @@ current queues see them.
 | `reroute_requests` | record, current tag, proposed tag, reason, requester, decision, decider | same |
 | `audit_log` | time, username, role, event (login, login failed, logout, status change, label correction, reroute, duplicate link, role change, rule change), target, details | same |
 
-### Open questions for the owner
+### Decisions (owner, 2026-12-18) and changes made while building
 
-1. HR-sensitive rule: for the Regional and Store Manager, "count only, no text" (above), or hide IT04 and IT05
-   from their views entirely?
-2. Demo accounts: fill the username only (above), or also allow a one-click demo sign-in when a local
-   `ENABLE_DEMO_LOGIN=1` is set?
-3. Store Manager "assign": free-text assignee within the store (above), or a list of seeded staff accounts?
+- HR-sensitive issues for Regional and Store Managers (and every other role outside HR, executives and admins):
+  counted, text withheld.
+- Demo accounts: one-click sign-in, only when `ENABLE_DEMO_LOGIN=1` is set locally.
+- No personal names anywhere: accounts are named by designation, and store work is assigned to designations.
+- The Regional Manager gets the existing Regional brief (locked to their region) and the taxonomy, not the other
+  operations pages: those pages read chain-wide parts of the view-model that the access layer cannot scope
+  without changing their code, which this work does not touch. The Executive likewise gets no Safety review
+  queue (it has review actions); critical items are on the Executive overview instead.
+- Loading states use Streamlit's own spinners ("Building the weekly view") rather than skeleton rows.
+- A session lives in the browser tab: reloading the page signs the person out (Streamlit keeps no cookie).
