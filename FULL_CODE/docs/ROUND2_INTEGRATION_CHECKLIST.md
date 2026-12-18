@@ -1,5 +1,11 @@
 # Organiser Round 2 Data Integration Checklist (`RT-05`)
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 This checklist maps every external artifact expected when the Round 2 dataset, store master, taxonomy, annotations, and evaluation script are released, verifying how to plug them into **Feedback Engine** via configuration and validated ingestion without rewriting frozen Level 1 pipeline math.
 
 ---

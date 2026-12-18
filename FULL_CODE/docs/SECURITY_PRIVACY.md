@@ -1,5 +1,11 @@
 # Feedback Engine — Security, Privacy & Data Integrity Posture
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 This document describes the defensive security architecture, trust boundaries, data handling rules, safeguards, and known residual risks of the **Voice-of-Store Engine** (`Feedback_engine`).
 
 > **Scope Statement:** This document describes technical safeguards verified by code inspection and automated regression tests on this repository. It does **not** claim formal security certification, SOC 2 / ISO 27001 accreditation, or GDPR/DPDP legal compliance.

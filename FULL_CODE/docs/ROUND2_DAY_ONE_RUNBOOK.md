@@ -1,5 +1,11 @@
 # Feedback Engine — Round 2 Day-1 Organiser Integration Runbook
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 > **Status at publication**: The official RT-05 40,000-record dataset, authoritative store master, final issue taxonomy, human-reviewed ground-truth labels, and official `evaluate.py` evaluation script remain **unreleased** (`NOT EVALUATED — NO VALID RT-05 LABELS`).  
 > Do **not** fabricate substitute data, invent organiser schemas or metric scores, or commit external/real feedback files to Git.
 

@@ -1,5 +1,11 @@
 # Voice-of-Store Engine — Dashboard User Guide
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 The Feedback Engine dashboard provides an operational control room over the frozen Level 1 pipeline (`src/feedback_engine/`). It surfaces safety policy reviews, statistically calibrated store-category spikes, functional work queues, source-level provenance drill-down, exposure-normalized store comparisons, and ReportLab 1-page PDF regional briefs.
 
 > **Synthetic vs. Real Data Distinction:** When running in **Demo Mode** (or evaluating dev fixtures), every view displays an explicit **`SYNTHETIC DEMONSTRATION DATA (SYNTHETIC_DEV_ONLY)`** notice. Demo records do not represent real stores, real customers, or organiser Round 2 RT-05 evaluation performance. Unreleased Round 2 operational accuracy is **not** claimed.

@@ -1,5 +1,11 @@
 # Quality Gate 1 — Policy Guardrail v2 Independent Validation Report
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 - **Repository & Audited Branch:** `/Feedback_engine`, branch `pre-round2-quality-gates` (created cleanly from verified `origin/pre-round2-quality` @ `8f420b3`, leaving `main` unmodified at `8f420b3`)
 - **Evaluated Implementation:** [`src/feedback_engine/policy/guardrail.py`](../../src/feedback_engine/policy/guardrail.py) & [`configs/safety_lexicons.yaml`](../../configs/safety_lexicons.yaml) (held strictly **unmodified** during Quality Gate 1 so no threshold or keyword tuning contaminates the audit)
 - **Audit Date:** `2026-12-06`

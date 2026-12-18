@@ -356,7 +356,7 @@ Sources: `phase3/score_public.json`, `phase3/EX1_DIAGNOSTIC.md`.
     linked as probable or exact. 76.3% of probable or exact links touching injected records were true copy
     pairs.
 
-## 10. Compliance with the organiser rules (verified by tests)
+## 10. Compliance with the organiser rules (verified by tests, except the last item)
 
 - **Causality (as-of):**
   - A feedback file cut at the Sunday gives identical flags.
@@ -374,7 +374,8 @@ Sources: `phase3/score_public.json`, `phase3/EX1_DIAGNOSTIC.md`.
   - 0 mismatches in 150,170 (record, store) pairs on the real data, and 150,148 on a disguised copy.
   - 0 mismatches on the baseline's 66 flags.
   - The same accept/reject decision as the evaluator on 24 file fixtures.
-- **Organiser files untouched:** `evaluate.py` and `baseline.py` match their SHA-256 manifest.
+- **Organiser files untouched:** `evaluate.py` and `baseline/baseline.py` match their SHA-256 manifest.
+  This was checked with `shasum -a 256 -c SHA256SUMS.txt` on 2026-12-18. No automated test covers it.
 
 ## 11. Test results (verified, 2026-12-18)
 

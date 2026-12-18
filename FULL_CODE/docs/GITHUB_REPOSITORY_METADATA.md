@@ -1,5 +1,11 @@
 # GitHub Repository Metadata & Social Preview Guide
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 > **Status:** Repository **About Description** and **9 Topics** below are applied live on GitHub (`AdhityaSreenivas/Feedback_engine`). Social Preview image upload (`docs/assets/social_preview.png`) is managed in GitHub Web UI **Settings → General → Social preview**.
 
 ---

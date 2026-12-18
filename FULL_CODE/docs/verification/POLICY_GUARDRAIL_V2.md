@@ -1,5 +1,11 @@
 # Policy Guardrail v2: Context, Ambiguity & Multilingual Engineering Report
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 > **Provenance & Validation Disclaimer:**
 > All challenge suites evaluated below are synthetic test sets (`SYNTHETIC_DEV_ONLY` for regression/development and `SYNTHETIC_CANDIDATE_UNREVIEWED_NO_HUMAN_GROUND_TRUTH` for the unseen candidate set). Real-world accuracy and native-script recall on unseen organiser RT-05 data remain **`NOT EVALUATED — NO VALID RT-05 LABELS`** until human-reviewed Round 2 data arrives.
 

@@ -421,9 +421,11 @@ folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
 
 ## 11. Further documentation
 
+- [FULL_CODE/docs/r5/PROJECT_REPORT.md](FULL_CODE/docs/r5/PROJECT_REPORT.md): the complete project report: tech stack, phase log, accuracy, detector results, tests and limitations, every number labelled
+- [FULL_CODE/AGENTS.md](FULL_CODE/AGENTS.md): a short map of the repository and its rules for AI agents and automated reviewers
 - [FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md): audit findings and the full build plan
 - [FULL_CODE/docs/r5/MODEL_CARD.md](FULL_CODE/docs/r5/MODEL_CARD.md): classifier and detector model card
 - [FULL_CODE/docs/r5/DEMO_SCRIPT.md](FULL_CODE/docs/r5/DEMO_SCRIPT.md) and [JUDGE_QA.md](FULL_CODE/docs/r5/JUDGE_QA.md): demo walk-through and judge Q&A
 - [FULL_CODE/docs/r5/ONSITE_PLAYBOOK.md](FULL_CODE/docs/r5/ONSITE_PLAYBOOK.md): which file to edit for each likely on-site change, and how to rebuild
 - [FULL_CODE/reference/r5_pack/PACK_README.md](FULL_CODE/reference/r5_pack/PACK_README.md): the organiser's challenge description
-- [FULL_CODE/README.md](FULL_CODE/README.md): the pre-R5 Feedback Engine system
+- [FULL_CODE/README.md](FULL_CODE/README.md) and the documents in `FULL_CODE/docs/` outside `docs/r5/`: the pre-R5 Feedback Engine system (legacy; each is marked as such)

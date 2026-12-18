@@ -1,5 +1,11 @@
 # Post-Build Validation Sprint Report
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 - **Branch & Audit Scope:** Branch `validation-sprint-post-build` created cleanly from verified `main` (`7ee11c1`). **`main` remains unmodified at `7ee11c1`** pending final branch review and explicit merge approval.
 - **Workstream Commit Map (Strictly Linear atop `7ee11c1`):**
   1. **Workstream 1 — Policy Guardrail Review Preparation:** `dfb5da2` (`feat(validation): prepare two-reviewer blinded guardrail packet and human-eval CLI`)

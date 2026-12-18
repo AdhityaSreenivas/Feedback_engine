@@ -1,5 +1,11 @@
 # Feedback Engine — Reproducible Setup & End-to-End Demonstration Guide
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../README.md) and the
+> [project report](r5/PROJECT_REPORT.md).
+
 > **Provenance Notice (`SYNTHETIC_DEMO_ONLY`):** All built-in demo fixtures and generated `outputs/demo/` artifacts are synthetic and tagged `SYNTHETIC_DEMO_ONLY`. They verify end-to-end engineering behaviour, safety gates, exposure adjustment, deduplication, statistical detection, routing, and ReportLab PDF export, and **must not** be interpreted as organiser Round 2 (`RT-05`) ground truth or real-world classifier accuracy.
 
 ---

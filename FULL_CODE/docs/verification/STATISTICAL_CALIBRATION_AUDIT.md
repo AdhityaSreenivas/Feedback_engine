@@ -1,5 +1,11 @@
 # QUALITY GATE 2 — Statistical Calibration and Overdispersion Audit
 
+> **Legacy document (pre-R5).** This describes the Feedback Engine as it was before the RT-05
+> organiser data was released: synthetic demonstration data and an older schema. Statements about
+> data or labels not yet released, "NOT EVALUATED" results, test counts and branch state are out of
+> date. For the RT-05 submission, see the [root README](../../../README.md) and the
+> [project report](../r5/PROJECT_REPORT.md).
+
 > **Gate Verdict:** **`CONDITIONAL PASS`** — Zero implementation defects were found in the frozen Level 1 Stage 5 statistical code, and all **well-specified Gamma–Poisson** global-null and mixed-alternative regimes strictly control `FDR` and `FWER` below the configured production threshold (`q_BY <= 0.05`). Calibration is **conditional on conditional-Poisson daily dispersion**: extra-Poisson day-to-day count overdispersion breaks nominal guarantees in both `NegBin` rolling burst and `Poisson` LLR-CUSUM detectors (even under an exact Oracle rate), inflating `NB2 phi = 2.0` null FWER to `0.0560–0.0780` at moderate rates (`0.15/day`) and `0.7550` at high rates (`1.0/day`), and breaking even mixed-alternative `BY` FDR (`0.1527–0.2258`) under uniform `Linear-VMR >= 1.5`.
 >
 > **Provenance Notice:** All `39` full-family simulation scenarios (`25,700` datasets), `17` direct marginal/Oracle diagnostics (`136,000` single-hypothesis draws), and `120` one-year (`3,120`-horizon) repeated-testing simulations (`22,459,501,996` total Monte Carlo trajectories; `4,716.09s` wall time) are **`SYNTHETIC_DEV_ONLY`** parametric evaluations executed cleanly via [`scripts/run_statistical_calibration_audit.py`](../../scripts/run_statistical_calibration_audit.py). Real organiser `RT-05` daily arrival dispersion remains **`NOT EVALUATED ON REAL RT-05 DATA`**.
