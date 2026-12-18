@@ -88,7 +88,8 @@ def main() -> int:
         "--flags", str(SUB / "R5_emerging_flags.csv"), "--incidents", str(data / "emerging_incidents_train.csv"),
         "--feedback", str(data / "feedback.csv"), "--stores", str(data / "store_master.csv"),
     ]  # fmt: skip
-    res = subprocess.run(ev_cmd, capture_output=True, text=True, cwd=ROOT)
+    with tempfile.TemporaryDirectory() as work:  # the evaluator writes score.json into its working folder
+        res = subprocess.run(ev_cmd, capture_output=True, text=True, cwd=work)
     line = next((x for x in res.stdout.splitlines() if "primary" in x.lower()), res.stdout.strip()[-120:])
     report(res.returncode == 0, "organiser evaluate.py (public labels, in-sample)", line.strip())
 
