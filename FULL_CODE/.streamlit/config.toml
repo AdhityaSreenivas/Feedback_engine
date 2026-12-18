@@ -1,5 +1,21 @@
+# RT-05 dashboard settings (Streamlit reads this folder next to r5_app.py).
+[theme]
+base = "light"
+primaryColor = "#c2410c"
+backgroundColor = "#f7f6f3"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1c1b19"
+font = "sans serif"
+
 [browser]
 gatherUsageStats = false
 
 [client]
 showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[server]
+# matches max_file_mb / max_zip_mb in FULL_CODE/configs/r5/lab.json
+maxUploadSize = 50
+# serves FULL_CODE/static/ (bundled IBM Plex fonts, SIL OFL 1.1) at /app/static/
+enableStaticServing = true
