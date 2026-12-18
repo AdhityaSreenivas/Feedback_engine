@@ -52,8 +52,11 @@ def main() -> int:
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     flags.to_csv(a.out, index=False)
     Path(a.log).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.log).write_text(json.dumps({"command": template, "weeks": log,
-                                       "max_seconds": max(x["seconds_wall"] for x in log)}, indent=2) + "\n", encoding="utf-8")
+    Path(a.log).write_text(
+        json.dumps({"command": template, "weeks": log, "max_seconds": max(x["seconds_wall"] for x in log)}, indent=2)
+        + "\n",
+        encoding="utf-8",
+    )
     print(f"wrote {a.out} ({len(flags)} flags)")
     return 0
 

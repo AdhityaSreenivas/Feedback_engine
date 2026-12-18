@@ -45,5 +45,8 @@ def test_committed_predictions_reproduce_byte_for_byte(committed, r5_data_dir, t
     pred = R5Classifier(Taxonomy.from_frame(b.taxonomy), cfg).fit(lab).predict(fb)
     out = tmp_path / "R5_predictions.csv"
     pred[["feedback_id", "issue_type_id", "severity", "actionable"]].to_csv(out, index=False)
-    digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
+
+    def digest(p):
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+
     assert digest(out) == digest(committed)

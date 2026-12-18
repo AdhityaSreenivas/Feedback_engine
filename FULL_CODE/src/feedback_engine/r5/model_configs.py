@@ -29,8 +29,10 @@ CHALLENGERS: dict[str, HeadConfig] = {
     ]
 }
 
+
 # Field changes each challenger makes relative to BASE (used to build a combined config).
 def diff_from_base(cfg: HeadConfig) -> dict:
+    """The settings in which ``cfg`` differs from the base configuration."""
     b, c = BASE.to_dict(), cfg.to_dict()
     return {k: v for k, v in c.items() if k != "name" and b[k] != v}
 
@@ -41,8 +43,8 @@ ALL = {BASE.name: BASE, **CHALLENGERS}
 # The configuration selected on the development folds (experiments/r5/phase2/dev_summary.json).
 # Pinned here so runtime code (the weekly detector) never reads experiment files; a test checks they match.
 SELECTED = HeadConfig(
-    name='combined[act_threshold=0.4+issue_C=30.0+issue_model=ensemble+sev_C=16.0+sev_balanced=True+sev_use_issue=False]',
-    issue_model='ensemble',
+    name="combined[act_threshold=0.4+issue_C=30.0+issue_model=ensemble+sev_C=16.0+sev_balanced=True+sev_use_issue=False]",
+    issue_model="ensemble",
     issue_C=30.0,
     sev_C=16.0,
     sev_balanced=True,

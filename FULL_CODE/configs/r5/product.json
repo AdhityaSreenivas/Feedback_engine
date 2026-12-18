@@ -1,0 +1,15 @@
+{
+  "_comment": "RT-05 brief and queue settings (see docs/r5/ONSITE_PLAYBOOK.md). These equal the code defaults until edited.",
+  "severity_weights": {
+    "low": 1.0,
+    "medium": 2.0,
+    "high": 4.0,
+    "critical": 8.0
+  },
+  "trend_up": 0.2,
+  "trend_down": 0.2,
+  "top_n": 5,
+  "quotes_per_issue": 2,
+  "quote_chars": 150,
+  "safety_review_target": "same day"
+}

@@ -55,11 +55,11 @@ def main() -> int:
 
     full = R5Classifier(tax, SELECTED).fit(train)
     pa = full.predict(fb)
-    conf = dict(zip(pa["feedback_id"], pa["issue_confidence"]))
-    truth = dict(zip(lab["feedback_id"], lab["issue_type_id"]))
+    conf = dict(zip(pa["feedback_id"], pa["issue_confidence"], strict=False))
+    truth = dict(zip(lab["feedback_id"], lab["issue_type_id"], strict=False))
     flags = pd.read_csv(ROOT / "submission" / "R5_emerging_flags.csv", dtype=str, keep_default_na=False)
     cal = b.calendar
-    half = dict(zip(cal["week_start"].dt.strftime("%Y-%m-%d"), cal["labelled_period"]))
+    half = dict(zip(cal["week_start"].dt.strftime("%Y-%m-%d"), cal["labelled_period"], strict=False))
 
     probs, n_lab_cited = [], []
     for f in flags.itertuples():
@@ -85,9 +85,11 @@ def main() -> int:
         "oof_precision_by_confidence_band": prec_tbl,
         "expected_valid_fraction": {h: round(float(g["p_valid"].mean()), 4) for h, g in flags.groupby("half")},
         "flags_with_p_valid_below_0.9": int((flags["p_valid"] < 0.9).sum()),
-        "n_flags": int(len(flags)),
+        "n_flags": len(flags),
         "mean_cited_records": round(float(flags["evidence_feedback_ids"].str.count(";").add(1).mean()), 2),
-        "share_of_cited_records_labelled": round(float(np.sum(n_lab_cited) / flags["evidence_feedback_ids"].str.count(";").add(1).sum()), 4),
+        "share_of_cited_records_labelled": round(
+            float(np.sum(n_lab_cited) / flags["evidence_feedback_ids"].str.count(";").add(1).sum()), 4
+        ),
     }
     p = ROOT / "FULL_CODE" / "experiments" / "r5" / "phase3" / "evidence_oof.json"
     p.write_text(json.dumps(out, indent=2) + "\n")

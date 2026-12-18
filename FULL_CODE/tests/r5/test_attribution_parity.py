@@ -53,7 +53,9 @@ def _parity_on(folder, evaluator) -> tuple[int, int, int]:
     rng = random.Random(0)
 
     pairs = mismatches = 0
-    for fid, sid, text, cands in zip(b.feedback["feedback_id"], b.feedback["store_id"], b.feedback["text"], candidates):
+    for fid, sid, text, cands in zip(
+        b.feedback["feedback_id"], b.feedback["store_id"], b.feedback["text"], candidates, strict=False
+    ):
         targets = set(cands)
         if sid:
             targets.add(sid)
@@ -65,7 +67,7 @@ def _parity_on(folder, evaluator) -> tuple[int, int, int]:
 
     # Candidate sets must equal the evaluator's verdict over every store, for every row.
     cand_mismatch = 0
-    for fid, cands in zip(b.feedback["feedback_id"], candidates):
+    for fid, cands in zip(b.feedback["feedback_id"], candidates, strict=False):
         expected = [s for s in all_stores if ev.belongs(fid, s)]
         if sorted(cands) != expected:
             cand_mismatch += 1
@@ -111,7 +113,9 @@ def test_disguised_copy_attribution_matches_original_after_unmapping(r5_data_dir
     oc = orig.feedback.set_index("feedback_id")["created_at"]
     dc = disg.feedback.set_index(disg.feedback["feedback_id"].map(fun))["created_at"].loc[oc.index]
     assert ((dc - oc) == disguised_copy.shift).all()
-    assert (week_index_from_calendar(oc, orig.calendar).to_numpy() == week_index_from_calendar(dc, disg.calendar).to_numpy()).all()
+    assert (
+        week_index_from_calendar(oc, orig.calendar).to_numpy() == week_index_from_calendar(dc, disg.calendar).to_numpy()
+    ).all()
 
 
 # ------------------------------- synthetic edge cases ---------------------------------------------

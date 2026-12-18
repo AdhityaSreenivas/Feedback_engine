@@ -37,7 +37,12 @@ OUT = FULL_CODE / "experiments" / "r5" / "phase2"
 
 
 def env() -> dict:
-    return {"python": platform.python_version(), "pandas": pd.__version__, "numpy": np.__version__, "sklearn": sklearn.__version__}
+    return {
+        "python": platform.python_version(),
+        "pandas": pd.__version__,
+        "numpy": np.__version__,
+        "sklearn": sklearn.__version__,
+    }
 
 
 def composite(r: dict) -> float:
@@ -110,7 +115,15 @@ def run_locked(feedback: Path) -> None:
     b = load_bundle(feedback)
     fb, lab = prepare(b)
     r = run_fold(b, fb, lab, cfg, locked_fold(b))
-    write_json(out, {"config": cfg.to_dict(), "env": env(), "note": "run once on the dev-selected configuration; nothing tuned after", "result": r})
+    write_json(
+        out,
+        {
+            "config": cfg.to_dict(),
+            "env": env(),
+            "note": "run once on the dev-selected configuration; nothing tuned after",
+            "result": r,
+        },
+    )
     print(json.dumps(r["official"], indent=2))
 
 
@@ -138,12 +151,17 @@ def run_final(feedback: Path, submission_dir: Path) -> None:
         truth = ev.load_truth(b.data_dir / "feedback_labels_train.csv")
         res = ev.score(p, truth, fl, None)
     payload = {
-        "label": "IN-SAMPLE: model trained on all 3,000 public labels and scored on those same labels. Not an estimate of hidden-split performance.",
+        "label": (
+            "IN-SAMPLE: model trained on all 3,000 public labels and scored on "
+            "those same labels. Not an estimate of hidden-split performance."
+        ),
         "config": cfg.to_dict(),
         "env": env(),
         "evaluator": str(REFERENCE_EVALUATE.relative_to(FULL_CODE)),
-        "flags_used_for_scoring": "header-only temporary file (no detector yet); lead score is therefore not meaningful",
-        "n_predictions": int(len(validated)),
+        "flags_used_for_scoring": (
+            "header-only temporary file (no detector yet); lead score is therefore not meaningful"
+        ),
+        "n_predictions": len(validated),
         "prediction_mix": {
             "issue_type_top10": out["issue_type_id"].value_counts().head(10).to_dict(),
             "severity": out["severity"].value_counts().to_dict(),
@@ -151,7 +169,16 @@ def run_final(feedback: Path, submission_dir: Path) -> None:
             "exact_text_propagated": int(pred["exact_text_propagated"].sum()),
         },
         "chain_level_types_learned": sorted(model.chain_level_types),
-        "official_in_sample": {k: res[k] for k in ("issue_type_macro_f1", "severity_weighted_f1", "actionable_f1", "classification_score", "precision_statement")},
+        "official_in_sample": {
+            k: res[k]
+            for k in (
+                "issue_type_macro_f1",
+                "severity_weighted_f1",
+                "actionable_f1",
+                "classification_score",
+                "precision_statement",
+            )
+        },
     }
     write_json(OUT / "final_in_sample.json", payload)
     print(json.dumps(payload["official_in_sample"], indent=2))
@@ -163,8 +190,11 @@ def main() -> None:
     ap.add_argument("--feedback", default=str(FULL_CODE.parent / "data" / "feedback.csv"))
     ap.add_argument("--submission-dir", default=str(FULL_CODE.parent / "submission"))
     a = ap.parse_args()
-    {"dev": lambda: run_dev(Path(a.feedback)), "locked": lambda: run_locked(Path(a.feedback)),
-     "final": lambda: run_final(Path(a.feedback), Path(a.submission_dir))}[a.step]()
+    {
+        "dev": lambda: run_dev(Path(a.feedback)),
+        "locked": lambda: run_locked(Path(a.feedback)),
+        "final": lambda: run_final(Path(a.feedback), Path(a.submission_dir)),
+    }[a.step]()
 
 
 if __name__ == "__main__":

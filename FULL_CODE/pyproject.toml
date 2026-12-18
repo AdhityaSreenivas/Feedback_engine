@@ -56,6 +56,7 @@ level2 = [
 dev = [
     "pytest>=8.0.0",
     "pytest-cov>=5.0.0",
+    "ruff>=0.6",
 ]
 
 [project.urls]
@@ -71,3 +72,18 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra -v"
+
+[tool.ruff]
+# Applied to the RT-05 code (src/feedback_engine/r5, detect.py, r5_app.py, scripts/r5, tests/r5); see the README.
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # ambiguous unicode in user-facing text and comments is intended
+
+[tool.ruff.lint.per-file-ignores]
+# These entry points put FULL_CODE/src on sys.path before importing the package, by design.
+"scripts/r5/*" = ["E402"]
+"tests/r5/conftest.py" = ["E402"]
+"detect.py" = ["E402"]

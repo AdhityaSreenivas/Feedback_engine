@@ -79,9 +79,19 @@ def main() -> int:
         if a.weeks == "scored":
             cal = cal[cal["labelled_period"] == "test"]
         # The detector must import the unzipped code, never the copy installed in this interpreter's environment.
-        probe = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, 'FULL_CODE/src'); "
-                                "import feedback_engine; print(feedback_engine.__file__)"],
-                               cwd=root, env=env, capture_output=True, text=True, check=True)
+        probe = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys; sys.path.insert(0, 'FULL_CODE/src'); "
+                "import feedback_engine; print(feedback_engine.__file__)",
+            ],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         report["imported_from_zip"] = Path(probe.stdout.strip()).resolve().is_relative_to(root.resolve())
         assert report["imported_from_zip"], probe.stdout
         frames, weeks = [], []
@@ -114,16 +124,45 @@ def main() -> int:
 
         score = Path(tmp) / "score.json"
         ev = subprocess.run(
-            [sys.executable, "FULL_CODE/reference/r5_pack/evaluate.py", "--submission", "submission/R5_predictions.csv",
-             "--truth", "data/feedback_labels_train.csv", "--flags", str(rebuilt_path),
-             "--incidents", "data/emerging_incidents_train.csv", "--feedback", "data/feedback.csv",
-             "--stores", "data/store_master.csv", "--out", str(score)],
-            cwd=root, env=env, capture_output=True, text=True)
+            [
+                sys.executable,
+                "FULL_CODE/reference/r5_pack/evaluate.py",
+                "--submission",
+                "submission/R5_predictions.csv",
+                "--truth",
+                "data/feedback_labels_train.csv",
+                "--flags",
+                str(rebuilt_path),
+                "--incidents",
+                "data/emerging_incidents_train.csv",
+                "--feedback",
+                "data/feedback.csv",
+                "--stores",
+                "data/store_master.csv",
+                "--out",
+                str(score),
+            ],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
         report["evaluator_exit_code"] = ev.returncode
         if ev.returncode == 0:
             s = json.loads(score.read_text())
-            report["evaluator"] = {k: s.get(k) for k in ("primary_score", "classification_score", "lead_score", "n_flags",
-                                                       "n_flags_valid", "n_flags_rejected", "avg_flags_per_week", "flood_factor")}
+            report["evaluator"] = {
+                k: s.get(k)
+                for k in (
+                    "primary_score",
+                    "classification_score",
+                    "lead_score",
+                    "n_flags",
+                    "n_flags_valid",
+                    "n_flags_rejected",
+                    "avg_flags_per_week",
+                    "flood_factor",
+                )
+            }
         else:
             report["evaluator_stderr"] = ev.stderr[-2000:]
     out = zpath.with_suffix(".rehearsal.json")

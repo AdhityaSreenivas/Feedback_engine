@@ -54,24 +54,37 @@ class TextFeaturizer:
     _char: TfidfVectorizer | None = field(default=None, init=False, repr=False)
     _channels: list[str] = field(default_factory=list, init=False, repr=False)
 
-    def fit(self, feedback: pd.DataFrame) -> "TextFeaturizer":
+    def fit(self, feedback: pd.DataFrame) -> TextFeaturizer:
         views = text_views(feedback, self.use_customer_turns)
         self._word = TfidfVectorizer(
-            analyzer="word", ngram_range=(1, 2), min_df=self.min_df, max_features=self.word_max_features,
-            sublinear_tf=True, token_pattern=r"(?u)\b\w+\b",
+            analyzer="word",
+            ngram_range=(1, 2),
+            min_df=self.min_df,
+            max_features=self.word_max_features,
+            sublinear_tf=True,
+            token_pattern=r"(?u)\b\w+\b",
         ).fit(views["main"])
         self._char = TfidfVectorizer(
-            analyzer="char_wb", ngram_range=(2, 5), min_df=self.min_df, max_features=self.char_max_features, sublinear_tf=True,
+            analyzer="char_wb",
+            ngram_range=(2, 5),
+            min_df=self.min_df,
+            max_features=self.char_max_features,
+            sublinear_tf=True,
         ).fit(views["main"])
         self._channels = sorted(feedback["channel"].astype(str).unique())
         return self
 
     def _dense(self, feedback: pd.DataFrame) -> sp.csr_matrix:
         rating = pd.to_numeric(feedback["rating"], errors="coerce")
-        cols = [rating.isna().astype(float).to_numpy(), rating.fillna(0).to_numpy() / 5.0]  # non-negative (ComplementNB)
+        cols = [
+            rating.isna().astype(float).to_numpy(),
+            rating.fillna(0).to_numpy() / 5.0,
+        ]  # non-negative (ComplementNB)
         cols += [(feedback["channel"].astype(str) == c).astype(float).to_numpy() for c in self._channels]
         return sp.csr_matrix(np.column_stack(cols))
 
     def transform(self, feedback: pd.DataFrame) -> sp.csr_matrix:
         views = text_views(feedback, self.use_customer_turns)
-        return sp.hstack([self._word.transform(views["main"]), self._char.transform(views["main"]), self._dense(feedback)]).tocsr()
+        return sp.hstack(
+            [self._word.transform(views["main"]), self._char.transform(views["main"]), self._dense(feedback)]
+        ).tocsr()

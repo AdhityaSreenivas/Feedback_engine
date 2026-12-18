@@ -8,7 +8,7 @@ import pytest
 from feedback_engine.r5.detector import DetectorConfig, run_week
 from feedback_engine.r5.detector.core import ModelCache, _select
 from feedback_engine.r5.io import load_bundle
-from feedback_engine.r5.submission import check_flag_evidence, validate_flags
+from feedback_engine.r5.submission import validate_flags
 from feedback_engine.r5.taxonomy import Taxonomy
 from feedback_engine.r5.weeks import as_of_window
 
@@ -83,7 +83,9 @@ def test_budget_is_configurable(bundle, hidden_mondays, cache):
 
 def test_repeat_suppression_rule():
     cfg = DetectorConfig()
-    scored = pd.DataFrame({"store": ["S1", "S2"], "store_name": ["A", "B"], "type": ["T", "T"], "n_conf": [3, 3], "score": [9.0, 1.0]})
+    scored = pd.DataFrame(
+        {"store": ["S1", "S2"], "store_name": ["A", "B"], "type": ["T", "T"], "n_conf": [3, 3], "score": [9.0, 1.0]}
+    )
     open_state = {("S1", "T"): (10, 3)}
     # S1/T flagged last week with 3 records: an unchanged repeat is suppressed.
     assert _select(scored, open_state, 11, cfg)["store"].tolist() == ["S2"]

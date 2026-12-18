@@ -54,6 +54,8 @@ class BundleError(ValueError):
 
 @dataclass(frozen=True)
 class R5Bundle:
+    """The five organiser files, read from the folder that holds feedback.csv, with parsed timestamps."""
+
     feedback: pd.DataFrame
     labels: pd.DataFrame | None
     stores: pd.DataFrame
@@ -85,7 +87,10 @@ def _load_feedback(path: Path) -> pd.DataFrame:
     fb = _read(path, FEEDBACK_COLUMNS)
     dup = fb["feedback_id"].duplicated()
     if dup.any():
-        raise BundleError(f"{path.name}: {int(dup.sum())} duplicate feedback_id value(s), e.g. {fb.loc[dup, 'feedback_id'].head(3).tolist()}")
+        raise BundleError(
+            f"{path.name}: {int(dup.sum())} duplicate feedback_id "
+            f"value(s), e.g. {fb.loc[dup, 'feedback_id'].head(3).tolist()}"
+        )
     fb["created_at"] = _parse_timestamps(fb["created_at"], CREATED_AT_FORMAT, f"{path.name} created_at")
     rating = fb["rating"].str.strip()
     numeric = pd.to_numeric(rating.where(rating != ""), errors="coerce")

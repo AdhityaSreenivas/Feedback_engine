@@ -34,12 +34,18 @@ HOLDOUT_FRAC = 0.3  # v2: incidents are paraphrased from labelled records whose 
 
 def _summary(df: pd.DataFrame) -> dict:
     g = df.groupby("config")
-    s = {c: {"mean_incident_score": round(float(x["incident_score"].mean()), 4),
-             "mean_lead_weeks": round(float(x["lead_weeks"].mean()), 3),
-             "detected": int(x["detect_week"].notna().sum()), "n": int(len(x)),
-             "by_kind": {k: round(float(v), 4) for k, v in x.groupby("kind")["incident_score"].mean().items()},
-             "with_decoy": round(float(x.loc[x["decoy"], "incident_score"].mean()), 4),
-             "decoy_flags_mean": round(float(x.loc[x["decoy"], "decoy_flags"].mean()), 3)} for c, x in g}
+    s = {
+        c: {
+            "mean_incident_score": round(float(x["incident_score"].mean()), 4),
+            "mean_lead_weeks": round(float(x["lead_weeks"].mean()), 3),
+            "detected": int(x["detect_week"].notna().sum()),
+            "n": len(x),
+            "by_kind": {k: round(float(v), 4) for k, v in x.groupby("kind")["incident_score"].mean().items()},
+            "with_decoy": round(float(x.loc[x["decoy"], "incident_score"].mean()), 4),
+            "decoy_flags_mean": round(float(x.loc[x["decoy"], "decoy_flags"].mean()), 3),
+        }
+        for c, x in g
+    }
     return s
 
 
@@ -69,8 +75,10 @@ def main() -> int:
         df = run(TUNING_SEEDS[: a.seeds], cfgs, "tune")
         summ = _summary(df)
         base_score = summ["default"]["mean_incident_score"]
-        winners = sorted((c for c in summ if c != "default" and summ[c]["mean_incident_score"] > base_score),
-                         key=lambda c: summ[c]["mean_incident_score"])  # ascending: higher mean applied last wins
+        winners = sorted(
+            (c for c in summ if c != "default" and summ[c]["mean_incident_score"] > base_score),
+            key=lambda c: summ[c]["mean_incident_score"],
+        )  # ascending: higher mean applied last wins
         best = max(winners, key=lambda c: summ[c]["mean_incident_score"]) if winners else "default"
         combo_note = "fewer than two winners: no combination tried"
         if len(winners) >= 2:
@@ -79,14 +87,23 @@ def main() -> int:
                 changes.update({k: v for k, v in cfgs[c].to_dict().items() if v != base.to_dict()[k]})
             combo_name = "combined[" + "+".join(f"{k}={v}" for k, v in sorted(changes.items())) + "]"
             cfgs[combo_name] = replace(base, **changes)
-            df = pd.concat([df, run(TUNING_SEEDS[: a.seeds], {combo_name: cfgs[combo_name]}, "tune-combo")], ignore_index=True)
+            df = pd.concat(
+                [df, run(TUNING_SEEDS[: a.seeds], {combo_name: cfgs[combo_name]}, "tune-combo")], ignore_index=True
+            )
             summ = _summary(df)
             if summ[combo_name]["mean_incident_score"] > summ[best]["mean_incident_score"]:
                 best, combo_note = combo_name, "combination beat the best single winner"
             else:
                 combo_note = "combination did not beat the best single winner"
-        result = {"seeds": TUNING_SEEDS[: a.seeds], "summary": summ, "selected": best, "winners": winners, "combination": combo_note,
-                  "selected_config": cfgs[best].to_dict(), "rows": df.to_dict("records")}
+        result = {
+            "seeds": TUNING_SEEDS[: a.seeds],
+            "summary": summ,
+            "selected": best,
+            "winners": winners,
+            "combination": combo_note,
+            "selected_config": cfgs[best].to_dict(),
+            "rows": df.to_dict("records"),
+        }
         if a.seeds is None:
             (OUT / "tuning.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
         print(json.dumps({k: v["mean_incident_score"] for k, v in summ.items()}, indent=1), "\nselected:", best)
@@ -98,7 +115,12 @@ def main() -> int:
         cfgs = {"default": base, "selected": DetectorConfig(**tuned["selected_config"])}
         df = run(HELDOUT_SEEDS[: a.seeds], cfgs, "heldout")
         summ = _summary(df)
-        result = {"seeds": HELDOUT_SEEDS[: a.seeds], "selected_name": tuned["selected"], "summary": summ, "rows": df.to_dict("records")}
+        result = {
+            "seeds": HELDOUT_SEEDS[: a.seeds],
+            "selected_name": tuned["selected"],
+            "summary": summ,
+            "rows": df.to_dict("records"),
+        }
         if a.seeds is None:
             (OUT / "heldout.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
         print(json.dumps(summ, indent=1))
@@ -112,9 +134,12 @@ def v2_candidates() -> dict:
     # "current" is pinned to the Phase 3 setting this experiment started from (evidence 0.7), so a re-run
     # reproduces the committed result after the default changed to the adopted 0.5.
     cur = replace(DetectorConfig(), evidence_min_confidence=0.7, safety_boost=0.0)
-    return {"current": cur, "evidence_0.5": replace(cur, evidence_min_confidence=0.5),
-            "safety_boost_0.25": replace(cur, safety_boost=0.25),
-            "evidence_0.5+safety_boost_0.25": replace(cur, evidence_min_confidence=0.5, safety_boost=0.25)}
+    return {
+        "current": cur,
+        "evidence_0.5": replace(cur, evidence_min_confidence=0.5),
+        "safety_boost_0.25": replace(cur, safety_boost=0.25),
+        "evidence_0.5+safety_boost_0.25": replace(cur, evidence_min_confidence=0.5, safety_boost=0.25),
+    }
 
 
 def v2(step: str, n: int | None) -> int:
@@ -123,8 +148,14 @@ def v2(step: str, n: int | None) -> int:
         df = run(TUNING_SEEDS[:n], cfgs, "tune2", HOLDOUT_FRAC)
         summ = _summary(df)
         best = max(summ, key=lambda c: (summ[c]["mean_incident_score"], c == "current"))
-        result = {"bench": f"novel texts, holdout_frac={HOLDOUT_FRAC}", "seeds": TUNING_SEEDS[:n], "summary": summ,
-                  "selected": best, "selected_config": cfgs[best].to_dict(), "rows": df.to_dict("records")}
+        result = {
+            "bench": f"novel texts, holdout_frac={HOLDOUT_FRAC}",
+            "seeds": TUNING_SEEDS[:n],
+            "summary": summ,
+            "selected": best,
+            "selected_config": cfgs[best].to_dict(),
+            "rows": df.to_dict("records"),
+        }
         if n is None:
             (OUT / "tuning_v2.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
         print(json.dumps({k: v["mean_incident_score"] for k, v in summ.items()}, indent=1), "\nselected:", best)
@@ -136,12 +167,24 @@ def v2(step: str, n: int | None) -> int:
     df = run(HELDOUT_V2_SEEDS[:n], cfgs, "heldout2", HOLDOUT_FRAC)
     summ = _summary(df)
     sel, cur = summ[tuned["selected"]], summ["current"]
-    adopt = (tuned["selected"] != "current" and sel["mean_incident_score"] > cur["mean_incident_score"]
-             and sel["with_decoy"] >= cur["with_decoy"] and sel["decoy_flags_mean"] <= cur["decoy_flags_mean"])
-    result = {"bench": f"novel texts, holdout_frac={HOLDOUT_FRAC}", "seeds": HELDOUT_V2_SEEDS[:n],
-              "selected_on_tuning": tuned["selected"], "adopt": adopt,
-              "rule": "adopt only if the tuning-selected candidate beats current on mean incident score, without a lower decoy-scenario score or more decoy flags",
-              "summary": summ, "rows": df.to_dict("records")}
+    adopt = (
+        tuned["selected"] != "current"
+        and sel["mean_incident_score"] > cur["mean_incident_score"]
+        and sel["with_decoy"] >= cur["with_decoy"]
+        and sel["decoy_flags_mean"] <= cur["decoy_flags_mean"]
+    )
+    result = {
+        "bench": f"novel texts, holdout_frac={HOLDOUT_FRAC}",
+        "seeds": HELDOUT_V2_SEEDS[:n],
+        "selected_on_tuning": tuned["selected"],
+        "adopt": adopt,
+        "rule": (
+            "adopt only if the tuning-selected candidate beats current on mean "
+            "incident score, without a lower decoy-scenario score or more decoy flags"
+        ),
+        "summary": summ,
+        "rows": df.to_dict("records"),
+    }
     if n is None:
         (OUT / "heldout_v2.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
     print(json.dumps(summ, indent=1), "\nadopt:", adopt)

@@ -26,12 +26,22 @@ import pandas as pd
 from ..attribution import locality_of
 from ..io import R5Bundle
 
-SUFFIXES = ["pls check", "again this week", "same issue", "kindly fix asap", "not the first time", "still not resolved", "very bad"]
+SUFFIXES = [
+    "pls check",
+    "again this week",
+    "same issue",
+    "kindly fix asap",
+    "not the first time",
+    "still not resolved",
+    "very bad",
+]
 CHANNELS = ["in_app", "online_review", "call_centre_ticket", "staff_shift_note"]
 
 
 @dataclass(frozen=True)
 class Scenario:
+    """One synthetic incident to inject: kind, store(s) with lags, issue type, onset week and weekly counts."""
+
     name: str
     kind: str
     issue_type: str
@@ -48,6 +58,8 @@ class Scenario:
 
 @dataclass
 class Injected:
+    """A bundle with a scenario injected, plus the ground truth needed to score the detector on it."""
+
     bundle: R5Bundle
     truth_types: dict  # injected feedback_id -> issue type
     incident: pd.DataFrame  # one row in the organiser's incident-key format
@@ -105,7 +117,7 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict, holdout_frac: f
         parts = []
         for t in sorted({sc.issue_type, sc.decoy_type} - {None}):
             ids = sorted(joined.loc[joined["issue_type_id"] == t, "feedback_id"])
-            k = min(len(ids) - 2, max(5, int(round(holdout_frac * len(ids)))))
+            k = min(len(ids) - 2, max(5, round(holdout_frac * len(ids))))
             chosen = set(pool_rng.choice(ids, k, replace=False))
             dropped |= chosen
             parts.append(joined[joined["feedback_id"].isin(chosen)])
@@ -135,21 +147,37 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict, holdout_frac: f
             if not with_store:
                 text = f"{text} at {locality_of(names[store]).title()}"
             ts = monday + pd.Timedelta(seconds=int(rng.integers(7 * 24 * 3600)))
-            rows.append({"feedback_id": fid, "channel": ch, "created_at": ts, "store_id": store if with_store else "",
-                         "rating": pd.NA, "text": text})
+            rows.append(
+                {
+                    "feedback_id": fid,
+                    "channel": ch,
+                    "created_at": ts,
+                    "store_id": store if with_store else "",
+                    "rating": pd.NA,
+                    "text": text,
+                }
+            )
             truth[fid] = itype
             if channel_copy:  # the same complaint reported again on another channel
                 fid2 = _new_ids(1, taken, rng)[0]
                 ch2 = CHANNELS[(CHANNELS.index(ch) + 1 + int(rng.integers(len(CHANNELS) - 1))) % len(CHANNELS)]
                 ts2 = min(ts + pd.Timedelta(hours=int(rng.integers(1, 48))), calendar_end)  # never past the calendar
-                rows.append({"feedback_id": fid2, "channel": ch2, "created_at": ts2,
-                             "store_id": store, "rating": pd.NA, "text": _paraphrase(text, rng)})
+                rows.append(
+                    {
+                        "feedback_id": fid2,
+                        "channel": ch2,
+                        "created_at": ts2,
+                        "store_id": store,
+                        "rating": pd.NA,
+                        "text": _paraphrase(text, rng),
+                    }
+                )
                 truth[fid2] = itype
                 copy_pairs.append((fid, fid2))
         return ids
 
     firsts = []
-    for store, counts, lag in zip(sc.stores, sc.weekly_counts, sc.store_lags):
+    for store, counts, lag in zip(sc.stores, sc.weekly_counts, sc.store_lags, strict=False):
         firsts.append(sc.onset_week + lag)
         for i, n in enumerate(counts):
             if n:
@@ -171,7 +199,9 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict, holdout_frac: f
     weeks = sorted(bundle.calendar["week_index"].astype(int))
     org = organic_weekly.get(sc.issue_type, pd.Series(dtype=float)).reindex(weeks, fill_value=0).astype(float)
     inj = pd.Series(0.0, index=weeks)
-    for wk in extra.loc[extra["feedback_id"].isin(truth) & extra["feedback_id"].map(truth).eq(sc.issue_type), "created_at"]:
+    for wk in extra.loc[
+        extra["feedback_id"].isin(truth) & extra["feedback_id"].map(truth).eq(sc.issue_type), "created_at"
+    ]:
         inj[_week_of(bundle, wk)] += 1
     chain = org + inj
     naive = naive_week(chain, sc.onset_week)
@@ -185,7 +215,14 @@ def inject(bundle: R5Bundle, sc: Scenario, organic_weekly: dict, holdout_frac: f
                 "issue_type_id": sc.issue_type,
                 "onset_week_start": starts[sc.onset_week],
                 "naive_detect_week_start": starts[naive],
-                "last_week_start": starts[min(max(weeks), sc.onset_week + max(l + len(c) for l, c in zip(sc.store_lags, sc.weekly_counts)) - 1)],
+                "last_week_start": starts[
+                    min(
+                        max(weeks),
+                        sc.onset_week
+                        + max(lag + len(c) for lag, c in zip(sc.store_lags, sc.weekly_counts, strict=False))
+                        - 1,
+                    )
+                ],
             }
         ]
     )

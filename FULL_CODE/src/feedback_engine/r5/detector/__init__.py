@@ -3,4 +3,4 @@
 from .config import DetectorConfig
 from .core import FLAG_COLS, WeekResult, run_period, run_week
 
-__all__ = ["DetectorConfig", "FLAG_COLS", "WeekResult", "run_period", "run_week"]
+__all__ = ["FLAG_COLS", "DetectorConfig", "WeekResult", "run_period", "run_week"]

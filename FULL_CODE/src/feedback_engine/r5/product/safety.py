@@ -37,11 +37,18 @@ def lexicon_categories(records: pd.DataFrame) -> pd.Series:
         return pd.Series([], index=records.index, dtype=str)
     norm = [
         NormalizedRecord(
-            record_id=str(r.feedback_id), source_channel=_CHANNEL.get(r.channel, SourceChannel.ONLINE_REVIEW),
-            store_id=str(r.store_id or "UNKNOWN"), timestamp=r.created_at, raw_text=str(r.text), norm_text=str(r.text).lower(),
-            char_length=len(str(r.text)), token_length=len(str(r.text).split()),
+            record_id=str(r.feedback_id),
+            source_channel=_CHANNEL.get(r.channel, SourceChannel.ONLINE_REVIEW),
+            store_id=str(r.store_id or "UNKNOWN"),
+            timestamp=r.created_at,
+            raw_text=str(r.text),
+            norm_text=str(r.text).lower(),
+            char_length=len(str(r.text)),
+            token_length=len(str(r.text).split()),
         )
         for r in records.itertuples()
     ]
     alerts = evaluate_policy_batch(norm, _lexicon())
-    return pd.Series([";".join(a.matched_categories) if a.policy_flag else "" for a in alerts], index=records.index, dtype=str)
+    return pd.Series(
+        [";".join(a.matched_categories) if a.policy_flag else "" for a in alerts], index=records.index, dtype=str
+    )

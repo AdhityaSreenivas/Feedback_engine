@@ -49,7 +49,7 @@ def _read(df_or_path, what: str) -> pd.DataFrame:
         raise SubmissionError(f"{what} file {path} is completely empty; write at least the header row.")
     try:
         return pd.read_csv(path, dtype=str, keep_default_na=False)
-    except Exception as e:  # noqa: BLE001 - mirror the evaluator's catch-all
+    except Exception as e:
         raise SubmissionError(f"Could not read {what} {path} as CSV: {e}") from e
 
 
@@ -64,23 +64,31 @@ def _need_cols(df: pd.DataFrame, cols: list[str], what: str) -> pd.DataFrame:
     return out
 
 
-def validate_predictions(df_or_path, feedback_ids: Iterable[str], issue_type_ids: Iterable[str]) -> pd.DataFrame:
+def validate_predictions(
+    df_or_path: pd.DataFrame | str | Path, feedback_ids: Iterable[str], issue_type_ids: Iterable[str]
+) -> pd.DataFrame:
     """Return the normalised predictions frame or raise :class:`SubmissionError`."""
     df = _need_cols(_read(df_or_path, "Predictions"), PRED_COLS, "Predictions")
     if (df["feedback_id"] == "").any():
         raise SubmissionError(f"{int((df['feedback_id'] == '').sum())} row(s) have an empty feedback_id.")
     dup = df["feedback_id"][df["feedback_id"].duplicated()]
     if len(dup):
-        raise SubmissionError(f"{dup.nunique()} feedback_id(s) appear more than once, e.g. {dup.unique()[:5].tolist()}.")
+        raise SubmissionError(
+            f"{dup.nunique()} feedback_id(s) appear more than once, e.g. {dup.unique()[:5].tolist()}."
+        )
     allowed_types = {str(i).strip().upper() for i in issue_type_ids}
     df["issue_type_id"] = df["issue_type_id"].str.upper()
     bad = df[~df["issue_type_id"].isin(allowed_types)]
     if len(bad):
-        raise SubmissionError(f"{len(bad)} row(s) have an invalid issue_type_id, e.g. {bad['issue_type_id'].unique()[:5].tolist()}.")
+        raise SubmissionError(
+            f"{len(bad)} row(s) have an invalid issue_type_id, e.g. {bad['issue_type_id'].unique()[:5].tolist()}."
+        )
     df["severity"] = df["severity"].str.lower()
     bad = df[~df["severity"].isin(SEVERITIES)]
     if len(bad):
-        raise SubmissionError(f"{len(bad)} row(s) have an invalid severity, e.g. {bad['severity'].unique()[:5].tolist()}.")
+        raise SubmissionError(
+            f"{len(bad)} row(s) have an invalid severity, e.g. {bad['severity'].unique()[:5].tolist()}."
+        )
     a = df["actionable"].str.lower().map(ACTIONABLE_MAP)
     if a.isna().any():
         raise SubmissionError(f"{int(a.isna().sum())} row(s) have an invalid actionable value; use 0 or 1.")
@@ -102,12 +110,16 @@ def _calendar_mondays(calendar: pd.DataFrame) -> list[str]:
     return [pd.Timestamp(w).strftime("%Y-%m-%d") for w in calendar.sort_values("week_index")["week_start"]]
 
 
-def validate_flags(df_or_path, calendar: pd.DataFrame, stores: pd.DataFrame, issue_type_ids: Iterable[str]) -> pd.DataFrame:
+def validate_flags(
+    df_or_path: pd.DataFrame | str | Path, calendar: pd.DataFrame, stores: pd.DataFrame, issue_type_ids: Iterable[str]
+) -> pd.DataFrame:
     """Return the normalised flags frame (confidence as float) or raise :class:`SubmissionError`."""
     df = _read(df_or_path, "Emerging-flags")
     df.columns = [str(c).strip() for c in df.columns]
     if "evidence_feedback_ids" not in df.columns and all(c in df.columns for c in FLAG_COLS[:4]):
-        raise SubmissionError("Emerging-flags has no 'evidence_feedback_ids' column; every flag must cite its evidence.")
+        raise SubmissionError(
+            "Emerging-flags has no 'evidence_feedback_ids' column; every flag must cite its evidence."
+        )
     df = _need_cols(df, FLAG_COLS, "Emerging-flags")
     if len(df) == 0:
         return df.assign(confidence=pd.Series(dtype=float))
@@ -116,7 +128,8 @@ def validate_flags(df_or_path, calendar: pd.DataFrame, stores: pd.DataFrame, iss
     bad = df[~df["as_of_week_start"].isin(mondays)]
     if len(bad):
         raise SubmissionError(
-            f"{len(bad)} flag(s) have an invalid as_of_week_start, e.g. {bad['as_of_week_start'].unique()[:3].tolist()}; "
+            f"{len(bad)} flag(s) have an invalid as_of_week_start, "
+            f"e.g. {bad['as_of_week_start'].unique()[:3].tolist()}; "
             f"it must be a calendar Monday ({mondays[0]} ... {mondays[-1]})."
         )
     if (df["store_id"] == "").any():
@@ -125,14 +138,19 @@ def validate_flags(df_or_path, calendar: pd.DataFrame, stores: pd.DataFrame, iss
     df["issue_type_id"] = df["issue_type_id"].str.upper()
     bad = df[~df["issue_type_id"].isin(allowed_types)]
     if len(bad):
-        raise SubmissionError(f"{len(bad)} flag(s) have an invalid issue_type_id, e.g. {bad['issue_type_id'].unique()[:5].tolist()}.")
+        raise SubmissionError(
+            f"{len(bad)} flag(s) have an invalid issue_type_id, e.g. {bad['issue_type_id'].unique()[:5].tolist()}."
+        )
     conf = pd.to_numeric(df["confidence"], errors="coerce")
     if conf.isna().any() or (conf < 0).any() or (conf > 1).any():
         raise SubmissionError("confidence must be a number between 0 and 1 for every flag.")
     df["confidence"] = conf
     key = df[["as_of_week_start", "store_id", "issue_type_id"]].astype(str).agg("|".join, axis=1)
     if key.duplicated().any():
-        raise SubmissionError(f"{int(key.duplicated().sum())} duplicate flag(s) (same week + store + issue type), e.g. {key[key.duplicated()].iloc[0]}.")
+        raise SubmissionError(
+            f"{int(key.duplicated().sum())} duplicate flag(s) (same week "
+            f"+ store + issue type), e.g. {key[key.duplicated()].iloc[0]}."
+        )
 
     # Stricter: the store must exist.
     known = set(stores["store_id"].astype(str).str.upper())
@@ -143,7 +161,8 @@ def validate_flags(df_or_path, calendar: pd.DataFrame, stores: pd.DataFrame, iss
 
 
 _CMD_RE = re.compile(
-    r"python (?P<script>FULL_CODE/(?:[A-Za-z0-9_.\-]+/)*[A-Za-z0-9_\-]+\.py) --feedback \{feedback\} --as-of \{asof\} --out \{out\}"
+    r"python (?P<script>FULL_CODE/(?:[A-Za-z0-9_.\-]+/)*[A-Za-z0-9_\-]+\.py) "
+    r"--feedback \{feedback\} --as-of \{asof\} --out \{out\}"
 )
 _SAMPLE_CMD_RE = re.compile(r"python (?P<script>\S+\.py) --feedback \{feedback\} --as-of \{asof\} --out \{out\}")
 
@@ -162,7 +181,10 @@ def validate_detector_cmd(text: str, *, require_full_code: bool = True) -> str:
     m = rx.fullmatch(line)
     if not m:
         shape = "python FULL_CODE/<script>.py" if require_full_code else "python <script>.py"
-        raise SubmissionError(f"detector command must be exactly: {shape} --feedback {{feedback}} --as-of {{asof}} --out {{out}}; got {line!r}")
+        raise SubmissionError(
+            f"detector command must be exactly: {shape} --feedback "
+            f"{{feedback}} --as-of {{asof}} --out {{out}}; got {line!r}"
+        )
     if ".." in m.group("script").split("/"):
         raise SubmissionError("detector script path must not contain '..'")
     return m.group("script")
@@ -170,6 +192,8 @@ def validate_detector_cmd(text: str, *, require_full_code: bool = True) -> str:
 
 @dataclass(frozen=True)
 class EvidenceReport:
+    """Per-flag evidence check results, using the evaluator's exact rules."""
+
     valid: np.ndarray  # one bool per flag, in input order
     reasons: dict[str, int]  # same keys and counting as evaluate.check_evidence
     good_counts: np.ndarray  # number of cited ids passing all four checks, per flag
@@ -182,12 +206,16 @@ def check_flag_evidence(flags: pd.DataFrame, predictions: pd.DataFrame, bundle: 
     Record weeks come from the supplied calendar; flag weeks from the calendar index of their Monday.
     """
     fb = bundle.feedback
-    record_week = dict(zip(fb["feedback_id"], week_index_from_calendar(fb["created_at"], bundle.calendar)))
-    record_store = dict(zip(fb["feedback_id"], fb["store_id"]))
-    record_text = dict(zip(fb["feedback_id"], fb["text"]))
+    record_week = dict(
+        zip(fb["feedback_id"], week_index_from_calendar(fb["created_at"], bundle.calendar), strict=False)
+    )
+    record_store = dict(zip(fb["feedback_id"], fb["store_id"], strict=False))
+    record_text = dict(zip(fb["feedback_id"], fb["text"], strict=False))
     localities = locality_by_store(bundle.stores)
-    week_of_monday = dict(zip(_calendar_mondays(bundle.calendar), bundle.calendar.sort_values("week_index")["week_index"]))
-    pred_type = dict(zip(predictions["feedback_id"], predictions["issue_type_id"]))
+    week_of_monday = dict(
+        zip(_calendar_mondays(bundle.calendar), bundle.calendar.sort_values("week_index")["week_index"], strict=False)
+    )
+    pred_type = dict(zip(predictions["feedback_id"], predictions["issue_type_id"], strict=False))
 
     reasons = {k: 0 for k in REASON_KEYS}
     valid = np.zeros(len(flags), dtype=bool)

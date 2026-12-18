@@ -35,6 +35,8 @@ SEED = 20261218
 
 @dataclass(frozen=True)
 class HeadConfig:
+    """Settings of the three classifier heads (issue type, severity, actionable)."""
+
     name: str = "lr_base"
     issue_model: str = "lr"  # lr | svm | cnb | ensemble
     issue_C: float = 10.0
@@ -65,6 +67,8 @@ def _issue_estimator(cfg: HeadConfig):
 
 @dataclass
 class R5Classifier:
+    """Issue-type, severity and actionable heads trained together; predicts with class probabilities."""
+
     taxonomy: Taxonomy
     config: HeadConfig = field(default_factory=HeadConfig)
 
@@ -91,7 +95,7 @@ class R5Classifier:
         return np.mean(probs, axis=0)
 
     # ------------------------------------------------------------------ fit
-    def fit(self, train: pd.DataFrame, unlabelled: pd.DataFrame | None = None) -> "R5Classifier":
+    def fit(self, train: pd.DataFrame, unlabelled: pd.DataFrame | None = None) -> R5Classifier:
         """``train``: feedback rows merged with labels plus an ``n_official_stores`` column."""
         cfg = self.config
         train = train.reset_index(drop=True)
@@ -107,7 +111,9 @@ class R5Classifier:
         if pd.Series(y_issue).value_counts().min() < 3:
             kinds = [k for k in kinds if k != "svm"] or ["lr"]
         self.issue_kinds = kinds
-        self.issue_models = [_issue_estimator(HeadConfig(**{**cfg.to_dict(), "issue_model": k})).fit(X, y_issue) for k in kinds]
+        self.issue_models = [
+            _issue_estimator(HeadConfig(**{**cfg.to_dict(), "issue_model": k})).fit(X, y_issue) for k in kinds
+        ]
         self.issue_classes = self.issue_models[0].classes_
 
         if cfg.self_training and unlabelled is not None and len(unlabelled):
@@ -117,11 +123,13 @@ class R5Classifier:
             if keep.any():
                 X2 = sp.vstack([X, Xu[keep]]).tocsr()
                 y2 = np.concatenate([y_issue, self.issue_classes[pu[keep].argmax(axis=1)]])
-                self.issue_models = [_issue_estimator(HeadConfig(**{**cfg.to_dict(), "issue_model": k})).fit(X2, y2) for k in kinds]
+                self.issue_models = [
+                    _issue_estimator(HeadConfig(**{**cfg.to_dict(), "issue_model": k})).fit(X2, y2) for k in kinds
+                ]
 
         if cfg.exact_text_propagation:
             norm = train["text"].map(normalise_text)
-            self.text_to_issue = dict(zip(norm, y_issue))
+            self.text_to_issue = dict(zip(norm, y_issue, strict=False))
 
         # severity head (impact); floors applied at predict time
         Xs = sp.hstack([X, self._issue_onehot(y_issue)]).tocsr() if cfg.sev_use_issue else X
@@ -140,9 +148,9 @@ class R5Classifier:
         routable = op & (attributed | np.isin(y_issue, list(self.chain_level_types)))
         Xa = sp.hstack([X, self._issue_onehot(y_issue)]).tocsr()
         if len(np.unique(act[routable])) == 2:
-            self.act_model = LogisticRegression(C=cfg.act_C, class_weight="balanced", max_iter=3000, random_state=SEED).fit(
-                Xa[routable], act[routable]
-            )
+            self.act_model = LogisticRegression(
+                C=cfg.act_C, class_weight="balanced", max_iter=3000, random_state=SEED
+            ).fit(Xa[routable], act[routable])
         else:  # degenerate tiny training set: constant probability
             self.act_model = None
             self.act_constant = float(act[routable].mean()) if routable.any() else 0.0
@@ -195,4 +203,4 @@ class R5Classifier:
         )
 
 
-__all__ = ["HeadConfig", "R5Classifier", "SEVERITY_ORDER", "SEED"]
+__all__ = ["SEED", "SEVERITY_ORDER", "HeadConfig", "R5Classifier"]

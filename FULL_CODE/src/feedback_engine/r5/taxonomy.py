@@ -17,11 +17,15 @@ SEVERITY_RANK: dict[str, int] = {s: i for i, s in enumerate(SEVERITY_ORDER)}
 
 
 class TaxonomyError(ValueError):
+    """Raised when issue_taxonomy.csv is missing a column or holds an invalid value."""
+
     pass
 
 
 @dataclass(frozen=True)
 class Taxonomy:
+    """Issue types, owners, severity floors and actionable flags, read only from issue_taxonomy.csv."""
+
     ids: tuple[str, ...]
     operational_ids: frozenset[str]
     owners: dict[str, str]
@@ -29,11 +33,11 @@ class Taxonomy:
     names: dict[str, str]
 
     @classmethod
-    def from_frame(cls, df: pd.DataFrame) -> "Taxonomy":
+    def from_frame(cls, df: pd.DataFrame) -> Taxonomy:
         ids = tuple(df["issue_type_id"].str.strip().str.upper())
         if len(set(ids)) != len(ids):
             raise TaxonomyError("issue_taxonomy.csv: duplicate issue_type_id")
-        floors = dict(zip(ids, df["policy_severity_floor"].str.strip().str.lower()))
+        floors = dict(zip(ids, df["policy_severity_floor"].str.strip().str.lower(), strict=False))
         unknown = {k: v for k, v in floors.items() if v not in SEVERITY_RANK}
         if unknown:
             raise TaxonomyError(f"issue_taxonomy.csv: unknown severity floor(s) {unknown}")
@@ -42,14 +46,14 @@ class Taxonomy:
             raise TaxonomyError("issue_taxonomy.csv: is_actionable_category must be 0 or 1")
         return cls(
             ids=ids,
-            operational_ids=frozenset(i for i, f in zip(ids, flags) if f == "1"),
-            owners=dict(zip(ids, df["owner_function"].str.strip())),
+            operational_ids=frozenset(i for i, f in zip(ids, flags, strict=False) if f == "1"),
+            owners=dict(zip(ids, df["owner_function"].str.strip(), strict=False)),
             floors=floors,
-            names=dict(zip(ids, df["issue_type"].str.strip())),
+            names=dict(zip(ids, df["issue_type"].str.strip(), strict=False)),
         )
 
     @classmethod
-    def from_csv(cls, path: str | Path) -> "Taxonomy":
+    def from_csv(cls, path: str | Path) -> Taxonomy:
         return cls.from_frame(pd.read_csv(path, dtype=str, keep_default_na=False))
 
     def owner(self, issue_id: str) -> str:

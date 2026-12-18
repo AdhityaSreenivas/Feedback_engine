@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -39,7 +38,7 @@ def test_folds_come_from_calendar_positions(data):
 
 def test_routability_rule_holds_on_all_labels(data):
     """Operational records with no official store are actionable only for chain-level types."""
-    b, fb, lab, tax = data
+    _b, _fb, lab, tax = data
     model = R5Classifier(tax, HeadConfig()).fit(lab)
     op = lab["issue_type_id"].isin(tax.operational_ids)
     unrouted = op & (lab["n_official_stores"] == 0) & ~lab["issue_type_id"].isin(model.chain_level_types)
@@ -49,7 +48,7 @@ def test_routability_rule_holds_on_all_labels(data):
 
 
 def test_fold_model_is_leakage_safe_and_respects_rules(data):
-    b, fb, lab, tax = data
+    b, _fb, lab, tax = data
     fold = dev_folds(b)[0]
     train = lab[lab["week"].isin(fold.train_weeks)]
     test = lab[lab["week"].isin(fold.test_weeks)]
@@ -67,7 +66,7 @@ def test_fold_model_is_leakage_safe_and_respects_rules(data):
 
 
 def test_fit_is_deterministic(data):
-    b, fb, lab, tax = data
+    b, _fb, lab, tax = data
     fold = dev_folds(b)[0]
     train = lab[lab["week"].isin(fold.train_weeks)]
     test = lab[lab["week"].isin(fold.test_weeks)]
@@ -88,7 +87,7 @@ def test_pinned_selected_config_matches_dev_summary():
 
 
 def test_tiny_training_set_drops_svm_but_still_predicts(data):
-    b, fb, lab, tax = data
+    _b, fb, lab, tax = data
     from feedback_engine.r5.model_configs import SELECTED
 
     first = lab["week"].min()

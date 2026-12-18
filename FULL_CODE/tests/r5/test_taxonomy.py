@@ -35,9 +35,9 @@ def test_owner_and_floor_match_csv_row_by_row(real):
 def test_apply_floor_never_lowers_and_reaches_floor(real):
     _, tax = real
     pairs = list(itertools.product(tax.ids, SEVERITY_ORDER))
-    ids, sevs = zip(*pairs)
+    ids, sevs = zip(*pairs, strict=False)
     out = tax.apply_floor(ids, sevs)
-    for i, s, o in zip(ids, sevs, out):
+    for i, s, o in zip(ids, sevs, out, strict=False):
         assert SEVERITY_RANK[o] >= SEVERITY_RANK[s]
         assert SEVERITY_RANK[o] >= SEVERITY_RANK[tax.floor(i)]
         assert o in (s, tax.floor(i))
@@ -46,7 +46,9 @@ def test_apply_floor_never_lowers_and_reaches_floor(real):
 def test_no_training_label_below_floor(real):
     b, tax = real
     labels = b.labels
-    assert (pd.Series(tax.apply_floor(labels["issue_type_id"], labels["severity"])) == labels["severity"].str.lower().values).all()
+    assert (
+        pd.Series(tax.apply_floor(labels["issue_type_id"], labels["severity"])) == labels["severity"].str.lower().values
+    ).all()
 
 
 def test_apply_floor_rejects_unknown_values(real):

@@ -23,7 +23,7 @@ Nothing here contains a literal date, week number, store id, feedback id or issu
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -37,7 +37,7 @@ from ..io import R5Bundle, load_bundle
 from ..model_configs import SELECTED
 from ..submission import check_flag_evidence
 from ..taxonomy import Taxonomy
-from ..weeks import as_of_window, filter_as_of, week_index_from_calendar
+from ..weeks import DateLike, as_of_window, filter_as_of, week_index_from_calendar
 from .config import DetectorConfig
 
 FLAG_COLS = ["as_of_week_start", "store_id", "issue_type_id", "confidence", "evidence_feedback_ids"]
@@ -68,7 +68,9 @@ def _predict_rows(bundle: R5Bundle, rows: pd.DataFrame, clf_cfg: HeadConfig, cac
     train = rows.merge(lab, on="feedback_id", how="inner")
     # Canonical, disguise-invariant training order (ids are remapped and rows shuffled in a disguised copy;
     # the calibrated SVM's internal folds depend on row order).
-    train = train.sort_values(["created_at", "text", "channel", "issue_type_id", "severity", "actionable"], kind="mergesort")
+    train = train.sort_values(
+        ["created_at", "text", "channel", "issue_type_id", "severity", "actionable"], kind="mergesort"
+    )
     train = train.reset_index(drop=True)
     key = (clf_cfg, tuple(sorted(train["feedback_id"])), len(bundle.stores))
 
@@ -78,16 +80,20 @@ def _predict_rows(bundle: R5Bundle, rows: pd.DataFrame, clf_cfg: HeadConfig, cac
     cache = cache or ModelCache()
     model = cache.model(key, fit)
     # Cache predictions by (feedback_id, text) so a changed or injected row is never served a stale value.
-    keys = list(zip(rows["feedback_id"], rows["text"]))
+    keys = list(zip(rows["feedback_id"], rows["text"], strict=False))
     missing = [i for i, k in enumerate(keys) if k not in cache.predictions]
     if missing:
         need = rows.iloc[missing]
         p = model.predict(need)
-        cache.predictions.update(zip(zip(need["feedback_id"], need["text"]), zip(p["issue_type_id"], p["issue_confidence"])))
+        cache.predictions.update(
+            zip(
+                zip(need["feedback_id"], need["text"], strict=False),
+                zip(p["issue_type_id"], p["issue_confidence"], strict=False),
+                strict=False,
+            )
+        )
     got = [cache.predictions[k] for k in keys]
-    return pd.DataFrame(
-        {"pred_issue": [g[0] for g in got], "pred_conf": [float(g[1]) for g in got]}, index=rows.index
-    )
+    return pd.DataFrame({"pred_issue": [g[0] for g in got], "pred_conf": [float(g[1]) for g in got]}, index=rows.index)
 
 
 # ------------------------------------------------------------------------------------------------ counting
@@ -103,7 +109,10 @@ class WeekTable:
     high_floor_types: frozenset = frozenset()  # taxonomy types with a high or critical severity floor
 
 
-def build_week_table(rows: pd.DataFrame, preds: pd.DataFrame, bundle: R5Bundle, tax: Taxonomy, cfg: DetectorConfig) -> WeekTable:
+def build_week_table(
+    rows: pd.DataFrame, preds: pd.DataFrame, bundle: R5Bundle, tax: Taxonomy, cfg: DetectorConfig
+) -> WeekTable:
+    """Count attributed, predicted records per (store, type, week) with confidence, channel and day detail."""
     r = rows[["feedback_id", "store_id", "text", "channel", "created_at"]].copy()
     r["stores"] = rows["official_stores"].to_numpy()
     r["type"] = preds["pred_issue"].to_numpy()
@@ -125,7 +134,14 @@ def build_week_table(rows: pd.DataFrame, preds: pd.DataFrame, bundle: R5Bundle, 
     )
     footfall = bundle.stores.set_index("store_id")["avg_weekly_footfall"].astype(float)
     names = bundle.stores.set_index("store_id")["store_name"]
-    return WeekTable(records=r, counts=counts, footfall=footfall, store_names=names, high_floor_types=tax.high_floor_ids, weeks=sorted(bundle.calendar["week_index"].astype(int)))
+    return WeekTable(
+        records=r,
+        counts=counts,
+        footfall=footfall,
+        store_names=names,
+        high_floor_types=tax.high_floor_ids,
+        weeks=sorted(bundle.calendar["week_index"].astype(int)),
+    )
 
 
 # ------------------------------------------------------------------------------------------------ scoring
@@ -151,9 +167,15 @@ def score_week(table: WeekTable, week: int, cfg: DetectorConfig) -> pd.DataFrame
 
     hist = c[c.index.get_level_values("week").isin(prior)].groupby(level=["store", "type"])["n"].sum()
     prev = (
-        c.xs(week - 1, level="week", drop_level=True)["n"] if (week - 1) in c.index.get_level_values("week") else pd.Series(dtype=float)
+        c.xs(week - 1, level="week", drop_level=True)["n"]
+        if (week - 1) in c.index.get_level_values("week")
+        else pd.Series(dtype=float)
     )
-    hist_before_prev = c[c.index.get_level_values("week").isin([w for w in prior if w < week - 1])].groupby(level=["store", "type"])["n"].sum()
+    hist_before_prev = (
+        c[c.index.get_level_values("week").isin([w for w in prior if w < week - 1])]
+        .groupby(level=["store", "type"])["n"]
+        .sum()
+    )
     type_prior = c[c.index.get_level_values("week").isin(prior)].groupby(level="type")["n"].sum()
     type_now = c.xs(week, level="week")["n"].groupby(level="type").sum()
 
@@ -161,7 +183,7 @@ def score_week(table: WeekTable, week: int, cfg: DetectorConfig) -> pd.DataFrame
     F_total = float(F.sum())
     out = cur.copy()
     out["store_name"] = out["store"].map(table.store_names)
-    key = list(zip(out["store"], out["type"]))
+    key = list(zip(out["store"], out["type"], strict=False))
     fs = out["store"].map(F).astype(float).to_numpy()
     rate = out["type"].map(type_prior).fillna(0).to_numpy() / (F_total * k)  # records per footfall-week
     expected = np.maximum(fs * rate, cfg.min_expected)
@@ -183,7 +205,9 @@ def score_week(table: WeekTable, week: int, cfg: DetectorConfig) -> pd.DataFrame
     chain_exp = rate * (F_total - fs)
     chain_ratio = (chain_obs + 1.0) / (chain_exp + 1.0)
     store_ratio = (n + 1.0) / (base_mean + 1.0)
-    material = (store_ratio >= cfg.material_excess_ratio * np.maximum(chain_ratio, 1.0)) & (n - base_mean >= cfg.material_excess_min)
+    material = (store_ratio >= cfg.material_excess_ratio * np.maximum(chain_ratio, 1.0)) & (
+        n - base_mean >= cfg.material_excess_min
+    )
     downweight = np.where(material, 1.0, 1.0 / (1.0 + cfg.chain_downweight * np.log10(np.maximum(chain_ratio, 1.0))))
 
     corroboration = np.minimum(
@@ -209,9 +233,11 @@ def _select(scored: pd.DataFrame, open_state: dict, week: int, cfg: DetectorConf
     keep = []
     for r in cand.itertuples():
         last = open_state.get((r.store, r.type))
-        if last is not None and week - last[0] <= cfg.open_weeks:
-            if not (r.n_conf >= cfg.repeat_strength_factor * last[1] and r.n_conf >= last[1] + cfg.repeat_min_increase):
-                continue
+        stronger = last is not None and (
+            r.n_conf >= cfg.repeat_strength_factor * last[1] and r.n_conf >= last[1] + cfg.repeat_min_increase
+        )
+        if last is not None and week - last[0] <= cfg.open_weeks and not stronger:
+            continue
         keep.append(r.Index)
     # Tie-break on the store's name (disguise-invariant), never on its id.
     cand = cand.loc[keep].sort_values(["score", "n_conf", "store_name", "type"], ascending=[False, False, True, True])
@@ -233,6 +259,8 @@ def select_with_history(table: WeekTable, week: int, cfg: DetectorConfig) -> pd.
 # ------------------------------------------------------------------------------------------------ public API
 @dataclass
 class WeekResult:
+    """Flags for one as-of week, the scored candidates behind them, and the run time."""
+
     flags: pd.DataFrame
     candidates: pd.DataFrame
     seconds: float
@@ -242,11 +270,12 @@ class WeekResult:
 
 def run_week(
     bundle: R5Bundle,
-    as_of,
+    as_of: DateLike,
     cfg: DetectorConfig | None = None,
     clf_cfg: HeadConfig = SELECTED,
     cache: ModelCache | None = None,
 ) -> WeekResult:
+    """Flags for the week containing ``as_of``, using only rows created up to that Sunday (causal)."""
     t0 = time.time()
     cfg = cfg or DetectorConfig()
     monday, _ = as_of_window(as_of)
@@ -269,7 +298,9 @@ def run_week(
     if not chosen.empty:
         rec = table.records[table.records["week"] == week]
         for r in chosen.itertuples():
-            ev = rec[(rec["store"] == r.store) & (rec["type"] == r.type)].sort_values(["conf", "created_at", "text", "feedback_id"], ascending=[False, True, True, True])
+            ev = rec[(rec["store"] == r.store) & (rec["type"] == r.type)].sort_values(
+                ["conf", "created_at", "text", "feedback_id"], ascending=[False, True, True, True]
+            )
             flags.append(
                 {
                     "as_of_week_start": monday.strftime("%Y-%m-%d"),
@@ -288,12 +319,17 @@ def run_week(
         flags=flags_df,
         candidates=chosen,
         seconds=round(time.time() - t0, 2),
-        n_rows_used=int(len(rows)),
+        n_rows_used=len(rows),
         n_training_labels=n_labels,
     )
 
 
-def run_period(feedback_path: str | Path, as_ofs, cfg: DetectorConfig | None = None, clf_cfg: HeadConfig = SELECTED) -> tuple[pd.DataFrame, list[dict]]:
+def run_period(
+    feedback_path: str | Path,
+    as_ofs: Iterable[DateLike],
+    cfg: DetectorConfig | None = None,
+    clf_cfg: HeadConfig = SELECTED,
+) -> tuple[pd.DataFrame, list[dict]]:
     """Call :func:`run_week` once per as-of date (sharing a model cache) and concatenate the flags."""
     bundle = load_bundle(feedback_path)
     cache = ModelCache()
@@ -301,7 +337,14 @@ def run_period(feedback_path: str | Path, as_ofs, cfg: DetectorConfig | None = N
     for a in as_ofs:
         res = run_week(bundle, a, cfg, clf_cfg, cache)
         frames.append(res.flags)
-        log.append({"as_of": str(pd.Timestamp(a).date()), "flags": int(len(res.flags)), "seconds": res.seconds,
-                    "rows_used": res.n_rows_used, "training_labels": res.n_training_labels})
+        log.append(
+            {
+                "as_of": str(pd.Timestamp(a).date()),
+                "flags": len(res.flags),
+                "seconds": res.seconds,
+                "rows_used": res.n_rows_used,
+                "training_labels": res.n_training_labels,
+            }
+        )
     flags = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=FLAG_COLS)
     return flags, log

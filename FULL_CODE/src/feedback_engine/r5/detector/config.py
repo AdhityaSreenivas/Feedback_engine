@@ -7,10 +7,17 @@ from dataclasses import asdict, dataclass
 
 @dataclass(frozen=True)
 class DetectorConfig:
+    """Every detector setting; defaults are the bench-selected, held-out-confirmed configuration.
+
+    On site, change a value in ``FULL_CODE/configs/r5/detector.json`` (read by ``detect.py`` and the dashboard)
+    rather than here; a test keeps that file equal to these defaults until someone edits it.
+    """
+
     # Budget and evidence
     max_flags_per_week: int = 3  # organiser budget: <= 3 per week on average keeps the flood factor at 1
     min_evidence: int = 2  # cited records needed (organiser rule)
-    evidence_min_confidence: float = 0.5  # issue-type probability for a record to count as evidence (Phase 3.1, novel-text bench)
+    # Issue-type probability for a record to count as evidence (Phase 3.1, novel-text bench).
+    evidence_min_confidence: float = 0.5
     min_score: float = 0.0  # candidates below this score are never flagged
 
     # Expected counts: footfall exposure x chain rate of the type, shrunk to the store's own history
@@ -30,8 +37,10 @@ class DetectorConfig:
 
     # Repeat flags for an already-flagged store x type
     open_weeks: int = 4  # a store x type flagged within this many weeks counts as open
-    repeat_strength_factor: float = 1.5  # a repeat needs at least this multiple of the evidence count at the last flag...
+    # A repeat needs at least this multiple of the evidence count at the last flag...
+    repeat_strength_factor: float = 1.5
     repeat_min_increase: int = 2  # ...and at least this many more records
 
     def to_dict(self) -> dict:
+        """All settings as a plain dict."""
         return asdict(self)
