@@ -228,7 +228,9 @@ def inject_css() -> None:
     """Add the theme CSS to the page."""
     import streamlit as st
 
-    st.markdown(CSS, unsafe_allow_html=True)
+    from .polish import CSS as POLISH
+
+    st.markdown(CSS + POLISH, unsafe_allow_html=True)
 
 
 def esc(x: object) -> str:
@@ -254,7 +256,7 @@ def page_header(eyebrow: str, title: str, subtitle: str = "") -> None:
     import streamlit as st
 
     st.markdown(
-        f'<div class="vs-page-head"><div class="vs-eyebrow">{esc(eyebrow)}</div><div class="vs-title">{esc(title)}</div>'
+        f'<div class="vs-page-head vs-band"><div class="vs-eyebrow">{esc(eyebrow)}</div><div class="vs-title">{esc(title)}</div>'
         f'<div class="vs-sub">{esc(subtitle)}</div></div>',
         unsafe_allow_html=True,
     )
@@ -285,7 +287,7 @@ def band_header(eyebrow: str, title: str, subtitle: str, items: list[tuple]) -> 
     cards = float_cards(items)
     st.markdown(
         f'<div class="vs-band"><div class="vs-eyebrow">{esc(eyebrow)}</div><div class="vs-title">{esc(title)}</div>'
-        f'<div class="vs-sub">{esc(subtitle)}</div></div><div class="vs-float-row">{cards}</div>',
+        f'<div class="vs-sub">{esc(subtitle)}</div></div><div class="vs-float-row" tabindex="0" role="region" aria-label="Key figures">{cards}</div>',
         unsafe_allow_html=True,
     )
 

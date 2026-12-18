@@ -121,7 +121,7 @@ def render_exec_overview(p: PCtx) -> None:
             f'<div class="pe-tile-sub">{len(rv.p1)} P1 · {n_crit} critical · {rv.n_stores} stores</div>'
             f"<div>{K.trend_tag(n_act, n_prev)}</div></div>"
         )
-    st.markdown(f'<div class="pe-grid">{"".join(cells)}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="pe-grid" tabindex="0" role="region" aria-label="Key figures">{"".join(cells)}</div>', unsafe_allow_html=True)
 
     K.block(
         "Critical issues",

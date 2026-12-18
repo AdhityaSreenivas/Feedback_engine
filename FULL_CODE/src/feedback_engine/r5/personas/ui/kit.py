@@ -144,7 +144,7 @@ def inject() -> None:
 
 def header(eyebrow: str, title: str, purpose: str, scope: str, ico: str = "") -> None:
     _st().markdown(
-        f'<div class="pe-head"><div><div class="pe-eyebrow">{icon(ico) if ico else ""}{esc(eyebrow)}</div>'
+        f'<div class="pe-head vs-band"><div><div class="pe-eyebrow">{icon(ico) if ico else ""}{esc(eyebrow)}</div>'
         f'<h1 class="pe-title">{esc(title)}</h1><div class="pe-purpose">{esc(purpose)}</div></div>'
         f'<div class="pe-scope" title="Your data scope">{esc(scope)}</div></div>',
         unsafe_allow_html=True,
@@ -170,7 +170,7 @@ def tiles(items: list[tuple]) -> str:
             f'<div class="pe-tile-value">{esc(value)}</div>'
             f'<div class="pe-tile-sub">{icon(ico) if ico else ""}{esc(sub)}</div></div>'
         )
-    return f'<div class="pe-grid">{"".join(cells)}</div>'
+    return f'<div class="pe-grid" tabindex="0" role="region" aria-label="Key figures">{"".join(cells)}</div>'
 
 
 def state(kind: str, text: str) -> None:
