@@ -44,7 +44,7 @@ and docs). The organiser CSVs go in `data/` at the root and are git-ignored.
 | Organiser files (never edited; SHA-256 manifest) | `reference/r5_pack/` (`evaluate.py`, `baseline/`, `PACK_README.md`, `SHA256SUMS.txt`) |
 | Scripts | `scripts/r5/` (classifier training, flags, briefs, benches, zip build and rehearsal) |
 | Saved experiment results | `experiments/r5/phase0/` … `phase4/`, and `audit/` (final audit) |
-| Tests | `tests/r5/` (260 tests, of which 42 browser tests in `tests/r5/e2e/`) |
+| Tests | `tests/r5/` (295 tests, of which 68 browser tests in `tests/r5/e2e/`) |
 | Docs | `docs/r5/` (report, model card, plan, demo script, judge Q&A, on-site playbook, sample briefs) |
 
 ---
@@ -55,10 +55,10 @@ Run from the repository root after the setup in README section 6
 (`python3.11 -m venv .venv && .venv/bin/pip install -e "FULL_CODE[dev,dashboard]"`), with the organiser
 CSVs in `data/`.
 
-- **All tests:** `cd FULL_CODE && ../.venv/bin/python -m pytest -q`. The suite has 396 tests: 260 for RT-05
-  (42 of them browser tests, which skip without the `[e2e]` extra and `playwright install chromium`) and 136
+- **All tests:** `cd FULL_CODE && ../.venv/bin/python -m pytest -q`. The suite has 431 tests: 295 for RT-05
+  (68 of them browser tests, which skip without the `[e2e]` extra and `playwright install chromium`) and 136
   legacy. In the development environment (with the optional `[muril]` extra and the organiser pack
-  folder beside the repository) all 396 pass. Without `[muril]` the 7 legacy PyTorch tests skip; without the
+  folder beside the repository) all 431 pass. Without `[muril]` the 7 legacy PyTorch tests skip; without the
   organiser pack folder the sample-predictions check skips.
 - **RT-05 tests only:** `cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5`
 - **Detector for one week:**
