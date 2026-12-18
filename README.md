@@ -1,8 +1,44 @@
 # Feedback Engine: RT-05 Voice of Store
 
-Feedback Engine turns noisy store feedback (app reviews, online reviews, call-centre tickets and staff
-shift notes) into labelled, routed issues, one-page regional briefs, and early warnings of problems that
-are starting at a single store. This repository is our submission for **RT-05 (R5): Voice of Store**.
+**Turn store chatter into a weekly action list.** Feedback Engine reads noisy, multilingual store feedback
+(app reviews, online reviews, call-centre tickets and staff shift notes, in English, Hinglish and
+transliterated Indian languages), labels every record, routes it to the team that owns it, escalates safety
+risks, writes a one-page brief per region, and flags a problem at one store before it spreads.
+Team ZE2K26264's submission for **ZENITH'26 RT-05 (R5): Voice of Store**.
+
+`python 3.11` · `scikit-learn` · `streamlit` · `postgresql (hosted)` · `offline, no network, no downloaded model`
+
+![Home page of the Feedback Engine dashboard](FULL_CODE/docs/r5/screenshots/home.png)
+
+## At a glance
+
+| | |
+|---|---|
+| **Input** | 39,769 feedback records, 4 channels, 60 stores, 5 regions, 26 weeks (organiser data, not in git) |
+| **Classify** | Issue type (33 classes), severity and actionable for every record: TF-IDF + linear ensemble, taxonomy severity floors |
+| **Detect** | A causal weekly detector flags a store-level issue that is starting (at most 3 flags a week, 2+ evidence records each) |
+| **Act** | Owner team and P1/P2/P3 escalation for every issue; one-page PDF brief per region; P1 safety review queue |
+| **Use** | Dashboard with role-based sign-in: Executive, Regional Manager, Store Manager, Function Owner, Call-Centre Supervisor, Admin, plus one judge account that sees everything |
+| **Results** | Classification 0.942 on locked weeks (estimated; organiser baseline 0.581 on the same rows) · public `evaluate.py` primary 0.800 (verified, in-sample) · public incident flagged one week before the naive rule (verified) · hidden-split score unknown |
+
+### Try it in two minutes
+
+```bash
+python3.11 -m venv .venv && .venv/bin/pip install -e "FULL_CODE[dev,dashboard]"
+# put the six organiser CSVs in data/ (see "Data placement" below), then:
+ENABLE_PERSONAS=1 ENABLE_DEMO_LOGIN=1 .venv/bin/streamlit run FULL_CODE/r5_app.py
+```
+
+On the sign-in page pick **Sign in as the judge** (every page) or choose a role and its demo account. Without
+`ENABLE_PERSONAS` the dashboard opens directly with no sign-in.
+
+| Sign-in | Operational overview |
+|---|---|
+| ![Sign-in page with six role cards](FULL_CODE/docs/r5/screenshots/signin.png) | ![Operational overview with filters, figures and weekly charts](FULL_CODE/docs/r5/screenshots/overview.png) |
+
+**Hosting:** a free Render Blueprint (Singapore) for `https://feedbackengine.perfectionists.me` is in
+[FULL_CODE/deploy/](FULL_CODE/deploy/README.md). The site is live only after its Render and DNS steps are done.
+The submission never depends on it.
 
 > **Status: all six build phases are complete. Team ZE2K26264.** The classifier, the weekly
 > emerging-issue detector, the five one-page regional briefs, the RT-05 dashboard and the incident
@@ -88,7 +124,8 @@ The full design, with its reasoning, is in
 | 4. Product | Regional briefs, dashboard pages, safety review queue, incident association | Done |
 | 5. Package | README accuracy review (every command re-run from a fresh clone), zip from a fresh clone, offline zip rehearsal, demo script, judge Q&A | Done |
 | 6. On-site | Settings files for the detector and briefs; six config-only drills with tests; on-site playbook | Done |
-| 7. Multi-user | Role-based sign-in, six persona dashboards and a judge demo account, behind `ENABLE_PERSONAS` (off by default) | Done on branch `feat/role-personas`; see `FULL_CODE/REPORT.md` |
+| 7. Multi-user | Role-based sign-in, six persona dashboards and a judge demo account, behind `ENABLE_PERSONAS` (off by default) | Done, in `main`; see `FULL_CODE/REPORT.md` |
+| 8. Hosting | Shared PostgreSQL for users, statuses, reviews and the audit log (SQLite stays the local default); private data download; free Render Blueprint | Ready; deploy steps in [FULL_CODE/deploy/README.md](FULL_CODE/deploy/README.md) |
 
 ## 4. Tech stack
 
@@ -98,7 +135,10 @@ The full design, with its reasoning, is in
 - Classifier: scikit-learn (TF-IDF, logistic regression, LinearSVC, Complement NB); detector tail
   probabilities: scipy
 - Pre-R5 system (kept in `FULL_CODE/`): polars, duckdb, pydantic, LightGBM, ReportLab PDFs, Streamlit
-- Tests: pytest; CI: GitHub Actions (`.github/workflows/ci.yml`)
+- Dashboard: Streamlit 1.68, Altair charts, IBM Plex type and Phosphor icons; role-based sign-in with salted
+  password hashes and server-side sessions
+- Storage: SQLite locally; PostgreSQL when hosted (`DATABASE_URL`, psycopg 3)
+- Tests: pytest, Playwright browser tests with an axe accessibility scan; CI: GitHub Actions (`.github/workflows/ci.yml`)
 
 ## 5. Repository layout
 
@@ -127,6 +167,8 @@ The full design, with its reasoning, is in
     ├── configs/r5/               detector.json and product.json: settings to change on site without code edits
     ├── docs/r5/                  project report, build plan, model card, demo script, judge Q&A, on-site playbook,
     │                             sample briefs
+    ├── deploy/                   Render Blueprint (render.yaml) and the hosting guide
+    ├── requirements-render.txt   pinned packages for the hosted dashboard
     ├── docs/                     legacy pre-R5 documents (each marked as legacy)
     ├── AGENTS.md                 repository map for AI agents and automated reviewers
     └── README.md                 documentation of the legacy pre-R5 system
