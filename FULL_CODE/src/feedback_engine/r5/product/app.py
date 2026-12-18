@@ -123,8 +123,10 @@ def render_page(key: str) -> None:
 
 def main() -> None:
     """Streamlit entry point: grouped navigation, global week selector, judge demo mode."""
+    from ..hosting import prepare_data
     from ..personas.config import personas_enabled
 
+    prepare_data()  # hosted only (R5_DATA_URL set): fetch the private organiser data once; otherwise nothing
     if personas_enabled():  # role-based sign-in (ENABLE_PERSONAS); off by default, and then nothing below changes
         from ..personas.ui.shell import main as personas_main
 
