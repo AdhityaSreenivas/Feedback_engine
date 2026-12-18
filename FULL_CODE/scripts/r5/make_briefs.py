@@ -18,9 +18,10 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "FULL_CODE" / "src"))
 
-from feedback_engine.r5.io import load_bundle  # noqa: E402
-from feedback_engine.r5.product.pdf import render_all  # noqa: E402
-from feedback_engine.r5.product.view_model import build_week_view, precision_statement_from  # noqa: E402
+from feedback_engine.r5.io import load_bundle
+from feedback_engine.r5.product.pdf import render_all
+from feedback_engine.r5.product.view_model import build_week_view, precision_statement_from
+from feedback_engine.r5.settings import product_settings
 
 
 def main() -> int:
@@ -34,7 +35,7 @@ def main() -> int:
     flags = pd.read_csv(ROOT / "submission" / "R5_emerging_flags.csv", dtype=str, keep_default_na=False)
     locked = ROOT / "FULL_CODE" / "experiments" / "r5" / "phase2" / "locked_fold.json"
     precision = precision_statement_from(json.loads(locked.read_text())) if locked.exists() else ""
-    view = build_week_view(b, pred, flags, a.as_of, precision_statement=precision)
+    view = build_week_view(b, pred, flags, a.as_of, cfg=product_settings(), precision_statement=precision)
     pages = render_all(view, a.out)
     for region, n in pages.items():
         print(f"{region}: {n} page(s)")

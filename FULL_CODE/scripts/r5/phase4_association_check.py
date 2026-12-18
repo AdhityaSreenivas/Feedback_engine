@@ -24,13 +24,13 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "FULL_CODE" / "src"))
 
-from feedback_engine.r5.attribution import official_candidate_stores, product_attribution  # noqa: E402
-from feedback_engine.r5.bench.inject import inject  # noqa: E402
-from feedback_engine.r5.bench.run import make_scenarios, organic_context  # noqa: E402
-from feedback_engine.r5.detector.core import ModelCache, _predict_rows  # noqa: E402
-from feedback_engine.r5.io import load_bundle  # noqa: E402
-from feedback_engine.r5.model_configs import SELECTED  # noqa: E402
-from feedback_engine.r5.product.association import EXACT, POSSIBLE, PROBABLE, associate  # noqa: E402
+from feedback_engine.r5.attribution import official_candidate_stores, product_attribution
+from feedback_engine.r5.bench.inject import inject
+from feedback_engine.r5.bench.run import make_scenarios, organic_context
+from feedback_engine.r5.detector.core import ModelCache, _predict_rows
+from feedback_engine.r5.io import load_bundle
+from feedback_engine.r5.model_configs import SELECTED
+from feedback_engine.r5.product.association import EXACT, POSSIBLE, PROBABLE, associate
 
 OUT = ROOT / "FULL_CODE" / "experiments" / "r5" / "phase4"
 SEED = 20261218
@@ -38,9 +38,16 @@ SEED = 20261218
 
 def _records(bundle, rows, preds):
     att = product_attribution(rows, bundle.stores)
-    return pd.DataFrame({"feedback_id": rows["feedback_id"].to_numpy(), "created_at": rows["created_at"].to_numpy(),
-                         "channel": rows["channel"].to_numpy(), "text": rows["text"].to_numpy(),
-                         "attributed_store_id": att["attributed_store_id"].to_numpy(), "issue_type_id": preds})
+    return pd.DataFrame(
+        {
+            "feedback_id": rows["feedback_id"].to_numpy(),
+            "created_at": rows["created_at"].to_numpy(),
+            "channel": rows["channel"].to_numpy(),
+            "text": rows["text"].to_numpy(),
+            "attributed_store_id": att["attributed_store_id"].to_numpy(),
+            "issue_type_id": preds,
+        }
+    )
 
 
 def bench() -> int:
@@ -60,13 +67,18 @@ def bench() -> int:
         rec = _records(b, rows, preds)
         true_pairs = {frozenset(p) for p in inj.copy_pairs}
         injected = set(inj.truth_types)
-        weeks = sorted({ts.normalize() - pd.Timedelta(days=ts.day_of_week) for ts in rows.loc[rows["feedback_id"].isin(injected), "created_at"]})
+        weeks = sorted(
+            {
+                ts.normalize() - pd.Timedelta(days=ts.day_of_week)
+                for ts in rows.loc[rows["feedback_id"].isin(injected), "created_at"]
+            }
+        )
         found = {}
         for monday in weeks:
             a = associate(rec[rec["created_at"] < monday + pd.Timedelta(days=7)], monday)
             for x in a.links.itertuples():
                 k = frozenset((x.feedback_id_a, x.feedback_id_b))
-                found[k] = x.state if k not in found else found[k]
+                found[k] = found.get(k, x.state)
         for p in true_pairs:
             st = found.get(p)
             if st in (EXACT, PROBABLE):
@@ -87,8 +99,8 @@ def bench() -> int:
         "probable_links_touching_injected": probable_inj,
         "precision_probable_on_injected": round(probable_true / probable_inj, 4) if probable_inj else None,
         "note": "Copies are paraphrases of the original complaint on another channel within 48 hours; precision counts "
-                "probable/exact links touching an injected record that are not a true copy pair (e.g. two different "
-                "customers of the same injected incident) as false.",
+        "probable/exact links touching an injected record that are not a true copy pair (e.g. two different "
+        "customers of the same injected incident) as false.",
     }
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "association_bench.json").write_text(json.dumps(res, indent=2) + "\n")
@@ -128,9 +140,18 @@ def sample() -> int:
     sheet, key = [], []
     for k, i in enumerate(order, 1):
         st, fa, fb_ = items[i]
-        sheet.append({"pair": k, "a_channel": fb.at[fa, "channel"], "a_time": str(fb.at[fa, "created_at"]), "a_text": fb.at[fa, "text"],
-                      "b_channel": fb.at[fb_, "channel"], "b_time": str(fb.at[fb_, "created_at"]), "b_text": fb.at[fb_, "text"],
-                      "judgement": ""})
+        sheet.append(
+            {
+                "pair": k,
+                "a_channel": fb.at[fa, "channel"],
+                "a_time": str(fb.at[fa, "created_at"]),
+                "a_text": fb.at[fa, "text"],
+                "b_channel": fb.at[fb_, "channel"],
+                "b_time": str(fb.at[fb_, "created_at"]),
+                "b_text": fb.at[fb_, "text"],
+                "judgement": "",
+            }
+        )
         key.append({"pair": k, "state": st, "feedback_id_a": fa, "feedback_id_b": fb_})
     OUT.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(sheet).to_csv(OUT / "association_blind_sheet.csv", index=False)
@@ -146,8 +167,13 @@ def score() -> int:
     out = {}
     for st, g in m.groupby("state"):
         j = g["judgement"].str.lower()
-        out[st] = {"n": int(len(g)), "yes": int((j == "yes").sum()), "no": int((j == "no").sum()), "unclear": int((j == "unclear").sum()),
-                   "share_yes_of_decided": round(float((j == "yes").sum() / max(1, (j != "unclear").sum())), 4)}
+        out[st] = {
+            "n": len(g),
+            "yes": int((j == "yes").sum()),
+            "no": int((j == "no").sum()),
+            "unclear": int((j == "unclear").sum()),
+            "share_yes_of_decided": round(float((j == "yes").sum() / max(1, (j != "unclear").sum())), 4),
+        }
     res = {"judge": "Claude (the AI assistant), blinded to the link state; not a human review", "by_state": out}
     (OUT / "association_manual_sample.json").write_text(json.dumps(res, indent=2) + "\n")
     print(json.dumps(res, indent=2))

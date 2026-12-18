@@ -5,6 +5,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from feedback_engine.r5.product.app import main  # noqa: E402
+from feedback_engine.r5.product.app import main
 
 main()

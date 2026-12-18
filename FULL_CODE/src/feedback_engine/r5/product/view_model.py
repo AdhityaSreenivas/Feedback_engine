@@ -31,24 +31,39 @@ import pandas as pd
 from ..attribution import METHOD_STORE_ID, product_attribution
 from ..io import R5Bundle
 from ..taxonomy import SEVERITY_RANK, Taxonomy
-from ..weeks import as_of_window
+from ..weeks import DateLike, as_of_window
+from .association import Association, associate
 from .config import ProductConfig
 from .pii import mask_pii
-from .association import Association, associate
 from .safety import lexicon_categories
 
-ESCALATION_RULE = (
-    "P1 safety review: any record predicted in a type whose taxonomy severity floor is high or above (with "
-    "severity at least high), or any record predicted critical. One record is enough; it stays Unverified until "
-    "a person confirms it. P2 emerging store issue: a detector flag with at least 2 same-week evidence records, "
-    "routed to the owner function. P3 weekly operational: the regional top 5."
+
+def escalation_rule(top_n: int = 5) -> str:
+    """The escalation rule as the briefs and dashboard state it, for a brief of ``top_n`` issues."""
+    return (
+        "P1 safety review: any record predicted in a type whose taxonomy severity floor is high or above (with "
+        "severity at least high), or any record predicted critical. One record is enough; it stays Unverified "
+        "until a person confirms it. P2 emerging store issue: a detector flag with at least 2 same-week evidence "
+        f"records, routed to the owner function. P3 weekly operational: the regional top {top_n}."
+    )
+
+
+ESCALATION_RULE = escalation_rule()
+SYNTHETIC_NOTICE = (
+    "RT-05 data is synthetic (organiser-generated). Labels shown are model predictions, not confirmed facts."
 )
-SYNTHETIC_NOTICE = "RT-05 data is synthetic (organiser-generated). Labels shown are model predictions, not confirmed facts."
-TREND_SYMBOL = {"up": "UP", "down": "DOWN", "flat": "FLAT", "new": "NEW"}  # plain text: renders identically in PDF fonts
+TREND_SYMBOL = {
+    "up": "UP",
+    "down": "DOWN",
+    "flat": "FLAT",
+    "new": "NEW",
+}  # plain text: renders identically in PDF fonts
 
 
 @dataclass
 class Quote:
+    """A verbatim (PII-masked) quote shown under an issue, with its id, channel, date and attribution."""
+
     feedback_id: str
     channel: str
     date: str
@@ -58,6 +73,8 @@ class Quote:
 
 @dataclass
 class IssueRow:
+    """One ranked issue of a regional brief: rates, trend, severity mix, owner, stores and quotes."""
+
     rank: int
     issue_type_id: str
     issue_type: str
@@ -76,6 +93,8 @@ class IssueRow:
 
 @dataclass
 class RegionView:
+    """Everything one regional brief shows for the week."""
+
     region: str
     n_stores: int
     footfall: float
@@ -88,6 +107,8 @@ class RegionView:
 
 @dataclass
 class WeekView:
+    """The single weekly view-model rendered by both the PDFs and the dashboard."""
+
     as_of: str
     week_start: str
     prev_week_start: str
@@ -105,6 +126,7 @@ class WeekView:
 
 
 def trend_of(rate: float, rate_prev: float, cfg: ProductConfig) -> str:
+    """Trend label of a rate against last week: up / down beyond the configured change, new if last week was 0."""
     if rate_prev == 0:
         return "new" if rate > 0 else "flat"
     change = (rate - rate_prev) / rate_prev
@@ -115,7 +137,9 @@ def trend_of(rate: float, rate_prev: float, cfg: ProductConfig) -> str:
     return "flat"
 
 
-def _prepare_records(bundle: R5Bundle, predictions: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp, tax: Taxonomy) -> pd.DataFrame:
+def _prepare_records(
+    bundle: R5Bundle, predictions: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp, tax: Taxonomy
+) -> pd.DataFrame:
     fb = bundle.feedback
     rows = fb[(fb["created_at"] >= start) & (fb["created_at"] < end)].copy()
     pred = predictions[["feedback_id", "issue_type_id", "severity", "actionable"]].copy()
@@ -154,17 +178,20 @@ def build_week_view(
     bundle: R5Bundle,
     predictions: pd.DataFrame,
     flags: pd.DataFrame,
-    as_of,
+    as_of: DateLike,
     cfg: ProductConfig | None = None,
     precision_statement: str = "",
 ) -> WeekView:
+    """Build the single weekly view-model that both the PDFs and the dashboard render."""
     cfg = cfg or ProductConfig()
     tax = Taxonomy.from_frame(bundle.taxonomy)
     monday, next_monday = as_of_window(as_of)
     prev_monday = monday - pd.Timedelta(days=7)
     recs = _prepare_records(bundle, predictions, prev_monday, next_monday, tax)
     recs["severity_rank"] = recs["severity"].map(SEVERITY_RANK)
-    names = dict(zip(bundle.taxonomy["issue_type_id"].str.strip().str.upper(), bundle.taxonomy["issue_type"]))
+    names = dict(
+        zip(bundle.taxonomy["issue_type_id"].str.strip().str.upper(), bundle.taxonomy["issue_type"], strict=False)
+    )
     stores = bundle.stores.copy()
     stores["avg_weekly_footfall"] = stores["avg_weekly_footfall"].astype(float)
 
@@ -172,7 +199,9 @@ def build_week_view(
     if len(fl):
         fl = fl[fl["as_of_week_start"] == monday.strftime("%Y-%m-%d")].copy()
     fl["region"] = fl["store_id"].map(stores.set_index("store_id")["region"]) if len(fl) else pd.Series(dtype=str)
-    fl["store_name"] = fl["store_id"].map(stores.set_index("store_id")["store_name"]) if len(fl) else pd.Series(dtype=str)
+    fl["store_name"] = (
+        fl["store_id"].map(stores.set_index("store_id")["store_name"]) if len(fl) else pd.Series(dtype=str)
+    )
     if len(fl):
         fl["issue_type"] = fl["issue_type_id"].map(names)
         fl["owner"] = fl["issue_type_id"].map(lambda i: tax.owner(i))
@@ -197,10 +226,19 @@ def build_week_view(
             mix = {s: int((now["severity"] == s).sum()) for s in ("critical", "high", "medium", "low")}
             rows.append(
                 IssueRow(
-                    rank=0, issue_type_id=itype, issue_type=names.get(itype, itype), owner=tax.owner(itype),
-                    count=len(now), count_prev=len(prev), rate=round(rate, 3), rate_prev=round(rate_prev, 3),
-                    trend=trend_of(rate, rate_prev, cfg), priority=round(rate * weight, 3), severity_mix=mix,
-                    n_p1=int(now["p1"].sum()), affected_stores=sorted(now["store_name"].unique()),
+                    rank=0,
+                    issue_type_id=itype,
+                    issue_type=names.get(itype, itype),
+                    owner=tax.owner(itype),
+                    count=len(now),
+                    count_prev=len(prev),
+                    rate=round(rate, 3),
+                    rate_prev=round(rate_prev, 3),
+                    trend=trend_of(rate, rate_prev, cfg),
+                    priority=round(rate * weight, 3),
+                    severity_mix=mix,
+                    n_p1=int(now["p1"].sum()),
+                    affected_stores=sorted(now["store_name"].unique()),
                     quotes=_quotes(now, cfg),
                 )
             )
@@ -211,10 +249,16 @@ def build_week_view(
         rc = cur[cur["region"] == region]
         p1 = rc[rc["p1"]].sort_values(["severity_rank", "created_at"], ascending=[False, True])
         regions[region] = RegionView(
-            region=region, n_stores=len(st), footfall=foot, n_records=len(rc),
-            n_actionable=int(rc["actionable"].sum()), top_issues=top,
+            region=region,
+            n_stores=len(st),
+            footfall=foot,
+            n_records=len(rc),
+            n_actionable=int(rc["actionable"].sum()),
+            top_issues=top,
             flags=fl[fl["region"] == region].reset_index(drop=True) if len(fl) else fl,
-            p1=p1[["feedback_id", "created_at", "store_name", "channel", "issue_type_id", "severity", "text"]].reset_index(drop=True),
+            p1=p1[
+                ["feedback_id", "created_at", "store_name", "channel", "issue_type_id", "severity", "text"]
+            ].reset_index(drop=True),
         )
 
     unresolved = cur[(cur["attributed_store_id"] == "") & cur["operational"] & cur["actionable"].eq(1)]
@@ -222,7 +266,10 @@ def build_week_view(
         unresolved.groupby("issue_type_id")
         .agg(count=("feedback_id", "size"), p1=("p1", "sum"))
         .reset_index()
-        .assign(issue_type=lambda d: d["issue_type_id"].map(names), owner=lambda d: d["issue_type_id"].map(lambda i: tax.owner(i)))
+        .assign(
+            issue_type=lambda d: d["issue_type_id"].map(names),
+            owner=lambda d: d["issue_type_id"].map(lambda i: tax.owner(i)),
+        )
         .sort_values(["count", "issue_type_id"], ascending=[False, True])
         .reset_index(drop=True)
     )
@@ -232,8 +279,19 @@ def build_week_view(
     ps["status"] = "Possible (lexicon only)"
     ps["text"] = ps["text"].map(mask_pii)
     possible_safety = ps.sort_values(["created_at", "feedback_id"])[
-        ["feedback_id", "created_at", "region", "store_name", "channel", "issue_type_id", "issue_type", "severity",
-         "lexicon_categories", "status", "text"]
+        [
+            "feedback_id",
+            "created_at",
+            "region",
+            "store_name",
+            "channel",
+            "issue_type_id",
+            "issue_type",
+            "severity",
+            "lexicon_categories",
+            "status",
+            "text",
+        ]
     ].reset_index(drop=True)
 
     sq = cur[cur["p1"]].copy()
@@ -242,41 +300,88 @@ def build_week_view(
     sq["review_target"] = cfg.safety_review_target + " (our recommendation, not an organiser SLA)"
     sq["text"] = sq["text"].map(mask_pii)
     safety_queue = sq.sort_values(["severity_rank", "created_at"], ascending=[False, True])[
-        ["feedback_id", "created_at", "region", "store_name", "attribution_method", "channel", "issue_type_id", "issue_type",
-         "owner", "severity", "lexicon_categories", "status", "review_target", "text"]
+        [
+            "feedback_id",
+            "created_at",
+            "region",
+            "store_name",
+            "attribution_method",
+            "channel",
+            "issue_type_id",
+            "issue_type",
+            "owner",
+            "severity",
+            "lexicon_categories",
+            "status",
+            "review_target",
+            "text",
+        ]
     ].reset_index(drop=True)
 
     act_now = cur[cur["actionable"].eq(1) & cur["operational"]].copy()
     act_now["issue_type"] = act_now["issue_type_id"].map(names)
     act_now["text"] = act_now["text"].map(mask_pii)
     act_now["priority"] = np.where(act_now["p1"], "P1", "P3")
-    flagged = set(zip(fl["store_id"], fl["issue_type_id"])) if len(fl) else set()
-    act_now.loc[[(s, t) in flagged for s, t in zip(act_now["attributed_store_id"], act_now["issue_type_id"])], "priority"] = "P2"
+    flagged = set(zip(fl["store_id"], fl["issue_type_id"], strict=False)) if len(fl) else set()
+    act_now.loc[
+        [(s, t) in flagged for s, t in zip(act_now["attributed_store_id"], act_now["issue_type_id"], strict=False)],
+        "priority",
+    ] = "P2"
     act_now.loc[act_now["p1"], "priority"] = "P1"
     act_now["status"] = "Open"
     team_queues = {
         owner: g.sort_values(["priority", "severity_rank", "created_at"], ascending=[True, False, True])[
-            ["feedback_id", "created_at", "priority", "region", "store_name", "channel", "issue_type_id", "issue_type", "severity", "status", "text"]
+            [
+                "feedback_id",
+                "created_at",
+                "priority",
+                "region",
+                "store_name",
+                "channel",
+                "issue_type_id",
+                "issue_type",
+                "severity",
+                "status",
+                "text",
+            ]
         ].reset_index(drop=True)
         for owner, g in act_now.groupby("owner")
     }
 
-    per_store = cur[cur["attributed_store_id"] != ""].groupby("attributed_store_id").agg(
-        records=("feedback_id", "size"), actionable=("actionable", "sum"), p1=("p1", "sum")
+    per_store = (
+        cur[cur["attributed_store_id"] != ""]
+        .groupby("attributed_store_id")
+        .agg(records=("feedback_id", "size"), actionable=("actionable", "sum"), p1=("p1", "sum"))
     )
-    net = stores.set_index("store_id")[["store_name", "region", "format", "avg_weekly_footfall"]].join(per_store).fillna(
-        {"records": 0, "actionable": 0, "p1": 0}
+    net = (
+        stores.set_index("store_id")[["store_name", "region", "format", "avg_weekly_footfall"]]
+        .join(per_store)
+        .fillna({"records": 0, "actionable": 0, "p1": 0})
     )
     net[["records", "actionable", "p1"]] = net[["records", "actionable", "p1"]].astype(int)
     net["actionable_per_1000_footfall"] = (1000 * net["actionable"] / net["avg_weekly_footfall"]).round(3)
     net["flags_this_week"] = [sum(1 for s, _ in flagged if s == sid) for sid in net.index]
-    store_network = net.reset_index().sort_values(["actionable_per_1000_footfall", "store_id"], ascending=[False, True]).reset_index(drop=True)
+    store_network = (
+        net.reset_index()
+        .sort_values(["actionable_per_1000_footfall", "store_id"], ascending=[False, True])
+        .reset_index(drop=True)
+    )
 
     return WeekView(
-        as_of=str(pd.Timestamp(as_of).date()), week_start=monday.strftime("%Y-%m-%d"),
-        prev_week_start=prev_monday.strftime("%Y-%m-%d"), regions=regions, chain_level=chain_level, flags=fl.reset_index(drop=True),
-        safety_queue=safety_queue, possible_safety=possible_safety, team_queues=team_queues, store_network=store_network, records=cur.reset_index(drop=True),
-        config=cfg.to_dict(), precision_statement=precision_statement, association=assoc,
+        as_of=str(pd.Timestamp(as_of).date()),
+        week_start=monday.strftime("%Y-%m-%d"),
+        prev_week_start=prev_monday.strftime("%Y-%m-%d"),
+        regions=regions,
+        chain_level=chain_level,
+        flags=fl.reset_index(drop=True),
+        safety_queue=safety_queue,
+        possible_safety=possible_safety,
+        team_queues=team_queues,
+        store_network=store_network,
+        records=cur.reset_index(drop=True),
+        config=cfg.to_dict(),
+        precision_statement=precision_statement,
+        association=assoc,
     )
 
 

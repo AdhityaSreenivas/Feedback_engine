@@ -30,6 +30,7 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from ..features import customer_turns, normalise_text
+from ..weeks import DateLike
 
 EXACT = "EXACT_TEXT_REPEAT"
 PROBABLE = "PROBABLE_CROSS_CHANNEL_COPY"
@@ -41,6 +42,8 @@ STATE_ORDER = [EXACT, PROBABLE, POSSIBLE, INDEPENDENT, UNRESOLVED]  # strongest 
 
 @dataclass(frozen=True)
 class AssociationConfig:
+    """Time windows and similarity thresholds of the incident association (set before validation)."""
+
     lookback_days: int = 7
     copy_days: float = 3.0
     possible_days: float = 7.0
@@ -53,12 +56,14 @@ class AssociationConfig:
 
 @dataclass
 class Association:
+    """Result of :func:`associate`: the link table, one state per as-of-week record, and incident cards."""
+
     links: pd.DataFrame  # feedback_id_a, feedback_id_b, state, similarity, hours_apart
     record_state: pd.DataFrame  # feedback_id, state, card_id (one row per as-of-week record)
     cards: pd.DataFrame  # card_id, label, store, issue_type_id, n_records, channels, feedback_ids, first, last
 
 
-def associate(records: pd.DataFrame, week_start, cfg: AssociationConfig | None = None) -> Association:
+def associate(records: pd.DataFrame, week_start: DateLike, cfg: AssociationConfig | None = None) -> Association:
     """``records``: rows created up to the as-of Sunday with columns feedback_id, created_at, channel, text,
     attributed_store_id ('' when unresolved) and issue_type_id (predicted). Rows before
     ``week_start - lookback_days`` are ignored."""
@@ -74,7 +79,6 @@ def associate(records: pd.DataFrame, week_start, cfg: AssociationConfig | None =
         sim_text = r["norm"].where(r["norm"].str.len() > 0, " ")
         X = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True).fit_transform(sim_text)
         t = r["created_at"].to_numpy()
-        store = r["attributed_store_id"].to_numpy()
         itype = r["issue_type_id"].to_numpy()
         chan = r["channel"].to_numpy()
         norm = r["norm"].to_numpy()
@@ -102,7 +106,15 @@ def associate(records: pd.DataFrame, week_start, cfg: AssociationConfig | None =
                         state = POSSIBLE
                     else:
                         continue
-                    links.append((r.at[a, "feedback_id"], r.at[b, "feedback_id"], state, round(float(S[ii, jj]), 4), round(float(hours), 1)))
+                    links.append(
+                        (
+                            r.at[a, "feedback_id"],
+                            r.at[b, "feedback_id"],
+                            state,
+                            round(float(S[ii, jj]), 4),
+                            round(float(hours), 1),
+                        )
+                    )
     link_df = pd.DataFrame(links, columns=["feedback_id_a", "feedback_id_b", "state", "similarity", "hours_apart"])
 
     # Per-record state: strongest link, else independent-looking / unresolved.
@@ -115,7 +127,7 @@ def associate(records: pd.DataFrame, week_start, cfg: AssociationConfig | None =
     week_rows = r[in_week]
     state = [
         best.get(f, UNRESOLVED if s == "" else INDEPENDENT)
-        for f, s in zip(week_rows["feedback_id"], week_rows["attributed_store_id"])
+        for f, s in zip(week_rows["feedback_id"], week_rows["attributed_store_id"], strict=False)
     ]
 
     # Cards: connected components over all links (union-find); a card is "probable" when every link in it is
@@ -137,7 +149,7 @@ def associate(records: pd.DataFrame, week_start, cfg: AssociationConfig | None =
         members.setdefault(find(f), []).append(f)
     by_id = r.set_index("feedback_id")
     cards, card_of = [], {}
-    for root, ids in members.items():
+    for _root, ids in members.items():
         ids = sorted(ids, key=lambda f: (by_id.at[f, "created_at"], f))
         states = link_df[link_df["feedback_id_a"].isin(ids)]["state"]
         label = "probable" if states.isin([EXACT, PROBABLE]).all() else "possible"
@@ -147,17 +159,40 @@ def associate(records: pd.DataFrame, week_start, cfg: AssociationConfig | None =
             card_of[f] = card_id
         cards.append(
             {
-                "card_id": card_id, "label": label, "store": sub["attributed_store_id"].iloc[0],
-                "issue_type_id": ";".join(sorted(sub["issue_type_id"].unique())), "n_records": len(ids),
-                "channels": ";".join(sorted(sub["channel"].unique())), "feedback_ids": ";".join(ids),
-                "first": sub["created_at"].min(), "last": sub["created_at"].max(),
+                "card_id": card_id,
+                "label": label,
+                "store": sub["attributed_store_id"].iloc[0],
+                "issue_type_id": ";".join(sorted(sub["issue_type_id"].unique())),
+                "n_records": len(ids),
+                "channels": ";".join(sorted(sub["channel"].unique())),
+                "feedback_ids": ";".join(ids),
+                "first": sub["created_at"].min(),
+                "last": sub["created_at"].max(),
             }
         )
-    cards_df = pd.DataFrame(cards, columns=["card_id", "label", "store", "issue_type_id", "n_records", "channels", "feedback_ids", "first", "last"])
+    cards_df = pd.DataFrame(
+        cards,
+        columns=[
+            "card_id",
+            "label",
+            "store",
+            "issue_type_id",
+            "n_records",
+            "channels",
+            "feedback_ids",
+            "first",
+            "last",
+        ],
+    )
     if len(cards_df):
-        cards_df = cards_df.sort_values(["label", "n_records", "card_id"], ascending=[False, False, True]).reset_index(drop=True)
+        cards_df = cards_df.sort_values(["label", "n_records", "card_id"], ascending=[False, False, True]).reset_index(
+            drop=True
+        )
     record_state = pd.DataFrame(
-        {"feedback_id": week_rows["feedback_id"].to_numpy(), "association_state": state,
-         "card_id": [card_of.get(f, "") for f in week_rows["feedback_id"]]}
+        {
+            "feedback_id": week_rows["feedback_id"].to_numpy(),
+            "association_state": state,
+            "card_id": [card_of.get(f, "") for f in week_rows["feedback_id"]],
+        }
     )
     return Association(link_df, record_state, cards_df)

@@ -128,7 +128,10 @@ def test_prediction_loader_parity(baseline_outputs, bundle, types, evaluator, tm
 def test_prediction_stricter_rules(baseline_outputs, bundle, types, evaluator, tmp_path):
     base = pd.read_csv(baseline_outputs / "R5_predictions.csv", dtype=str, keep_default_na=False)
     ids = bundle.feedback["feedback_id"]
-    for name, df in {"missing_rows": base.iloc[1:], "unknown_id": pd.concat([base, base.head(1).assign(feedback_id="FB-NOTREAL1")])}.items():
+    for name, df in {
+        "missing_rows": base.iloc[1:],
+        "unknown_id": pd.concat([base, base.head(1).assign(feedback_id="FB-NOTREAL1")]),
+    }.items():
         p = _write(tmp_path, name, df)
         evaluator.load_predictions(p)  # the evaluator accepts these...
         with pytest.raises(SubmissionError, match="exactly one row per feedback_id"):  # ...we do not
@@ -158,7 +161,9 @@ def _flag_variants(base: pd.DataFrame) -> dict[str, tuple[pd.DataFrame | None, b
     v["bad_no_evidence_column"] = (base.drop(columns=["evidence_feedback_ids"]), False)
     v["bad_missing_confidence"] = (base.drop(columns=["confidence"]), False)
     b = base.copy()
-    b.loc[0, "as_of_week_start"] = (pd.Timestamp(b.loc[0, "as_of_week_start"]) + pd.Timedelta(days=2)).strftime("%Y-%m-%d")
+    b.loc[0, "as_of_week_start"] = (pd.Timestamp(b.loc[0, "as_of_week_start"]) + pd.Timedelta(days=2)).strftime(
+        "%Y-%m-%d"
+    )
     v["bad_not_monday"] = (b, False)
     b = base.copy()
     b.loc[0, "as_of_week_start"] = "1999-01-04"
@@ -226,7 +231,10 @@ def _synthetic_bad_flags(flags: pd.DataFrame, bundle) -> pd.DataFrame:
         {**f0, "issue_type_id": other_type},  # other type in our predictions
         {**f0, "evidence_feedback_ids": "FB-NOTREAL1;FB-NOTREAL2"},  # unknown ids
         {**f0, "evidence_feedback_ids": ids.split(";")[0]},  # too few ids
-        {**f0, "evidence_feedback_ids": ids.lower().replace(";", ", ") + ";" + ids},  # duplicates/case/commas: still valid
+        {
+            **f0,
+            "evidence_feedback_ids": ids.lower().replace(";", ", ") + ";" + ids,
+        },  # duplicates/case/commas: still valid
     ]
     return pd.DataFrame(rows)
 
@@ -236,7 +244,9 @@ def _both_evidence(flags_path: Path, preds_path: Path, bundle, types, evaluator,
     theirs_pred = evaluator.load_predictions(preds_path)
     ev = evaluator.Evidence(r5_data_dir / "feedback.csv", r5_data_dir / "store_master.csv")
     widx = {w: i + 1 for i, w in enumerate(evaluator.WEEK_STARTS)}
-    t_valid, t_reasons = evaluator.check_evidence(theirs_fl, dict(zip(theirs_pred["feedback_id"], theirs_pred["issue_type_id"])), ev, widx)
+    t_valid, t_reasons = evaluator.check_evidence(
+        theirs_fl, dict(zip(theirs_pred["feedback_id"], theirs_pred["issue_type_id"], strict=False)), ev, widx
+    )
     ours_fl = validate_flags(flags_path, bundle.calendar, bundle.stores, types)
     ours_pred = validate_predictions(preds_path, bundle.feedback["feedback_id"], types)
     rep = check_flag_evidence(ours_fl, ours_pred, bundle)
@@ -245,10 +255,18 @@ def _both_evidence(flags_path: Path, preds_path: Path, bundle, types, evaluator,
 
 def test_evidence_parity_on_baseline_flags(baseline_outputs, bundle, types, evaluator, r5_data_dir):
     t_valid, t_reasons, rep = _both_evidence(
-        baseline_outputs / "R5_emerging_flags.csv", baseline_outputs / "R5_predictions.csv", bundle, types, evaluator, r5_data_dir
+        baseline_outputs / "R5_emerging_flags.csv",
+        baseline_outputs / "R5_predictions.csv",
+        bundle,
+        types,
+        evaluator,
+        r5_data_dir,
     )
     mismatches = int((t_valid != rep.valid).sum())
-    print(f"\n[evidence parity baseline] flags={len(t_valid)} valid_ours={int(rep.valid.sum())} valid_theirs={int(t_valid.sum())} mismatches={mismatches} reasons={rep.reasons}")
+    print(
+        f"\n[evidence parity baseline] flags={len(t_valid)} valid_ours={int(rep.valid.sum())} "
+        f"valid_theirs={int(t_valid.sum())} mismatches={mismatches} reasons={rep.reasons}"
+    )
     assert len(t_valid) == 66 and mismatches == 0
     assert rep.reasons == t_reasons
 
@@ -257,18 +275,32 @@ def test_evidence_parity_on_synthetic_bad_flags(baseline_outputs, bundle, types,
     base = pd.read_csv(baseline_outputs / "R5_emerging_flags.csv", dtype=str, keep_default_na=False)
     # Start from a flag that is valid under the baseline's own predictions.
     _, _, rep0 = _both_evidence(
-        baseline_outputs / "R5_emerging_flags.csv", baseline_outputs / "R5_predictions.csv", bundle, types, evaluator, r5_data_dir
+        baseline_outputs / "R5_emerging_flags.csv",
+        baseline_outputs / "R5_predictions.csv",
+        bundle,
+        types,
+        evaluator,
+        r5_data_dir,
     )
     seed = base[rep0.valid].head(1)
     assert len(seed) == 1
     synth = _synthetic_bad_flags(seed, bundle)
-    expected_reason = ["other_week", "other_store", "other_issue_type_in_your_predictions", "unknown_id", "too_few_ids", None]
+    expected_reason = [
+        "other_week",
+        "other_store",
+        "other_issue_type_in_your_predictions",
+        "unknown_id",
+        "too_few_ids",
+        None,
+    ]
     ours_valid, theirs_valid = [], []
     # One file per synthetic flag: several share (week, store, type), which both loaders reject as duplicates.
-    for i, (row, reason) in enumerate(zip(synth.to_dict("records"), expected_reason)):
+    for i, (row, reason) in enumerate(zip(synth.to_dict("records"), expected_reason, strict=False)):
         p = tmp_path / f"synthetic_{i}.csv"
         pd.DataFrame([row]).to_csv(p, index=False)
-        t_valid, t_reasons, rep = _both_evidence(p, baseline_outputs / "R5_predictions.csv", bundle, types, evaluator, r5_data_dir)
+        t_valid, t_reasons, rep = _both_evidence(
+            p, baseline_outputs / "R5_predictions.csv", bundle, types, evaluator, r5_data_dir
+        )
         assert rep.reasons == t_reasons, (reason, rep.reasons, t_reasons)
         if reason:
             assert rep.reasons[reason] > 0, (reason, rep.reasons)
@@ -286,8 +318,12 @@ def test_evidence_check_survives_disguise(baseline_outputs, bundle, types, disgu
     fmap, smap = disguised_copy.feedback_id_map, disguised_copy.store_id_map
     dflags = flags.copy()
     dflags["store_id"] = dflags["store_id"].map(smap)
-    dflags["as_of_week_start"] = (pd.to_datetime(dflags["as_of_week_start"]) + disguised_copy.shift).dt.strftime("%Y-%m-%d")
-    dflags["evidence_feedback_ids"] = dflags["evidence_feedback_ids"].map(lambda s: ";".join(fmap[x] for x in s.split(";")))
+    dflags["as_of_week_start"] = (pd.to_datetime(dflags["as_of_week_start"]) + disguised_copy.shift).dt.strftime(
+        "%Y-%m-%d"
+    )
+    dflags["evidence_feedback_ids"] = dflags["evidence_feedback_ids"].map(
+        lambda s: ";".join(fmap[x] for x in s.split(";"))
+    )
     dpreds = preds.assign(feedback_id=preds["feedback_id"].map(fmap))
     dbundle = load_bundle(disguised_copy.data_dir / "feedback.csv")
     validate_flags(dflags, dbundle.calendar, dbundle.stores, types)

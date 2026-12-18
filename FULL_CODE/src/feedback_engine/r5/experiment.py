@@ -29,22 +29,27 @@ from .weeks import week_index_from_calendar
 
 @dataclass(frozen=True)
 class Fold:
+    """A chronological fold: train on ``train_weeks``, score on the later ``test_weeks``."""
+
     name: str
     train_weeks: tuple[int, ...]
     test_weeks: tuple[int, ...]
 
 
 def labelled_weeks(bundle: R5Bundle) -> list[int]:
+    """Week indexes whose labels are public (labelled_period == train), ascending."""
     cal = bundle.calendar
     return sorted(cal.loc[cal["labelled_period"].str.strip().str.lower() == "train", "week_index"].astype(int))
 
 
 def dev_folds(bundle: R5Bundle) -> list[Fold]:
+    """The two chronological development folds: first 7 weeks -> next 2, first 9 -> next 2."""
     w = labelled_weeks(bundle)
     return [Fold("dev_a", tuple(w[:7]), tuple(w[7:9])), Fold("dev_b", tuple(w[:9]), tuple(w[9:11]))]
 
 
 def locked_fold(bundle: R5Bundle) -> Fold:
+    """The locked confirmation fold: first 11 labelled weeks -> the last 2, run once."""
     w = labelled_weeks(bundle)
     return Fold("locked", tuple(w[:11]), tuple(w[11:13]))
 
@@ -81,10 +86,23 @@ def evaluate_predictions(pred: pd.DataFrame, truth: pd.DataFrame) -> dict:
     classes = sorted(set(m["issue_type_id"]))
     conf = pd.crosstab(m["issue_type_id"], m["issue_type_id_pred"]).reindex(index=classes).fillna(0).astype(int)
     return {
-        "official": {k: res[k] for k in ("issue_type_macro_f1", "severity_weighted_f1", "actionable_f1", "classification_score", "precision_statement")},
-        "n_rows": int(len(m)),
+        "official": {
+            k: res[k]
+            for k in (
+                "issue_type_macro_f1",
+                "severity_weighted_f1",
+                "actionable_f1",
+                "classification_score",
+                "precision_statement",
+            )
+        },
+        "n_rows": len(m),
         "severity_recall": sev_rec,
-        "severity_confusion": pd.crosstab(m["severity"], m["severity_pred"]).reindex(index=list(SEVERITY_ORDER)).fillna(0).astype(int).to_dict(),
+        "severity_confusion": pd.crosstab(m["severity"], m["severity_pred"])
+        .reindex(index=list(SEVERITY_ORDER))
+        .fillna(0)
+        .astype(int)
+        .to_dict(),
         "issue_per_class_f1": _per_class_f1(m["issue_type_id"], m["issue_type_id_pred"], classes),
         "issue_confusion_offdiag_top": _top_confusions(conf),
     }
@@ -100,18 +118,25 @@ def _top_confusions(conf: pd.DataFrame, k: int = 10) -> list[dict]:
 
 
 def run_fold(bundle: R5Bundle, fb: pd.DataFrame, labelled: pd.DataFrame, cfg: HeadConfig, fold: Fold) -> dict:
+    """Train ``cfg`` on the fold's training weeks and score it on its test weeks (out-of-fold)."""
     tax = Taxonomy.from_frame(bundle.taxonomy)
     train = labelled[labelled["week"].isin(fold.train_weeks)]
     test = labelled[labelled["week"].isin(fold.test_weeks)]
     cutoff_week = max(fold.train_weeks)
-    unlabelled = fb[(fb["week"] <= cutoff_week) & ~fb["feedback_id"].isin(train["feedback_id"])] if cfg.self_training else None
+    unlabelled = (
+        fb[(fb["week"] <= cutoff_week) & ~fb["feedback_id"].isin(train["feedback_id"])] if cfg.self_training else None
+    )
     t0 = time.time()
     model = R5Classifier(tax, cfg).fit(train, unlabelled)
     pred = model.predict(test)
     out = evaluate_predictions(pred, test)
     out.update(
-        fold=fold.name, train_weeks=list(fold.train_weeks), test_weeks=list(fold.test_weeks),
-        n_train=int(len(train)), n_test=int(len(test)), seconds=round(time.time() - t0, 1),
+        fold=fold.name,
+        train_weeks=list(fold.train_weeks),
+        test_weeks=list(fold.test_weeks),
+        n_train=len(train),
+        n_test=len(test),
+        seconds=round(time.time() - t0, 1),
         exact_text_propagated=int(pred["exact_text_propagated"].sum()),
         chain_level_types=sorted(model.chain_level_types),
     )
@@ -119,5 +144,6 @@ def run_fold(bundle: R5Bundle, fb: pd.DataFrame, labelled: pd.DataFrame, cfg: He
 
 
 def write_json(path: Path, payload: dict) -> None:
+    """Write ``payload`` as indented JSON, creating the parent folder."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, sort_keys=False, default=str) + "\n", encoding="utf-8")

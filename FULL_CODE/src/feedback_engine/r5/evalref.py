@@ -16,6 +16,7 @@ REFERENCE_EVALUATE = Path(__file__).resolve().parents[3] / "reference" / "r5_pac
 
 @lru_cache(maxsize=1)
 def load_reference_evaluator(path: str | None = None) -> ModuleType:
+    """Import the organiser's untouched evaluate.py read-only, as a module."""
     p = Path(path) if path else REFERENCE_EVALUATE
     if not p.is_file():
         raise FileNotFoundError(f"reference evaluate.py not found at {p}")

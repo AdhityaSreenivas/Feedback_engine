@@ -63,7 +63,12 @@ def test_brief_numbers_reconcile_with_an_independent_recount(inputs, view):
         foot = stores.loc[stores["region"] == region, "avg_weekly_footfall"].astype(float).sum()
         for x in rv.top_issues:
             # Records carrying a store id are always attributed; locality-only rows can only add to that.
-            direct = fb[has_store & fb["store_id"].map(stores["region"]).eq(region) & (fb["issue_type_id"] == x.issue_type_id) & (fb["actionable"] == "1")]
+            direct = fb[
+                has_store
+                & fb["store_id"].map(stores["region"]).eq(region)
+                & (fb["issue_type_id"] == x.issue_type_id)
+                & (fb["actionable"] == "1")
+            ]
             assert x.count >= len(direct)
             assert x.rate == round(1000 * x.count / foot, 3)
     # Every record the view counts this week is inside the week window.
@@ -87,7 +92,10 @@ def test_p1_queue_follows_the_escalation_rule(inputs, view):
     tax = Taxonomy.from_frame(b.taxonomy)
     rec = view.records
     sev = rec["severity"].map(SEVERITY_RANK)
-    expected = rec[(rec["issue_type_id"].isin(tax.high_floor_ids) & (sev >= SEVERITY_RANK["high"])) | (sev >= SEVERITY_RANK["critical"])]
+    expected = rec[
+        (rec["issue_type_id"].isin(tax.high_floor_ids) & (sev >= SEVERITY_RANK["high"]))
+        | (sev >= SEVERITY_RANK["critical"])
+    ]
     assert set(view.safety_queue["feedback_id"]) == set(expected["feedback_id"])
     assert (view.safety_queue["status"] == "Unverified").all()
     assert view.safety_queue["review_target"].str.contains("not an organiser SLA").all()
@@ -142,7 +150,7 @@ def test_association_keeps_every_record_and_lineage(view, inputs):
     assert set(members) == set(a.links["feedback_id_a"]) | set(a.links["feedback_id_b"])
     assert set(a.cards["label"]) <= {"probable", "possible"}
     # Flags and predictions are untouched by association.
-    b, pred, flags, week = inputs
+    _b, _pred, flags, _week = inputs
     wk = flags[flags["as_of_week_start"] == view.week_start]
     assert len(view.flags) == len(wk)
     assert sorted(view.flags["evidence_feedback_ids"]) == sorted(wk["evidence_feedback_ids"])
@@ -164,17 +172,29 @@ def test_association_states_on_a_toy_example():
     rec = pd.DataFrame(
         {
             "feedback_id": ["A", "B", "C", "D", "E", "F"],
-            "created_at": [t0, t0 + pd.Timedelta(hours=5), t0 + pd.Timedelta(days=1), t0 + pd.Timedelta(days=2), t0, t0],
+            "created_at": [
+                t0,
+                t0 + pd.Timedelta(hours=5),
+                t0 + pd.Timedelta(days=1),
+                t0 + pd.Timedelta(days=2),
+                t0,
+                t0,
+            ],
             "channel": ["in_app", "online_review", "in_app", "in_app", "in_app", "in_app"],
-            "text": ["freezer broken, all ice cream melted at the store", "Freezer broken all ice cream melted at the store!",
-                     "freezer broken, all ice cream melted at the store", "the parking lot lights are off",
-                     "app crashes at checkout", "app crashes at checkout"],
+            "text": [
+                "freezer broken, all ice cream melted at the store",
+                "Freezer broken all ice cream melted at the store!",
+                "freezer broken, all ice cream melted at the store",
+                "the parking lot lights are off",
+                "app crashes at checkout",
+                "app crashes at checkout",
+            ],
             "attributed_store_id": ["S1", "S1", "S1", "S1", "", ""],
             "issue_type_id": ["T1", "T1", "T1", "T1", "T2", "T2"],
         }
     )
     a = associate(rec, t0.normalize())
-    st = dict(zip(a.record_state["feedback_id"], a.record_state["association_state"]))
+    st = dict(zip(a.record_state["feedback_id"], a.record_state["association_state"], strict=False))
     assert st["A"] == EXACT and st["C"] == EXACT  # identical normalised text, same store
     assert st["B"] == PROBABLE  # other channel, hours apart, near-identical
     assert st["D"] == INDEPENDENT

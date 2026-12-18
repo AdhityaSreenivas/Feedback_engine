@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 
 import numpy as np
@@ -9,6 +10,7 @@ import pandas as pd
 
 from ..detector import DetectorConfig, run_week
 from ..detector.core import ModelCache, _predict_rows
+from ..io import R5Bundle
 from ..model_configs import SELECTED
 from ..taxonomy import Taxonomy
 from ..weeks import week_index_from_calendar
@@ -18,7 +20,7 @@ LEAD_MIN, LEAD_MAX = -2, 4
 KINDS = ["burst", "ramp", "spread", "cross_channel", "express", "hyper"]
 
 
-def organic_context(bundle, cache: ModelCache) -> dict:
+def organic_context(bundle: R5Bundle, cache: ModelCache) -> dict:
     """Full-label model predictions for every organic row (proxy truth for unlabelled rows) and weekly type counts."""
     rows = bundle.feedback.copy()
     from ..attribution import official_candidate_stores
@@ -26,15 +28,16 @@ def organic_context(bundle, cache: ModelCache) -> dict:
     rows["n_official_stores"] = official_candidate_stores(rows, bundle.stores).map(len).astype(int).to_numpy()
     preds = _predict_rows(bundle, rows, SELECTED, cache)
     week = week_index_from_calendar(rows["created_at"], bundle.calendar)
-    truth = dict(zip(rows["feedback_id"], preds["pred_issue"]))
+    truth = dict(zip(rows["feedback_id"], preds["pred_issue"], strict=False))
     lab = bundle.labels
-    truth.update(zip(lab["feedback_id"], lab["issue_type_id"].str.strip().str.upper()))
+    truth.update(zip(lab["feedback_id"], lab["issue_type_id"].str.strip().str.upper(), strict=False))
     t = pd.DataFrame({"type": rows["feedback_id"].map(truth), "week": week}).dropna()
     weekly = {k: g.groupby("week").size() for k, g in t.groupby("type")}
     return {"truth": truth, "weekly": weekly}
 
 
-def make_scenarios(bundle, seeds, organic: dict) -> list[Scenario]:
+def make_scenarios(bundle: R5Bundle, seeds: Iterable[int], organic: dict) -> list[Scenario]:
+    """One injected incident per seed, kind cycling, magnitude scaled so the naive rule fires 1-6 weeks after onset."""
     tax = Taxonomy.from_frame(bundle.taxonomy)
     cal = bundle.calendar
     hidden = sorted(cal.loc[cal["labelled_period"] == "test", "week_index"].astype(int))
@@ -50,7 +53,13 @@ def make_scenarios(bundle, seeds, organic: dict) -> list[Scenario]:
         kind = KINDS[seed % len(KINDS)]
         itype = types[int(rng.integers(len(types)))]
         onset = int(rng.choice(hidden[: len(hidden) - 4]))
-        pool = by_format[fmt_small] if kind == "express" else by_format[fmt_large] if kind == "hyper" else sorted(stores["store_id"])
+        pool = (
+            by_format[fmt_small]
+            if kind == "express"
+            else by_format[fmt_large]
+            if kind == "hyper"
+            else sorted(stores["store_id"])
+        )
         n_st = 3 if kind == "spread" else 1
         chosen = tuple(str(s) for s in rng.choice(pool, n_st, replace=False))
         # Shapes; magnitudes are then scaled until the organiser's naive rule fires 1-6 weeks after onset,
@@ -67,8 +76,11 @@ def make_scenarios(bundle, seeds, organic: dict) -> list[Scenario]:
         target = int(rng.integers(1, 7))
         mult = 1.0
         for _ in range(40):
-            counts = tuple(tuple(int(round(x * mult)) for x in sh) for sh in shape)
-            if _naive_after_onset(counts, lags_, onset, organic["weekly"].get(itype), cal, kind == "cross_channel") <= target:
+            counts = tuple(tuple(round(x * mult) for x in sh) for sh in shape)
+            if (
+                _naive_after_onset(counts, lags_, onset, organic["weekly"].get(itype), cal, kind == "cross_channel")
+                <= target
+            ):
                 break
             mult *= 1.25
         lags = (0, 1, 2)[:n_st] if kind == "spread" else (0,)
@@ -79,10 +91,18 @@ def make_scenarios(bundle, seeds, organic: dict) -> list[Scenario]:
             dtype = others[int(rng.integers(len(others)))]
         out.append(
             Scenario(
-                name=f"INJ-{seed}", kind=kind, issue_type=itype, stores=chosen, onset_week=onset,
-                weekly_counts=counts, store_lags=lags, cross_channel=kind == "cross_channel",
-                decoy_type=dtype, decoy_week=onset + int(rng.integers(0, 2)) if decoy else None,
-                decoy_size=int(rng.integers(60, 121)) if decoy else 0, seed=seed,
+                name=f"INJ-{seed}",
+                kind=kind,
+                issue_type=itype,
+                stores=chosen,
+                onset_week=onset,
+                weekly_counts=counts,
+                store_lags=lags,
+                cross_channel=kind == "cross_channel",
+                decoy_type=dtype,
+                decoy_week=onset + int(rng.integers(0, 2)) if decoy else None,
+                decoy_size=int(rng.integers(60, 121)) if decoy else 0,
+                seed=seed,
             )
         )
     return out
@@ -92,8 +112,12 @@ def _naive_after_onset(counts, lags, onset, organic_type_weekly, cal, doubled: b
     from .inject import naive_week
 
     weeks = sorted(cal["week_index"].astype(int))
-    chain = (organic_type_weekly if organic_type_weekly is not None else pd.Series(dtype=float)).reindex(weeks, fill_value=0).astype(float)
-    for c, lag in zip(counts, lags):
+    chain = (
+        (organic_type_weekly if organic_type_weekly is not None else pd.Series(dtype=float))
+        .reindex(weeks, fill_value=0)
+        .astype(float)
+    )
+    for c, lag in zip(counts, lags, strict=False):
         for i, n in enumerate(c):
             w = onset + lag + i
             if w in chain.index:
@@ -109,15 +133,22 @@ def _fires(chain, w, history=8):
     return chain[w] > mean + 3 * max(sd, np.sqrt(mean), 1.0)
 
 
-def evaluate(bundle, scenario: Scenario, cfgs: dict[str, DetectorConfig], organic: dict, cache: ModelCache,
-             holdout_frac: float = 0.0) -> list[dict]:
+def evaluate(
+    bundle: R5Bundle,
+    scenario: Scenario,
+    cfgs: dict[str, DetectorConfig],
+    organic: dict,
+    cache: ModelCache,
+    holdout_frac: float = 0.0,
+) -> list[dict]:
+    """Inject ``scenario``, run every detector config over its weeks, and score each with the organiser lead rule."""
     inj = inject(bundle, scenario, organic["weekly"], holdout_frac)
     truth = {**organic["truth"], **inj.truth_types}
     inc = inj.incident.iloc[0]
     cal = bundle.calendar
-    widx = dict(zip(cal["week_start"].dt.strftime("%Y-%m-%d"), cal["week_index"].astype(int)))
+    widx = dict(zip(cal["week_start"].dt.strftime("%Y-%m-%d"), cal["week_index"].astype(int), strict=False))
     onset, naive = widx[inc.onset_week_start], widx[inc.naive_detect_week_start]
-    first = dict(zip(inc.store_ids.split(";"), [widx[x] for x in inc.store_first_week_starts.split(";")]))
+    first = dict(zip(inc.store_ids.split(";"), [widx[x] for x in inc.store_first_week_starts.split(";")], strict=False))
     last_w = min(max(widx.values()), naive + 1)
     rows = []
     for name, cfg in cfgs.items():
@@ -130,7 +161,12 @@ def evaluate(bundle, scenario: Scenario, cfgs: dict[str, DetectorConfig], organi
                 decoy_flags = int((f["issue_type_id"] == scenario.decoy_type).sum())
             for r in f.itertuples():
                 good = sum(truth.get(x) == r.issue_type_id for x in r.evidence_feedback_ids.split(";"))
-                if r.issue_type_id == scenario.issue_type and r.store_id in first and w >= first[r.store_id] and good >= 2:
+                if (
+                    r.issue_type_id == scenario.issue_type
+                    and r.store_id in first
+                    and w >= first[r.store_id]
+                    and good >= 2
+                ):
                     team = w
                     break
             if team is not None:
@@ -138,10 +174,19 @@ def evaluate(bundle, scenario: Scenario, cfgs: dict[str, DetectorConfig], organi
         lead = LEAD_MIN if team is None else int(np.clip(naive - team, LEAD_MIN, LEAD_MAX))
         rows.append(
             {
-                "scenario": scenario.name, "seed": scenario.seed, "kind": scenario.kind, "issue_type": scenario.issue_type,
-                "decoy": bool(scenario.decoy_type), "config": name, "onset_week": onset, "naive_week": naive,
-                "naive_minus_onset": naive - onset, "detect_week": team, "lead_weeks": lead,
-                "incident_score": (lead - LEAD_MIN) / (LEAD_MAX - LEAD_MIN), "decoy_flags": decoy_flags,
+                "scenario": scenario.name,
+                "seed": scenario.seed,
+                "kind": scenario.kind,
+                "issue_type": scenario.issue_type,
+                "decoy": bool(scenario.decoy_type),
+                "config": name,
+                "onset_week": onset,
+                "naive_week": naive,
+                "naive_minus_onset": naive - onset,
+                "detect_week": team,
+                "lead_weeks": lead,
+                "incident_score": (lead - LEAD_MIN) / (LEAD_MAX - LEAD_MIN),
+                "decoy_flags": decoy_flags,
             }
         )
     return rows

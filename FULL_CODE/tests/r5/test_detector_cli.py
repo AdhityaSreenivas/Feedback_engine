@@ -8,7 +8,6 @@ import sys
 import time
 
 import pandas as pd
-import pytest
 
 from feedback_engine.r5.bench.inject import Scenario, inject
 from feedback_engine.r5.detector import FLAG_COLS, run_period, run_week
@@ -112,8 +111,16 @@ def test_fresh_incident_is_detected_on_the_disguised_copy(disguised_copy):
 
     tax = Taxonomy.from_frame(b.taxonomy)
     itype = next(t for t in counts.index if t in tax.operational_ids and t not in used and counts[t] >= 30)
-    sc = Scenario(name="REHEARSAL", kind="burst", issue_type=itype, stores=(store,), onset_week=onset,
-                  weekly_counts=((6, 6),), store_lags=(0,), seed=7)
+    sc = Scenario(
+        name="REHEARSAL",
+        kind="burst",
+        issue_type=itype,
+        stores=(store,),
+        onset_week=onset,
+        weekly_counts=((6, 6),),
+        store_lags=(0,),
+        seed=7,
+    )
     inj = inject(b, sc, {})
     monday = cal.loc[cal["week_index"] == onset, "week_start"].iloc[0]
     flags = run_week(inj.bundle, monday, cache=ModelCache()).flags

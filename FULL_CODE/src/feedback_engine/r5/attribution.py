@@ -50,7 +50,11 @@ def locality_of(store_name: str) -> str:
 
 
 def locality_by_store(stores: pd.DataFrame) -> dict[str, str]:
-    return {str(sid).upper(): locality_of(str(name)) for sid, name in zip(stores["store_id"], stores["store_name"])}
+    """Map each upper-cased store_id to its locality (store_name after the format prefix)."""
+    return {
+        str(sid).upper(): locality_of(str(name))
+        for sid, name in zip(stores["store_id"], stores["store_name"], strict=False)
+    }
 
 
 def official_belongs(row_store_id: str, row_text: str, flag_store_id: str, localities: Mapping[str, str]) -> bool:
@@ -95,7 +99,9 @@ def product_attribution(feedback: pd.DataFrame, stores: pd.DataFrame) -> pd.Data
     text = feedback["text"].fillna("").astype(str).str.lower()
     blank = store_ids == ""
     substring = {s: text.str.contains(loc, regex=False).to_numpy() & blank for s, loc in localities.items() if loc}
-    word = {s: text.str.contains(_word_pattern(loc), regex=True).to_numpy() & blank for s, loc in localities.items() if loc}
+    word = {
+        s: text.str.contains(_word_pattern(loc), regex=True).to_numpy() & blank for s, loc in localities.items() if loc
+    }
 
     n = len(feedback)
     attributed = np.array([""] * n, dtype=object)
@@ -125,7 +131,7 @@ def product_attribution(feedback: pd.DataFrame, stores: pd.DataFrame) -> pd.Data
     )
 
 
-def normalise_evidence_ids(value) -> list[str]:
+def normalise_evidence_ids(value: object) -> list[str]:
     """Parse an ``evidence_feedback_ids`` cell exactly as the evaluator does.
 
     ``,`` is treated as ``;``; ids are stripped and upper-cased; empties dropped; duplicates removed

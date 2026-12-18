@@ -94,12 +94,16 @@ def _shift_text_dates(values: pd.Series, fmt: str, shift: pd.Timedelta) -> pd.Se
     return values.map(one)
 
 
-def build_disguised_copy(src: Path, dst: Path, shift_weeks: int = DISGUISE_SHIFT_WEEKS, seed: int = DISGUISE_SEED) -> DisguisedCopy:
+def build_disguised_copy(
+    src: Path, dst: Path, shift_weeks: int = DISGUISE_SHIFT_WEEKS, seed: int = DISGUISE_SEED
+) -> DisguisedCopy:
     """Remap feedback/store ids consistently, shift every date by whole weeks, keep names and joins."""
     rng = np.random.default_rng(seed)
     dst.mkdir(parents=True, exist_ok=True)
     shift = pd.Timedelta(weeks=shift_weeks)
-    read = lambda name: pd.read_csv(src / name, dtype=str, keep_default_na=False)  # noqa: E731
+
+    def read(name):
+        return pd.read_csv(src / name, dtype=str, keep_default_na=False)
 
     fb, labels, stores = read("feedback.csv"), read("feedback_labels_train.csv"), read("store_master.csv")
     fid_map = _random_ids(fb["feedback_id"].tolist(), "FB-", 8, rng)
