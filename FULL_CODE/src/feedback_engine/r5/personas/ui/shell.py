@@ -40,7 +40,7 @@ from ..seed import ensure_demo_users
 from ..store import PersonaStore
 from . import kit as K
 from . import pages as P
-from .login import TOKEN_KEY, render_login
+from .login_v2 import CHOSEN_KEY, TOKEN_KEY, mismatch_line, render_login, set_notice
 
 # Existing pages that make no sense behind sign-in for a working role: the public landing page and the judge
 # walk-through. The judge account keeps both.
@@ -178,10 +178,10 @@ def _log_rule_change(store: PersonaStore, user: User) -> None:
 def _sign_out(store: PersonaStore, user: User) -> None:
     st = _st()
     store.sign_out(st.session_state.get(TOKEN_KEY, ""), user)
-    for k in (TOKEN_KEY, "_pe_onboard", "_pe_onboard_skip", "_pe_role", "_pe_error", "pe_password", "p1_wide",
+    for k in (TOKEN_KEY, "_pe_onboard", "_pe_onboard_skip", "_pe_role", "_pe_error", "pe_password", "p1_wide", "pe_lg_role", "_pe_field_errors",
               VIEW_AS_KEY, "pe_view_as_pick", "demo_step"):  # fmt: skip
         st.session_state.pop(k, None)
-    st.session_state["_pe_notice"] = "logged_out"
+    set_notice("logged_out")
 
 
 def _preview_banner(store: PersonaStore, real: User, user: User) -> None:
@@ -207,12 +207,15 @@ def render(key: str, pages: dict) -> None:
     user: User | None = st.session_state.get("_pe_user")
     real: User | None = st.session_state.get("_pe_real", user)
     if user is None:
-        render_login(store, st.session_state.pop("_pe_notice", ""))
+        render_login(store)
         return
     landing = ROLE_LANDING[user.role]
-    if key == "signin":
+    if key in ("signin", "login"):
         st.switch_page(pages[landing])
     _preview_banner(store, real, user)
+    chosen = st.session_state.pop(CHOSEN_KEY, "")
+    if chosen and chosen != user.role and real is not None and real.role != JUDGE:
+        K.state("info", mismatch_line(chosen, user.role, user.username))
     if not _may_open(user, key):
         store.audit("no_permission", user, target=key)
         P.render_no_permission(user, page_title(key))
@@ -332,7 +335,8 @@ def main() -> None:
     real, why = store.session_user(token)
     if real is None and token:
         st.session_state.pop(TOKEN_KEY, None)
-        st.session_state["_pe_notice"] = why
+        if why == "expired":
+            set_notice("expired")
     user = real
     if real is not None and real.role == JUDGE and st.session_state.get(VIEW_AS_KEY):
         persona = store.get_user(st.session_state[VIEW_AS_KEY])
@@ -354,7 +358,9 @@ def main() -> None:
         pages[d.key] = st.Page(
             lambda k=d.key: render(k, pages), title=d.title, url_path=d.key, default=d.key == landing
         )
-    st.logo(str(base_app.ASSETS / "logo.svg"), size="large", icon_image=str(base_app.ASSETS / "logo_mark.svg"))
+    pages["login"] = st.Page(lambda: render("login", pages), title="Sign in", url_path="login")  # alias of /signin
+    if user is not None:  # no logo, so no sidebar shell, on the sign-in page
+        st.logo(str(base_app.ASSETS / "logo.svg"), size="large", icon_image=str(base_app.ASSETS / "logo_mark.svg"))
     nav = st.navigation(list(pages.values()), position="hidden")
     goto = st.session_state.pop("_goto", None)  # set by the judge walk-through and by "view as"
     if user is not None and goto in pages and goto != (nav.url_path or landing):
