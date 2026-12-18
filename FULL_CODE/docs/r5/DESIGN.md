@@ -84,3 +84,108 @@ and the illustration as a still frame. Below 1100 px the two columns stack. Code
 
 `FULL_CODE/assets/logo.svg` (wordmark) and `logo_mark.svg` (26 px mark): a dark rounded square with three text
 lines and one accent dot, with the wordmark "Feedback Engine", readable at favicon size.
+
+## Role-based login and persona dashboards (proposal, waiting for approval)
+
+Everything in this section is behind `ENABLE_PERSONAS` (off by default). With it off, the app is exactly as
+above: same 16 pages, same navigation, no login. Status of the work and the baseline: `FULL_CODE/REPORT.md`.
+
+### Visual rules for the persona screens
+
+- Same tokens as above (ink, bg, side, card, line, one rust accent), IBM Plex Sans and Mono, 12 to 28 px scale.
+- Flat: 1 px borders, no gradients, no shadows, no floating cards, no emojis, no em dashes. Motion limited to
+  120 to 200 ms hover and focus changes; none under reduced motion.
+- Icons: bundled Phosphor "regular" SVGs (`static/icons/phosphor/`), 16 px, `currentColor`, always next to a
+  text label, never alone.
+- Linear-style density: 32 px table rows, mono tabular figures, the row's state as a text badge, keyboard
+  first (Tab order follows reading order, Enter opens, Esc closes, visible 2 px accent focus ring).
+- Notion-style blocks: each dashboard is a vertical stack of titled blocks (heading, one-line purpose, content),
+  every block self-contained so it can show its own empty or error state.
+- Airbnb-style filters: one row of facet chips with live counts above the list (region, store, channel,
+  severity, status); counts reflect the other active filters; one "Clear" link.
+
+### Login page (one shared route)
+
+Stripe-style structure, top to bottom:
+
+1. Header: logo, "Sign in to Feedback Engine", one line on what the product does.
+2. Role cards (six, two rows of three): icon, role name, one-line scope ("Your store only", "All five regions").
+   Choosing a card preselects the role and focuses the username field; it never grants anything on its own.
+3. Sign-in form: username, password, "Sign in". Errors are specific but never say whether the username exists.
+   After 5 failed attempts for a username, a 60 s cool-down (logged).
+4. Demo accounts panel (for judges): a table of the demo usernames, their role and scope, marked
+   "Demo data only". Each row has a "Use this account" button that fills the username. Passwords are not in
+   git: the seed script sets them from `R5_DEMO_PASSWORD` in a local `.env` (see `.env.example`).
+5. Footer: "Feedback shown here is unverified customer and staff feedback until a person reviews it."
+
+After sign-in each persona lands on its own dashboard (table below). A first login shows a three-step
+Duolingo-style onboarding strip at the top of the landing page ("This is your scope", "This is your queue",
+"This is how you act"), one sentence each, with Next and "Skip"; it is not shown again once finished or skipped.
+Sign out is in the sidebar footer, with the user's name, role and scope.
+
+### Personas, landing pages and navigation
+
+| Persona | Lands on | Sidebar (only these pages) |
+|---|---|---|
+| Executive (VP Retail) | Executive overview: five region tiles with trend arrows, critical issues across regions, precision statement, escalation rules (read only) | Executive overview, Regional brief (any region), Emerging issues, Safety review queue (read only), Issue taxonomy, Model credibility |
+| Regional Manager (existing) | Regional brief, locked to their region | Regional brief, Emerging issues, Safety review queue, Team action queues, Incident explorer, Store network; all scoped to their region |
+| Store Manager | My store: issues this week, evidence quotes, emerging flags, an action list | My store, Issue taxonomy |
+| Function Owner (one of Store Ops, Supply Chain, Merchandising, Digital, HR) | My work queue: issues routed to the function, all regions | My work queue, Reroute requests (own), Issue taxonomy |
+| Call-Centre Supervisor | Call-centre desk: call-centre-ticket records, duplicate incident groups | Call-centre desk, Duplicate groups, Issue taxonomy |
+| Admin / Data Analyst | Admin console: model health, label corrections, reroute requests to decide, flag audit log, users and roles | Admin console, every existing page, Users and roles, Audit log |
+
+The existing pages are reused as they are; scoping happens in the data they receive, not in their code.
+
+### Access matrix (enforced in Python before any page receives data)
+
+Every data frame a page receives passes through one policy function, `rbac.scope(frame, user)`, which filters
+rows by the user's scope. Pages a role may not open are not registered in its navigation, and `render_page`
+checks the policy again, so a typed URL shows the no-permission state, never the data.
+
+| Role | Records and issues it can see | HR-sensitive IT04, IT05 | Allowed actions |
+|---|---|---|---|
+| Executive | all regions, all stores, all channels | yes | read; download briefs |
+| Regional Manager | own region | count only, no text | existing review actions in own region |
+| Store Manager | own store | count only, no text | acknowledge, assign (to a named person in the store, free text), resolve with a note |
+| Function Owner | issues whose owner function is theirs, all regions | yes for the HR owner, otherwise not routed to them | change status (open, in progress, resolved), note, request a reroute of a wrong issue tag |
+| Call-Centre Supervisor | channel `call_centre_ticket` only, all regions | count only, no text | link duplicates (recorded as "same incident" links, never deleting a record), correct a label |
+| Admin / Data Analyst | all | yes | correct labels, decide reroute requests, view the audit log, create users, change roles, deactivate users |
+
+"Count only" means the record is counted in totals, but its text, quotes and store-level detail are withheld,
+with the line "HR-sensitive: visible to HR, executives and admins". In every quote any role sees, names and
+phone numbers are masked with the existing `pii.mask_pii`.
+
+Every issue view shows its evidence count and source channels, and the label "Unverified feedback" until a
+person has reviewed it.
+
+### States (every block)
+
+| State | What the user sees |
+|---|---|
+| Loading | a one-line skeleton row and "Loading <block>"; no spinner longer than the work |
+| Empty | what is empty and why, in one sentence ("No issues for your store this week"), and the next step if any |
+| Error | "This block could not load" with the reason in plain words and a Retry button; the rest of the page still works |
+| No permission | "You do not have access to this page" with the user's role and scope, and a link to their landing page; logged |
+| Session expired | sent back to sign-in with "Your session ended, please sign in again"; the page they wanted opens after sign-in |
+
+### Storage and audit (additive only)
+
+A new SQLite file `personas.sqlite` in the existing git-ignored workspace, next to `review.sqlite`. The existing
+review tables are not changed; persona actions on records are written through the existing `ReviewStore` so the
+current queues see them.
+
+| New table | Holds | Rollback |
+|---|---|---|
+| `users` | username, display name, role, scope (region, store, function), scrypt hash and salt, active flag, created and updated time | delete `personas.sqlite` or drop the table; nothing else reads it |
+| `sessions` | random token (stored hashed), username, created, last seen, expires (8 h absolute, 30 min idle) | same |
+| `work_items` | per issue and scope: status, assignee, note, who and when (append-only, latest row wins) | same |
+| `reroute_requests` | record, current tag, proposed tag, reason, requester, decision, decider | same |
+| `audit_log` | time, username, role, event (login, login failed, logout, status change, label correction, reroute, duplicate link, role change, rule change), target, details | same |
+
+### Open questions for the owner
+
+1. HR-sensitive rule: for the Regional and Store Manager, "count only, no text" (above), or hide IT04 and IT05
+   from their views entirely?
+2. Demo accounts: fill the username only (above), or also allow a one-click demo sign-in when a local
+   `ENABLE_DEMO_LOGIN=1` is set?
+3. Store Manager "assign": free-text assignee within the store (above), or a list of seeded staff accounts?
