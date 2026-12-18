@@ -10,6 +10,7 @@ from typing import Any
 
 import pandas as pd
 
+from ...product.pii import mask_pii
 from ...product.review_store import ReviewStore
 from ...product.view_model import escalation_rule
 from ..config import PersonaConfig
@@ -383,6 +384,7 @@ def render_reroutes(p: PCtx) -> None:
     req["current"] = req["current_issue_type_id"].map(p.issue_label)
     req["proposed"] = req["proposed_issue_type_id"].map(p.issue_label)
     req["decision"] = req["decision"].fillna("pending")
+    req["reason"] = req["reason"].fillna("").map(mask_pii)
     st.dataframe(req[["id", "feedback_id", "current", "proposed", "reason", "requested_by", "requested_at", "decision", "decided_by"]],
                  hide_index=True, width="stretch")  # fmt: skip
     pending = req[req["decision"] == "pending"]
@@ -670,6 +672,7 @@ def render_audit(p: PCtx) -> None:
     opts = [f"{e} ({counts[e]})" for e in AUDIT_EVENTS if e in counts]
     want = [o.rsplit(" (", 1)[0] for o in (st.pills("Event", opts, selection_mode="multi", key="pe_audit_ev") or [])]
     view = log[log["event"].isin(want)] if want else log
+    view = view.assign(details=view["details"].fillna("").map(mask_pii))  # notes are free text: mask on display
     st.dataframe(view, hide_index=True, width="stretch", height=480)
     st.download_button("Download CSV", view.to_csv(index=False).encode("utf-8"), "audit_log.csv", "text/csv")
 
