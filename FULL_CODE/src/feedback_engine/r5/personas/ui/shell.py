@@ -209,7 +209,7 @@ def render(key: str, pages: dict) -> None:
     user: User | None = st.session_state.get("_pe_user")
     real: User | None = st.session_state.get("_pe_real", user)
     if user is None:
-        render_login(store, taxonomy=base_app._context().bundle.taxonomy)
+        render_login(store)
         return
     landing = ROLE_LANDING[user.role]
     if key in ("signin", "login") or (st.session_state.pop(GO_HOME_KEY, False) and key != HOME):

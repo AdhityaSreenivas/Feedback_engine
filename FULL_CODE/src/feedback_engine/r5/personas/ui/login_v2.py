@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from ...product.ui.hero import CSS as HERO_CSS
-from ...product.ui.hero import _stage, _typewriter
+from ...product.ui.hero import _typewriter
 from ..config import demo_login_enabled
 from ..roles import (
     ADMIN,
@@ -30,8 +30,9 @@ from ..roles import (
 )
 from ..store import PersonaStore
 from . import kit as K
+from .lanes import lanes_html
 
-PROMISE = "Store feedback, routed to the team that owns it."
+PROMISE = "One sign-in. Six roles, each in its own lane."
 
 TOKEN_KEY = "_pe_token"
 CHOSEN_KEY = "_pe_chosen_role"
@@ -108,10 +109,6 @@ section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [da
 .pe-lg-trust {{ margin-top:24px; display:flex; gap:10px; align-items:flex-start; border-left:3px solid var(--accent);
   padding:4px 0 4px 12px; font-size:var(--t14); color:var(--ink); line-height:1.5; }}
 .pe-lg-stage {{ margin-top:32px; }}
-.pe-lg-stage .fe-note {{ color:var(--ink2); }}
-.pe-lg-stage .fe-chips {{ overflow:hidden; }}
-.pe-lg-stage .fe-chips .vs-badge {{ white-space:nowrap; }}
-.pe-lg-stage .fe-stage {{ height:290px; }}
 
 /* The card */
 .st-key-pe_lg_card {{ background:var(--card); border-radius:8px !important; padding:24px 24px 16px !important; }}
@@ -272,10 +269,10 @@ def _brand(taxonomy=None) -> None:
     st.markdown(
         f'<div class="pe-lg-brand"><div class="pe-lg-mark">{img}Feedback Engine <span class="pe-mono">RT-05</span></div>'
         f'<h1 class="pe-lg-promise">{_typewriter(PROMISE)}</h1>'
-        '<div class="pe-lg-sub">Classified, prioritised and escalated when it is a safety risk, so each team sees '
-        "what needs doing this week.</div>"
+        '<div class="pe-lg-sub">Every role opens the same week of store feedback, cut to its own scope: a store, '
+        "a region, a function or the whole chain.</div>"
         f'<div class="pe-lg-trust">{K.icon("shield-check")}<div>Every action is logged. Each role sees only its scope.</div></div>'
-        + (f'<div class="pe-lg-stage">{_stage(taxonomy)}</div>' if taxonomy is not None and len(taxonomy) else "")
+        + f'<div class="pe-lg-stage">{lanes_html()}</div>'
         + "</div>",
         unsafe_allow_html=True,
     )
