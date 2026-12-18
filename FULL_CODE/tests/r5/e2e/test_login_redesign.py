@@ -264,3 +264,27 @@ def test_home_for_hr_shows_counts_but_no_feedback_text(page, persona_app):
     assert page.locator(".vs-quote, .pe-quote, [data-testid='stDataFrame']").count() == 0
     text = page.locator("[data-testid='stMain']").inner_text()
     assert "Function: HR" in text and "Illustration" in text
+
+
+@pytest.mark.parametrize("viewport", [(1440, 790), (1470, 846), (1280, 800)], ids=lambda v: f"{v[0]}x{v[1]}")
+def test_signin_fits_a_laptop_screen_without_scrolling_and_is_centred(browser, persona_app, viewport):
+    """MacBook browser windows (screen minus menu bar and browser toolbar): the page, centred, needs no scroll,
+    also with the role that shows the most demo accounts (Function Owner, five)."""
+    url, _ = persona_app
+    ctx = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]})
+    page = ctx.new_page()
+    try:
+        _open_signin(page, url)
+        measure = """(() => { const m = document.querySelector('[data-testid=stMain]');
+          const c = document.querySelector('.st-key-pe_lg_card').getBoundingClientRect();
+          return [m.scrollHeight - m.clientHeight, c.top, window.innerHeight - c.bottom]; })()"""
+        for role in (None, "Function Owner", "Store Manager"):
+            if role:
+                _choose_role(page, role)
+            over, top, bottom = page.evaluate(measure)
+            assert over <= 1, f"{role or 'no role'}: page scrolls by {over}px at {viewport}"
+            assert top >= 0 and bottom >= 0, f"{role or 'no role'}: card cut off at {viewport}"
+            if role is None:
+                assert abs(top - bottom) <= 24, f"card not centred vertically: {top}px above, {bottom}px below"
+    finally:
+        ctx.close()
