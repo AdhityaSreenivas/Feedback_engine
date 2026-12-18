@@ -1,0 +1,13 @@
+{
+  "_comment": "Custom Dataset Lab settings: upload limits and the time-split share (docs/r5/CUSTOM_DATASET_GUIDE.md). These equal the code defaults until edited.",
+  "max_file_mb": 50.0,
+  "max_zip_mb": 50.0,
+  "max_unzipped_mb": 250.0,
+  "max_zip_members": 20,
+  "max_compression_ratio": 100.0,
+  "test_week_share": 0.2,
+  "min_test_weeks": 1,
+  "min_train_labels": 50,
+  "rare_class_min": 5,
+  "short_text_chars": 5
+}
