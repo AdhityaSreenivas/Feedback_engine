@@ -35,12 +35,15 @@ and docs). The organiser CSVs go in `data/` at the root and are git-ignored.
 | Weekly emerging-issue detector | `src/feedback_engine/r5/detector/` (`core.py`, `config.py`); command `detect.py` |
 | Settings files (on-site changes without code edits) | `configs/r5/detector.json`, `configs/r5/product.json`, loaded by `src/feedback_engine/r5/settings.py` |
 | Product: view-model, PDF briefs, dashboard, incident association, safety, masking | `src/feedback_engine/r5/product/`; dashboard entry `r5_app.py` |
+| Dashboard UI (Feedback Engine): pages, design system, charts, judge demo, issue taxonomy | `src/feedback_engine/r5/product/ui/`; fonts in `static/fonts/`; notes in `docs/r5/DESIGN.md` |
+| Custom dataset lab (isolated from the RT-05 submission; gitignored workspace) | `src/feedback_engine/r5/lab/`; `configs/r5/lab*.json`; `docs/r5/CUSTOM_DATASET_GUIDE.md` |
+| Human review store (decisions saved beside predictions, never overwriting them) | `src/feedback_engine/r5/product/review_store.py` |
 | Synthetic incident bench (for estimates only) | `src/feedback_engine/r5/bench/` |
 | Read-only loader for the organiser evaluator (experiments and tests only) | `src/feedback_engine/r5/evalref.py` |
 | Organiser files (never edited; SHA-256 manifest) | `reference/r5_pack/` (`evaluate.py`, `baseline/`, `PACK_README.md`, `SHA256SUMS.txt`) |
 | Scripts | `scripts/r5/` (classifier training, flags, briefs, benches, zip build and rehearsal) |
 | Saved experiment results | `experiments/r5/phase0/` … `phase4/`, and `audit/` (final audit) |
-| Tests | `tests/r5/` (101 tests) |
+| Tests | `tests/r5/` (138 tests) |
 | Docs | `docs/r5/` (report, model card, plan, demo script, judge Q&A, on-site playbook, sample briefs) |
 
 ---
@@ -51,11 +54,10 @@ Run from the repository root after the setup in README section 6
 (`python3.11 -m venv .venv && .venv/bin/pip install -e "FULL_CODE[dev,dashboard]"`), with the organiser
 CSVs in `data/`.
 
-- **All tests:** `cd FULL_CODE && ../.venv/bin/python -m pytest -q`. The suite has 237 tests: 101 for RT-05
-  and 136 legacy. With the README install (no optional extras) a fresh clone gives **229 passed,
-  8 skipped**. 7 skipped tests need the optional `[muril]` extra (PyTorch) of the legacy code, and 1 needs
-  the organiser pack folder beside the repository. With `[muril]` installed the result is 236 passed,
-  1 skipped.
+- **All tests:** `cd FULL_CODE && ../.venv/bin/python -m pytest -q`. The suite has 274 tests: 138 for RT-05
+  and 136 legacy. In the development environment (with the optional `[muril]` extra and the organiser pack
+  folder beside the repository) all 274 pass. Without `[muril]` the 7 legacy PyTorch tests skip; without the
+  organiser pack folder the sample-predictions check skips.
 - **RT-05 tests only:** `cd FULL_CODE && ../.venv/bin/python -m pytest -q tests/r5`
 - **Detector for one week:**
   `.venv/bin/python FULL_CODE/detect.py --feedback data/feedback.csv --as-of 2026-07-13 --out week.csv`.
