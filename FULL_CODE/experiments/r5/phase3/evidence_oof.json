@@ -11,7 +11,7 @@
     "train": 0.9999
   },
   "flags_with_p_valid_below_0.9": 0,
-  "n_flags": 75,
-  "mean_cited_records": 5.41,
-  "share_of_cited_records_labelled": 0.1034
+  "n_flags": 66,
+  "mean_cited_records": 5.56,
+  "share_of_cited_records_labelled": 0.0763
 }

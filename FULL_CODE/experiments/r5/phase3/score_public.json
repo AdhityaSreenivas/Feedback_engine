@@ -14,23 +14,23 @@
     "recall_of_true_high_or_critical": 1.0
   },
   "scored_weeks": "2026-03-30..2026-06-22",
-  "n_flags_total": 75,
-  "n_flags": 36,
-  "n_flags_valid": 36,
+  "n_flags_total": 66,
+  "n_flags": 28,
+  "n_flags_valid": 28,
   "n_flags_rejected": 0,
   "rejection_reasons": {
     "too_few_ids": 0,
     "unknown_id": 0,
     "other_store": 0,
     "other_week": 0,
-    "other_issue_type_in_your_predictions": 21
+    "other_issue_type_in_your_predictions": 16
   },
   "flags_unknown_store": 0,
-  "avg_flags_per_week": 2.7692,
+  "avg_flags_per_week": 2.1538,
   "flood_factor": 1.0,
   "lead_score_raw": 0.5,
   "lead_score": 0.5,
-  "flag_precision": 0.0556,
+  "flag_precision": 0.0714,
   "incidents": [
     {
       "incident_id": "EX-1",
