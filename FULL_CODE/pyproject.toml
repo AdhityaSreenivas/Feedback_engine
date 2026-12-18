@@ -15,7 +15,7 @@ keywords = [
     "anomaly-detection",
     "statistical-monitoring",
     "text-classification",
-    "streamlit",
+    "streamlit>=1.68.0",  # dashboard uses st.pills, st.logo(size=...), width="stretch"; tested on 1.68
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -46,12 +46,12 @@ muril = [
     "torch>=2.2.0",
 ]
 dashboard = [
-    "streamlit>=1.35.0",
+    "streamlit>=1.68.0",
 ]
 level2 = [
     "transformers>=4.40.0",
     "torch>=2.2.0",
-    "streamlit>=1.35.0",
+    "streamlit>=1.68.0",
 ]
 dev = [
     "pytest>=8.0.0",
@@ -87,3 +87,5 @@ ignore = ["RUF001", "RUF002", "RUF003"]  # ambiguous unicode in user-facing text
 "scripts/r5/*" = ["E402"]
 "tests/r5/conftest.py" = ["E402"]
 "detect.py" = ["E402"]
+# Dashboard pages hold user-facing copy and HTML snippets; long string lines are kept whole for readability.
+"src/feedback_engine/r5/product/ui/*" = ["E501"]

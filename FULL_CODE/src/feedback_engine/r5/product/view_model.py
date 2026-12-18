@@ -38,11 +38,16 @@ from .pii import mask_pii
 from .safety import lexicon_categories
 
 
-def escalation_rule(top_n: int = 5) -> str:
+def escalation_rule(top_n: int = 5, wider_p1: bool = False) -> str:
     """The escalation rule as the briefs and dashboard state it, for a brief of ``top_n`` issues."""
+    p1 = (
+        "P1 safety review (wider rule, optional setting on): any record predicted high or critical, whatever its type."
+        if wider_p1
+        else "P1 safety review: any record predicted in a type whose taxonomy severity floor is high or above (with "
+        "severity at least high), or any record predicted critical."
+    )
     return (
-        "P1 safety review: any record predicted in a type whose taxonomy severity floor is high or above (with "
-        "severity at least high), or any record predicted critical. One record is enough; it stays Unverified "
+        f"{p1} One record is enough; it stays Unverified "
         "until a person confirms it. P2 emerging store issue: a detector flag with at least 2 same-week evidence "
         f"records, routed to the owner function. P3 weekly operational: the regional top {top_n}."
     )
@@ -138,7 +143,12 @@ def trend_of(rate: float, rate_prev: float, cfg: ProductConfig) -> str:
 
 
 def _prepare_records(
-    bundle: R5Bundle, predictions: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp, tax: Taxonomy
+    bundle: R5Bundle,
+    predictions: pd.DataFrame,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    tax: Taxonomy,
+    wider_p1: bool = False,
 ) -> pd.DataFrame:
     fb = bundle.feedback
     rows = fb[(fb["created_at"] >= start) & (fb["created_at"] < end)].copy()
@@ -157,6 +167,8 @@ def _prepare_records(
     rows["p1"] = (rows["issue_type_id"].isin(high_floor) & (sev_rank >= SEVERITY_RANK["high"])) | (
         sev_rank >= SEVERITY_RANK["critical"]
     )
+    if wider_p1:
+        rows["p1"] = rows["p1"] | (sev_rank >= SEVERITY_RANK["high"])
     monday = start + pd.Timedelta(days=7)
     rows["this_week"] = rows["created_at"] >= monday
     return rows
@@ -187,7 +199,7 @@ def build_week_view(
     tax = Taxonomy.from_frame(bundle.taxonomy)
     monday, next_monday = as_of_window(as_of)
     prev_monday = monday - pd.Timedelta(days=7)
-    recs = _prepare_records(bundle, predictions, prev_monday, next_monday, tax)
+    recs = _prepare_records(bundle, predictions, prev_monday, next_monday, tax, cfg.p1_escalate_all_high)
     recs["severity_rank"] = recs["severity"].map(SEVERITY_RANK)
     names = dict(
         zip(bundle.taxonomy["issue_type_id"].str.strip().str.upper(), bundle.taxonomy["issue_type"], strict=False)

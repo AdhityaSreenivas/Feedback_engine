@@ -17,6 +17,10 @@ class ProductConfig:
     quote_chars: int = 150
     # Our configurable product recommendation, NOT an organiser SLA.
     safety_review_target: str = "same day"
+    # Optional wider P1 rule (off by default): every record predicted high severity also goes to P1, whatever
+    # its type. Dashboard only: it never changes the submission files, detect.py or the default briefs.
+    # Trade-off measured on development folds: experiments/r5/judge_demo/safety.json.
+    p1_escalate_all_high: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)
