@@ -213,11 +213,38 @@ labels and rewrite `../submission/R5_predictions.csv` (about 15 seconds):
 ### RT-05 dashboard and regional briefs
 
 Run these from the repository root. The dashboard reads `data/` (or `R5_DATA_DIR`) and the files in
-`submission/`; open http://localhost:8599. Pages: Regional Brief (with a one-page PDF download), Emerging
-Issues (why each flag was raised), Safety Review Queue, Team Action Queues (five owners, status
-workflow), Incident Explorer (records that look like the same incident, as cards), Store Network,
-Model & Evaluation Lab, and As-of Replay (reruns the detector live for a week
-and checks it against the submitted flags).
+`submission/`; open http://localhost:8599. It works offline. Pages, grouped in the sidebar:
+
+- **Start:** Home (typed headline with a looping illustration of records being routed, a moving row of proof
+  numbers, how it works, routing rules, trust model) and the **Guided judge demo** (12 numbered steps with Previous / Next / Reset / Exit; see
+  [JUDGE_DEMO_GUIDE.md](FULL_CODE/docs/r5/JUDGE_DEMO_GUIDE.md)).
+- **Operations:** Operational overview (chip filters with live counts; weekly volume and risk charts, a 3D risk
+  skyline of the high/critical share by region and week, severity and channel donuts; every value from the data), Regional brief (with a one-page PDF),
+  Emerging issues (why each flag was raised), Safety review queue, Team action queues, Incident explorer,
+  Store network. Human decisions on records and links are saved in SQLite next to the prediction, which is never
+  overwritten.
+- **Model:** Classify a record, Model & evaluation lab, Model credibility (six dimensions, each Measured,
+  Estimated or Unknown; no single score), As-of replay (reruns the detector for a week, optionally on a file cut
+  at that Sunday), and **Issue taxonomy**: what every code means (IT01-IT30 issue types, NI01-NI03 non-issues),
+  with owner team, severity floor and its reason, examples, and label and prediction counts, read from the
+  organiser's `issue_taxonomy.csv`. A "What do IT / NI codes mean?" button links to it from Home, Overview and
+  Model lab.
+- **Data:** Custom dataset lab: upload CSVs or a ZIP, map columns, validate (Passed / Warning / Failed), then
+  predict-only or train & evaluate on a leak-free time split, in an isolated, gitignored workspace (see
+  [CUSTOM_DATASET_GUIDE.md](FULL_CODE/docs/r5/CUSTOM_DATASET_GUIDE.md)).
+- **Assurance:** Requirement coverage (each RT-05 requirement with its feature, page, code, tests and status;
+  generated document: [REQUIREMENT_TRACEABILITY.md](FULL_CODE/docs/r5/REQUIREMENT_TRACEABILITY.md)).
+
+Optional **wider P1 rule** (sidebar toggle, or `p1_escalate_all_high` in `FULL_CODE/configs/r5/product.json`;
+off by default): every predicted high-severity record also goes to P1. It changes the dashboard only, never the
+submission files, `detect.py` or the default briefs. Its trade-off, measured on development folds, is in
+[JUDGE_DEMO_EXPERIMENTS.md](FULL_CODE/docs/r5/JUDGE_DEMO_EXPERIMENTS.md).
+
+The interface is branded **Feedback Engine**; "RT-05 (Voice of Store)" remains the challenge title. It uses IBM
+Plex Sans and Mono, bundled in `FULL_CODE/static/fonts/` under the SIL Open Font License, so the dashboard
+needs no network. Motion is CSS only and switches off under the operating system's Reduce Motion setting.
+Design notes (tokens, type, charts, motion): [DESIGN.md](FULL_CODE/docs/r5/DESIGN.md). Lab workspaces are stored in
+`.r5_workspace/` at the repository root, or in `R5_WORKSPACE_DIR` if set.
 
 ```bash
 .venv/bin/streamlit run FULL_CODE/r5_app.py --server.headless true --server.port 8599
@@ -333,8 +360,11 @@ the submitted file, and runs the untouched `evaluate.py`. The report is written 
 
 ### Demo
 
-The live demo walk-through is in [FULL_CODE/docs/r5/DEMO_SCRIPT.md](FULL_CODE/docs/r5/DEMO_SCRIPT.md):
-start the dashboard command above, pick the week 2026-05-11 (EX-1's flag week), and follow the pages in order. Answers to
+Start the dashboard command above and click **Start the judge demo** on Home: the guided mode walks through 12
+steps in 8 to 10 minutes and sets the right week (2026-05-11, EX-1's flag week) for each. The click-by-click
+script, with what to say at each step and where each deliverable is proven, is
+[FULL_CODE/docs/r5/JUDGE_DEMO_GUIDE.md](FULL_CODE/docs/r5/JUDGE_DEMO_GUIDE.md). The earlier page-by-page
+walk-through is [FULL_CODE/docs/r5/DEMO_SCRIPT.md](FULL_CODE/docs/r5/DEMO_SCRIPT.md). Answers to
 likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/JUDGE_QA.md).
 
 ## 8. Evaluation methodology
@@ -410,7 +440,7 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 | `submission/R5_emerging_flags.csv` | 66 flags over 26 weeks (none in week 1, which has no history; at most 3 a week, fewer in quiet weeks since the minimum score of 4.0); equals the command run week by week | `tests/r5/test_detector_cli.py` |
 | Submission zip rehearsal | `ZE2K26264_R5.zip` (top level only `README.md`, `.gitignore`, `submission/`, `FULL_CODE/`): detector command run from the unzipped folder for all 26 weeks with the network blocked and imports pinned to the unzipped code; rebuilt flags **identical** to the submitted file; the predictions file also rebuilt byte for byte; untouched `evaluate.py` exits cleanly with the same scores as above | `rehearse_zip.py` (report written next to the zip) |
 | README commands | Every command in sections 6 and 7 re-run from a fresh clone on 2026-12-18 after the documented setup (venv and install: 30 s). All exited 0. Classifier selection, `final` and `make_flags.py` rewrote `R5_predictions.csv` and `R5_emerging_flags.csv` **byte for byte**; both detector benches reproduced their committed results (only timing fields differ); the baseline reproduced 0.4808; the held-out steps refused to run again, as designed | Phase 5 note in the [build plan](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md) |
-| Test suite (canonical result) | 237 tests (101 RT-05, 136 legacy). Fresh clone, installed exactly as in section 6: **229 passed, 8 skipped**. 7 skipped tests need the optional `[muril]` extra (PyTorch) of the legacy code, and 1 needs the organiser pack folder beside the repository. With `[muril]` also installed, 236 pass and 1 is skipped. The one skipped RT-05 test compares against the organiser's sample predictions, which are not in the repository | `pytest -q -rs` from `FULL_CODE/`, re-run on 2026-12-18 |
+| Test suite | 274 tests (138 RT-05, 136 legacy). Development environment (with the optional `[muril]` extra and the organiser pack folder beside the repository), on the integrated `main` of 2026-12-18: **274 passed, 0 skipped**. The earlier fresh-clone README-install result (229 passed, 8 skipped, when the suite had 237 tests) has not been re-run for the 37 new dashboard tests; without `[muril]` the 7 legacy PyTorch tests skip, and without the organiser pack folder the sample-predictions check skips | `pytest -q -rs` from `FULL_CODE/` |
 
 Critical-severity recall is the weakest classifier output (9 of 19 true criticals across the three
 folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
@@ -447,7 +477,12 @@ folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
 - [FULL_CODE/AGENTS.md](FULL_CODE/AGENTS.md): a short map of the repository and its rules for AI agents and automated reviewers
 - [FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md): audit findings and the full build plan
 - [FULL_CODE/docs/r5/MODEL_CARD.md](FULL_CODE/docs/r5/MODEL_CARD.md): classifier and detector model card
-- [FULL_CODE/docs/r5/DEMO_SCRIPT.md](FULL_CODE/docs/r5/DEMO_SCRIPT.md) and [JUDGE_QA.md](FULL_CODE/docs/r5/JUDGE_QA.md): demo walk-through and judge Q&A
+- [FULL_CODE/docs/r5/JUDGE_DEMO_GUIDE.md](FULL_CODE/docs/r5/JUDGE_DEMO_GUIDE.md): the 8 to 10 minute guided judge demo, click by click
+- [FULL_CODE/docs/r5/REQUIREMENT_TRACEABILITY.md](FULL_CODE/docs/r5/REQUIREMENT_TRACEABILITY.md): each requirement mapped to feature, code, page, tests and status (generated)
+- [FULL_CODE/docs/r5/CUSTOM_DATASET_GUIDE.md](FULL_CODE/docs/r5/CUSTOM_DATASET_GUIDE.md): bringing your own dataset into the Custom dataset lab
+- [FULL_CODE/docs/r5/JUDGE_DEMO_EXPERIMENTS.md](FULL_CODE/docs/r5/JUDGE_DEMO_EXPERIMENTS.md): separate safety-recall, per-language and detector experiments (proposals only; nothing adopted)
+- [FULL_CODE/docs/r5/DESIGN.md](FULL_CODE/docs/r5/DESIGN.md): dashboard design tokens, type scale, motion and UX principles
+- [FULL_CODE/docs/r5/DEMO_SCRIPT.md](FULL_CODE/docs/r5/DEMO_SCRIPT.md) and [JUDGE_QA.md](FULL_CODE/docs/r5/JUDGE_QA.md): earlier demo walk-through and judge Q&A
 - [FULL_CODE/docs/r5/ONSITE_PLAYBOOK.md](FULL_CODE/docs/r5/ONSITE_PLAYBOOK.md): which file to edit for each likely on-site change, and how to rebuild
 - [FULL_CODE/reference/r5_pack/PACK_README.md](FULL_CODE/reference/r5_pack/PACK_README.md): the organiser's challenge description
 - [FULL_CODE/README.md](FULL_CODE/README.md) and the documents in `FULL_CODE/docs/` outside `docs/r5/`: the pre-R5 Feedback Engine system (legacy; each is marked as such)
