@@ -155,7 +155,7 @@ The full design, with its reasoning, is in
 
 - Python 3.11 (`requires-python >= 3.11`; verified with 3.11.18)
 - R5 runtime code: **pandas, numpy, scipy and scikit-learn only**; the detector runs offline in about
-  11 seconds a week (15 at most)
+  11 seconds a week (15 at most) on the development Mac; runtime is machine-dependent
 - Classifier: scikit-learn (TF-IDF, logistic regression, LinearSVC, Complement NB); detector tail
   probabilities: scipy
 - Pre-R5 system (kept in `FULL_CODE/`): polars, duckdb, pydantic, LightGBM, ReportLab PDFs, Streamlit
@@ -496,6 +496,18 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 
 ## 9. Results: verified, estimated and unknown
 
+**Precision statement (one wording, used everywhere).**
+(a) The `evaluate.py` scores below come from the public labels the model also learned from: they are
+*in-sample* and are not an estimate of the hidden split.
+(b) Out of sample, on the locked fold (weeks 12 to 13, scored once): 267 of 274 records we marked actionable
+were truly actionable (97.45%), and 69 of the 70 also marked high/critical (98.57%).
+(c) Precision on the hidden split is **unknown** until the organisers score it.
+
+**Flag budget, stated plainly.** The detector keeps at most 3 flags a week, so the flood factor stays 1.0. In
+weeks 14 to 26 it raised 38 flags (2.92 a week) and hit the cap in 12 of those 13 weeks. On the public labels flag
+precision is 0.071 (2 of 28 scored flags are on the one public incident), which says little about the hidden
+incidents but is reported as measured.
+
 - **Verified** (measured directly, reproducible from this repository): the baseline reproduction,
   evaluator parity, the format and reproducibility of the three submission files, the detector runtime,
   causality and disguise tests, and the zip rehearsal.
@@ -514,7 +526,7 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 | Loader parity | Same accept/reject decision as the evaluator on 24 good and bad fixtures | `tests/r5/test_submission_validators.py` |
 | Classifier, development folds (out-of-fold, used for selection) | Classification composite **0.9074** and **0.9179** | `experiments/r5/phase2/dev_summary.json` |
 | Classifier, locked confirmation fold (out-of-fold, run once) | Composite **0.9422** (issue macro-F1 0.9247, severity wF1 0.9431, actionable F1 0.9762) | `experiments/r5/phase2/locked_fold.json` |
-| Precision statement, locked fold | 97.5% of 274 records marked actionable were truly actionable; 98.6% of the 70 also marked high/critical | same file |
+| Precision statement, locked fold | 97.45% (267 of 274) records marked actionable were truly actionable; 98.57% (69 of the 70) also marked high/critical | same file |
 | Organiser baseline on the same folds (apples to apples) | Locked fold composite **0.5807** (issue macro-F1 0.5670, severity wF1 0.4562, actionable F1 0.7326) against our **0.9422**; dev A 0.5953 vs 0.9074; dev B 0.5670 vs 0.9179. The baseline is rule-based and has no training, so it is scored directly on each fold's test rows | `FULL_CODE/experiments/r5/audit/classifier.json` (`scripts/r5/audit_final.py classifier`) |
 | P1 safety queue, locked fold (report only, no change made) | 55 records in the queue; **96.4%** are truly high or critical (53 of 55). The queue holds **58.2%** of the true high/critical records (53 of 91) and **all 8** true critical records. Exact critical recall of the classifier is 37.5% (3 of 8), and actionable precision is 97.45%. These are three different measures | same file |
 | Classifier on its own training labels | 1.0 (**in-sample memorisation, not an estimate**) | `experiments/r5/phase2/final_in_sample.json` |
@@ -532,7 +544,7 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 | `submission/R5_emerging_flags.csv` | 66 flags over 26 weeks (none in week 1, which has no history; at most 3 a week, fewer in quiet weeks since the minimum score of 4.0); equals the command run week by week | `tests/r5/test_detector_cli.py` |
 | Submission zip rehearsal | `ZE26R13_RT05.zip` (top level only `README.md`, `.gitignore`, `submission/`, `FULL_CODE/`): detector command run from the unzipped folder for all 26 weeks with the network blocked and imports pinned to the unzipped code; rebuilt flags **identical** to the submitted file; the predictions file also rebuilt byte for byte; untouched `evaluate.py` exits cleanly with the same scores as above | `rehearse_zip.py` (report written next to the zip) |
 | README commands | Every command in sections 6 and 7 re-run from a fresh clone on 2026-12-18 after the documented setup (venv and install: 30 s). All exited 0. Classifier selection, `final` and `make_flags.py` rewrote `R5_predictions.csv` and `R5_emerging_flags.csv` **byte for byte**; both detector benches reproduced their committed results (only timing fields differ); the baseline reproduced 0.4808; the held-out steps refused to run again, as designed | Phase 5 note in the [build plan](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md) |
-| Test suite | 274 tests (138 RT-05, 136 legacy). Development environment (with the optional `[muril]` extra and the organiser pack folder beside the repository), on the integrated `main` of 2026-12-18: **274 passed, 0 skipped**. The earlier fresh-clone README-install result (229 passed, 8 skipped, when the suite had 237 tests) has not been re-run for the 37 new dashboard tests; without `[muril]` the 7 legacy PyTorch tests skip, and without the organiser pack folder the sample-predictions check skips | `pytest -q -rs` from `FULL_CODE/` |
+| Test suite | 444 tests: 308 RT-05 (including 71 Playwright browser tests with an axe accessibility scan) and 136 legacy. Fresh clone of `main`, 2026-12-19: **443 passed, 1 skipped** (the skipped check needs the organiser pack folder beside the repository; it passes when present). Runtime about 14 minutes on the development Mac, machine-dependent | `pytest -q -rs` from `FULL_CODE/` |
 
 Critical-severity recall is the weakest classifier output (9 of 19 true criticals across the three
 folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
@@ -550,7 +562,12 @@ folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
   are listed as *possible* items only, and never change a prediction.
 - The detector's lead-time estimate comes from synthetic injected incidents; the three hidden incidents
   may be shaped differently. On EX-1 the best possible lead is +2 (three records can be attributed to its store in the week after onset, only one in the onset week); we reach +1 (it was 0 before Phase 3.1). Chain-wide decoy waves still take about half a flag in their week, and large (Hyper) stores are the hardest case.
-- Exact critical-severity recall is low (about half); safety review is therefore driven by the taxonomy's high-floor types, not by the critical label alone.
+- Seasonality is handled only in part: expected counts adjust for footfall and each store's own history, but there
+  is no explicit seasonal model, so a chain-wide seasonal rise can still look like a store-level ramp.
+- Known and not fixed before the deadline: the dashboard's replay view recomputes from the submission files rather
+  than re-running the causal detector week by week; language tags shown on screen come from the data, not from a
+  runtime language tagger.
+- Exact critical-severity recall is low (3 of 8 true criticals on the locked fold, 37.5%); safety review is therefore driven by the taxonomy's high-floor types, not by the critical label alone.
 - The older Streamlit dashboard and PDF briefs under `src/feedback_engine/dashboard` and `reporting` belong
   to the pre-R5 system: they use the old schema and show **synthetic demonstration data**. The RT-05
   product is `r5/product/` and `FULL_CODE/r5_app.py`.

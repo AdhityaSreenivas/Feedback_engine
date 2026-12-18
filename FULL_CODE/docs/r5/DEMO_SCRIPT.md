@@ -31,7 +31,7 @@ measured on the labels we trained on.
 - Two quotes per issue, with personal details masked, and the feedback id, channel and date.
 - Click the PDF download: the same numbers, on exactly one page. Both come from one weekly view-model, and
   a test checks they agree.
-- Point at the footnote: the precision statement (97.5% of records marked actionable were truly
+- Point at the footnote: the precision statement (97.45%, 267 of 274 records marked actionable were truly
   actionable on the locked fold, which we scored once).
 
 ## 3. Early warning (1.5 minutes) - page "Emerging Issues"
