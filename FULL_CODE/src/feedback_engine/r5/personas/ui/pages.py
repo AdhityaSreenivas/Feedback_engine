@@ -18,7 +18,9 @@ from ..roles import (
     CALL_CHANNEL,
     FUNCTION_OWNER,
     FUNCTIONS,
+    PERSONA_PAGES,
     REGIONAL_MANAGER,
+    ROLE_ICON,
     ROLE_LABEL,
     ROLES,
     STORE_MANAGER,
@@ -679,3 +681,89 @@ def render_no_permission(p_user: User, page_title: str) -> None:
         f"You do not have access to this page. You are signed in as {p_user.designation} "
         f"({ROLE_LABEL[p_user.role]}, {p_user.scope_text}). The attempt was logged.",
     )
+
+
+# ------------------------------------------------------------------------------------------------ judge hub
+JUDGE_TOUR = (
+    (
+        "Executive (VP Retail)",
+        "All five regions, trend arrows, critical issues, precision statement, escalation rules.",
+    ),
+    ("Regional Manager", "The weekly regional brief and its one-page PDF, locked to one region."),
+    ("Store Manager", "One store: issues with evidence quotes, emerging flags; acknowledge, assign, resolve."),
+    ("Function Owner", "A work queue for one function across regions; status changes and reroute requests."),
+    (
+        "Call-Centre Supervisor",
+        "Call-centre tickets only; label corrections and duplicate groups linked, never deleted.",
+    ),
+    ("Admin / Data Analyst", "Model health, label corrections, reroute decisions, users and roles, the audit log."),
+)
+
+
+def render_judge_hub(p: PCtx, personas: list, on_view_as, on_start_demo, pages: dict) -> None:
+    """The judge account's start page: every role one click away, the guided walk-through, every page."""
+    st = _st()
+    K.header(
+        "Judge demo",
+        "Everything in one account",
+        "Preview each role exactly as it works, run the guided walk-through, or open any page. Demo data only.",
+        "All access · demo account",
+        "identification-badge",
+    )
+    st.markdown(K.tiles([
+        ("Roles to preview", len(JUDGE_TOUR), "real pages, scope and HR rule", "users"),
+        ("Dashboard pages", len([k for k in pages if k not in ("signin",) and k not in PERSONA_PAGES]), "every existing page", "gauge"),
+        ("Guided walk-through", "12 steps", "the judge demo script", "flow-arrow"),
+        ("Audit", "on", "every sign-in and action is logged", "list-checks"),
+    ]), unsafe_allow_html=True)  # fmt: skip
+
+    K.block(
+        "Preview a role",
+        "Opens that role's own start page with its pages and data scope. Switch back from the banner or the sidebar.",
+        "eye-slash",
+    )
+    by_role: dict[str, list] = {}
+    for u in personas:
+        by_role.setdefault(u.role, []).append(u)
+    roles_in_order = [r for r in ROLES if r in by_role]
+    for row in (roles_in_order[:3], roles_in_order[3:]):
+        cols = st.columns(3, gap="small")
+        for col, role in zip(cols, row, strict=False):
+            label, summary = next(
+                ((lab, sm) for lab, sm in JUDGE_TOUR if lab == ROLE_LABEL[role]), (ROLE_LABEL[role], "")
+            )
+            with col, st.container(border=True, key=f"pe_hub_{role}"):
+                st.markdown(f"<div class='pe-rolecard-name'>{K.icon(ROLE_ICON[role])}{K.esc(label)}</div>"
+                            f"<div class='pe-rolecard-sum'>{K.esc(summary)}</div>", unsafe_allow_html=True)  # fmt: skip
+                users = by_role[role]
+                pick = users[0].username
+                if len(users) > 1:
+                    st.markdown(
+                        f"<div class='pe-hub-more'>{len(users) - 1} more accounts in View as.</div>",
+                        unsafe_allow_html=True,
+                    )
+                st.button(
+                    f"View as {label}", key=f"pe_hub_go_{role}", on_click=on_view_as, args=(pick,), width="stretch"
+                )
+
+    a, b = st.columns(2, gap="large")
+    with a:
+        K.block(
+            "Guided walk-through",
+            "Twelve numbered steps through the real pages, each with the right week and region.",
+            "flow-arrow",
+        )
+        st.button("Start the judge demo", key="pe_hub_demo", on_click=on_start_demo, type="primary")
+        if "demo" in pages:
+            st.page_link(pages["demo"], label="See the twelve steps first")
+    with b:
+        K.block("How access is enforced", "", "shield-check")
+        st.markdown(
+            "<div class='pe-list'>"
+            "<div>Each role's data is filtered in Python before a page receives it.</div>"
+            "<div>A page outside a role shows no-permission and is logged; no data is sent.</div>"
+            "<div>HR-sensitive issues are counted for everyone, but their text is shown only to HR, executives and admins.</div>"
+            "<div>Names and phone numbers are masked in every quote; feedback stays unverified until a person reviews it.</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )

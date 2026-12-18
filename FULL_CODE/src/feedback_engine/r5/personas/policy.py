@@ -1,7 +1,7 @@
 """The access layer. Every frame or view a persona page receives is scoped here first, by role:
 
-executive and admin: everything; regional manager: own region; store manager: own store; function owner: issues
-whose owner function is theirs; call-centre supervisor: call-centre tickets only.
+executive, admin and the judge account: everything; regional manager: own region; store manager: own store;
+function owner: issues whose owner function is theirs; call-centre supervisor: call-centre tickets only.
 
 HR-sensitive issue types (``personas.json``) keep their full text only for the HR function owner, executives and
 admins; every other role still counts them, but sees ``HR_WITHHELD`` instead of the text and no quotes. Names and
@@ -23,6 +23,7 @@ from .roles import (
     CALL_CHANNEL,
     EXECUTIVE,
     FUNCTION_OWNER,
+    JUDGE,
     REGIONAL_MANAGER,
     STORE_MANAGER,
     User,
@@ -33,7 +34,7 @@ UNVERIFIED = "Unverified feedback"
 
 
 def sees_everything(user: User) -> bool:
-    return user.role in (EXECUTIVE, ADMIN)
+    return user.role in (EXECUTIVE, ADMIN, JUDGE)
 
 
 def sees_hr_text(user: User, cfg: PersonaConfig | None = None) -> bool:

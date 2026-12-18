@@ -1,4 +1,5 @@
-"""Demo accounts, one per role (two or more for function owners), named by designation. DEMO DATA ONLY.
+"""Demo accounts, one per role (five function owners) plus one judge account with every feature, named by
+designation. DEMO DATA ONLY.
 
 Scopes are read from the store master, so nothing here names a real store. The password comes from
 ``R5_DEMO_PASSWORD`` (a local, git-ignored ``.env``); without it each account gets a random password that is
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .roles import ADMIN, CALL_CENTRE, EXECUTIVE, FUNCTION_OWNER, FUNCTIONS, REGIONAL_MANAGER, STORE_MANAGER
+from .roles import ADMIN, CALL_CENTRE, EXECUTIVE, FUNCTION_OWNER, FUNCTIONS, JUDGE, REGIONAL_MANAGER, STORE_MANAGER
 from .store import PersonaStore
 
 
@@ -39,6 +40,7 @@ def demo_specs(stores: pd.DataFrame) -> list[DemoSpec]:
     first = s[s["region"] == region].iloc[0]
     store_id, store_name = str(first["store_id"]), str(first["store_name"])
     specs = [
+        DemoSpec("judge.demo", "Judge demo (all features)", JUDGE),
         DemoSpec("vp.retail", "VP Retail", EXECUTIVE),
         DemoSpec(f"rm.{_slug(region)}", f"Regional Manager, {region}", REGIONAL_MANAGER, region=region),
         DemoSpec(

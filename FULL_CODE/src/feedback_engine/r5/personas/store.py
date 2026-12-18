@@ -99,6 +99,7 @@ AUDIT_EVENTS = (
     "user_deactivated",
     "user_reactivated",
     "onboarding_done",
+    "view_as",
 )
 
 

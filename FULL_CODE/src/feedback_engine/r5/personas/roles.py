@@ -10,7 +10,9 @@ STORE_MANAGER = "store_manager"
 FUNCTION_OWNER = "function_owner"
 CALL_CENTRE = "call_centre_supervisor"
 ADMIN = "admin"
+JUDGE = "judge"  # demo-only: every page, plus a "view as" preview of each role under that role's real rules
 ROLES = (EXECUTIVE, REGIONAL_MANAGER, STORE_MANAGER, FUNCTION_OWNER, CALL_CENTRE, ADMIN)
+ALL_ROLES = (*ROLES, JUDGE)
 
 ROLE_LABEL = {
     EXECUTIVE: "Executive (VP Retail)",
@@ -19,6 +21,7 @@ ROLE_LABEL = {
     FUNCTION_OWNER: "Function Owner",
     CALL_CENTRE: "Call-Centre Supervisor",
     ADMIN: "Admin / Data Analyst",
+    JUDGE: "Judge demo (all features)",
 }
 ROLE_SUMMARY = {
     EXECUTIVE: "All five regions: trends, critical issues and the rules in force.",
@@ -27,6 +30,7 @@ ROLE_SUMMARY = {
     FUNCTION_OWNER: "Issues routed to your function, across every region.",
     CALL_CENTRE: "Call-centre tickets and their duplicate incident groups.",
     ADMIN: "Model health, label corrections, users, roles and the audit log.",
+    JUDGE: "Every page and every role, with a preview of what each role sees.",
 }
 ROLE_ICON = {
     EXECUTIVE: "chart-line-up",
@@ -35,6 +39,7 @@ ROLE_ICON = {
     FUNCTION_OWNER: "kanban",
     CALL_CENTRE: "headset",
     ADMIN: "user-gear",
+    JUDGE: "identification-badge",
 }
 FUNCTIONS = ("Store Ops", "Supply Chain", "Merchandising", "Digital", "HR")
 CALL_CHANNEL = "call_centre_ticket"
@@ -42,6 +47,7 @@ CALL_CHANNEL = "call_centre_ticket"
 # Persona pages (new) and existing dashboard pages, by key. Every page a role may open is listed; anything else
 # shows the no-permission state, even when its address is typed in.
 PERSONA_PAGES = {
+    "judge_hub": ("Judge hub", "identification-badge"),
     "exec_overview": ("Executive overview", "chart-line-up"),
     "my_store": ("My store", "storefront"),
     "work_queue": ("My work queue", "kanban"),
@@ -59,7 +65,9 @@ ROLE_PAGES = {
     FUNCTION_OWNER: ("work_queue", "reroutes", "taxonomy"),
     CALL_CENTRE: ("cc_desk", "duplicates", "taxonomy"),
     ADMIN: ("admin_console", "users", "audit", "reroutes", "*"),  # "*": every existing dashboard page too
-}
+    JUDGE: ("judge_hub", "exec_overview", "my_store", "work_queue", "reroutes", "cc_desk", "duplicates",
+            "admin_console", "users", "audit", "*"),
+}  # fmt: skip
 ROLE_LANDING = {r: pages[0] for r, pages in ROLE_PAGES.items()}
 
 ACTIONS = {
@@ -72,6 +80,7 @@ ACTIONS = {
         {"correct_label", "decide_reroute", "manage_users", "view_audit", "change_rule", "download_brief"}
     ),
 }
+ACTIONS[JUDGE] = frozenset().union(*ACTIONS.values()) | {"view_as"}
 
 
 @dataclass(frozen=True)
@@ -116,7 +125,7 @@ def may_open(user: User | None, page: str, existing_pages: set[str] | None = Non
 
 def validate_scope(role: str, region: str, store_id: str, function: str) -> str | None:
     """A reason the scope is incomplete for the role, or None."""
-    if role not in ROLES:
+    if role not in ALL_ROLES:
         return f"unknown role {role!r}"
     if role == REGIONAL_MANAGER and not region:
         return "a regional manager needs a region"
