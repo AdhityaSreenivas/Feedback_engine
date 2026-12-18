@@ -267,3 +267,27 @@ Not touched: `auth.py`, `store.py`, `policy.py`, `roles.py`, `config.py`, every 
 
 Unverified (follow-up): the illustration's motion on real phones and in Safari; the Home numbers were checked
 for order (chain > region > store, call-centre below chain), not against hand-counted totals.
+
+## Page polish (2026-12-19)
+
+Every page brought to the judge-demo look through one shared CSS layer; no feature, data or permission changed.
+Design notes: DESIGN.md, "Page polish".
+
+| File | Change |
+|---|---|
+| `product/ui/polish.py` | new: header bands, card shape, hover zoom, staggered entrances, phone carousels, reduced motion |
+| `product/ui/theme.py` | loads the layer with the theme; `page_header` uses the band; floating-card row is a labelled region |
+| `personas/ui/kit.py` | `header` uses the band; tile row is a labelled region |
+| `personas/ui/pages.py` | one tile row is a labelled region |
+
+Checked: all 26 pages screenshotted as the judge on desktop (1440 px) and phone (390 px) before and after. Fixed
+on the way: the taxonomy page scrolled sideways on phones (a long badge), and hover lift never applied to cards
+(the entrance animation held `transform`). No test was changed.
+
+| Check | Before (`58cc279`) | After |
+|---|---|---|
+| ruff check / format (r5 scope) | pass | pass, 112 files formatted |
+| Full suite | 431 passed | 431 passed (363 + 68 browser), 0 failed |
+| Browser tests | 68 passed | 68 passed, 0 failed (first run flagged the phone carousels as not keyboard-reachable; fixed) |
+
+Unverified: Safari and Firefox; touch swiping on a real phone; screen-reader wording of the "Key figures" regions.

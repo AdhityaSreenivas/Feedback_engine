@@ -325,3 +325,17 @@ out, `/login` alias, mismatch note, render the new page). Not touched: `auth.py`
   cards around it; a signal runs out along each lane in turn and lights that role's card and scope, while a
   dashed orbit turns. SVG and CSS only, offline; reduced motion shows every card lit and still; hidden below
   640 px so the form stays near the top. Home is unchanged.
+
+## Page polish (2026-12-19, branch `feat/login-redesign`)
+
+One shared layer, `product/ui/polish.py`, loaded with the theme on every page; no page's content changed.
+
+- Every page title (dashboard `page_header` and persona `header`) sits in the dark band the judge-demo pages use;
+  the scope label sits in the band's top right.
+- Persona tiles take the dashboard's card shape: same radius, padding, figure size and soft depth.
+- Hover: cards and tiles lift 3 px and zoom to 1.015; charts lift 2 px; boxed blocks and expanders darken their border.
+- Entrance: header band, then tiles in a 50 ms stagger; charts scale in from 0.985; tables, tab panels and opened
+  expanders fade in. Entrances use `backwards` fill so they never hold `transform` and block the hover.
+- Phones (640 px and under): rows of tiles and the floating cards under a band become swipeable, snap-scrolling
+  carousels; each is a focusable, labelled region ("Key figures") so it scrolls by keyboard. Long badges wrap.
+- Reduce Motion: no entrance, no hover lift or zoom, no carousel motion (the carousels still scroll by hand).
