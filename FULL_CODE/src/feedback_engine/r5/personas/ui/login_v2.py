@@ -205,6 +205,51 @@ section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [da
 .pe-lg-head, .pe-lg-brand {{ animation:pe-lg-in 180ms var(--ease) both; }}
 [class*="st-key-pe_lg_demo_"], .pe-lg-err, .pe-lg-note {{ animation:pe-lg-drop 200ms var(--ease) both; }}
 
+/* Fit: on a laptop the whole page sits in one screen, centred vertically, with no scroll */
+@media (min-width: 901px) {{
+  [data-testid="stHeader"] {{ background:transparent; }}
+  [data-testid="stMainBlockContainer"] {{ padding:12px 32px !important; }}
+  [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {{ min-height:calc(100vh - 24px);
+    justify-content:center; gap:0; }}
+  [data-testid="stHorizontalBlock"]:has(.st-key-pe_lg_card) {{ align-items:center; }}
+  .pe-lg-brand {{ padding:0; position:static; }}
+  .stMarkdown h1.pe-lg-promise {{ font-size:clamp(1.75rem, 4.2vh, 2.25rem) !important; margin:clamp(12px, 3vh, 28px) 0 10px !important; }}
+  .pe-lg-sub {{ font-size:var(--t14); }}
+  .pe-lg-trust {{ margin-top:clamp(10px, 2vh, 20px); }}
+  .pe-lg-stage {{ margin-top:clamp(10px, 2.4vh, 24px); }}
+  .pe-lg-stage svg {{ max-height:max(150px, calc(100vh - 430px)); width:100%; }}
+  .pe-lg-stage .fe-note {{ margin-top:4px; }}
+  .st-key-pe_lg_card {{ padding:18px 22px 14px !important; }}
+  .st-key-pe_lg_card [data-testid="stVerticalBlock"] {{ gap:8px; }}
+  .st-key-pe_lg_card [data-testid="stForm"] [data-testid="stVerticalBlock"] {{ gap:10px; }}
+  .pe-lg-step {{ margin:0 0 2px; }}
+  .st-key-pe_lg_roles [role="radiogroup"] > div {{ padding:7px 34px 7px 12px; min-height:0; }}
+  .st-key-pe_lg_roles [data-testid="stRadioOption"] p {{ line-height:1.3; }}
+  .st-key-pe_lg_roles [data-testid="stRadioCaption"] {{ padding-top:0; }}
+  .st-key-pe_lg_roles [data-testid="stRadioCaption"] p {{ line-height:1.3; }}
+  .st-key-pe_lg_roles [role="radiogroup"] > div::after {{ top:10px; right:12px; }}
+  .pe-lg-head {{ margin:8px 0 8px; }}
+  .pe-lg-head h2 {{ font-size:var(--t16) !important; }}
+  .pe-lg-chips {{ margin-top:6px; gap:4px; }}
+  .st-key-pe_lg_formbox button[kind="primaryFormSubmit"] {{ height:40px; min-height:40px; }}
+  .pe-lg-forgot {{ margin:0; }}
+  .pe-lg-demohead {{ margin:4px 0 6px; padding-top:10px; }}
+  [class*="st-key-pe_lg_demo_"] {{ gap:6px; }}
+  [class*="st-key-pe_lg_demo_"].pe-compact, [class*="st-key-pe_lg_demo_"]:has(.pe-lg-acct.compact) {{ display:grid !important;
+    grid-template-columns:1fr 1fr; gap:6px; }}
+  [class*="st-key-pe_lg_demo_"]:has(.pe-lg-acct.compact) > div:first-child {{ grid-column:1 / -1; }}
+  [class*="st-key-pe_lg_row_"]:has(.pe-lg-acct.compact) {{ padding:5px 6px 5px 10px; }}
+  [class*="st-key-pe_lg_row_"] {{ padding:7px 10px 7px 14px; }}
+  [class*="st-key-pe_lg_row_"] .stMarkdown, [class*="st-key-pe_lg_row_"] [data-testid="stMarkdownContainer"] {{ margin:0 !important; }}
+  .pe-lg-acct.compact {{ line-height:1.25; padding:1px 0; }}
+  .pe-lg-acct.compact b {{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+  .pe-lg-acct.compact .pe-mono {{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }}
+  .pe-lg-judge {{ margin:0; line-height:1.3; }}
+  .pe-lg-err {{ margin:4px 0 0; }}
+  [class*="st-key-pe_lg_row_"] button {{ min-height:30px; padding:2px 10px; }}
+  .st-key-pe_lg_judge {{ margin-top:6px; padding-top:10px; }}
+  .pe-lg-foot {{ margin-top:10px; text-align:left; max-width:none; }}
+}}
 @media (max-width: 900px) {{
   [data-testid="stMainBlockContainer"] {{ padding-top:24px !important; }}
   .stMarkdown h1.pe-lg-promise {{ font-size:1.6rem !important; margin:16px 0 8px !important; }}
@@ -311,15 +356,25 @@ def _form(store: PersonaStore, role: str | None) -> None:
     st = _st()
     errs: dict = st.session_state.get("_pe_field_errors", {})
     with st.container(key="pe_lg_formbox"), st.form("pe_lg_form", border=False):
-        username = st.text_input("Username", key="pe_username", autocomplete="username", placeholder="e.g. sm.st-b1hrp")
-        if errs.get("username"):
-            st.markdown(f'<div class="pe-lg-err" role="alert">{K.esc(errs["username"])}</div>', unsafe_allow_html=True)
-        password = st.text_input("Password", type="password", key="pe_password", autocomplete="current-password")
-        st.markdown(
-            f'<div class="pe-caps" aria-live="polite">{K.icon("warning")}Caps Lock is on</div>', unsafe_allow_html=True
-        )
-        if errs.get("password"):
-            st.markdown(f'<div class="pe-lg-err" role="alert">{K.esc(errs["password"])}</div>', unsafe_allow_html=True)
+        c_user, c_pass = st.columns(2)  # side by side on a laptop (keeps the page to one screen); stacked on a phone
+        with c_user:
+            username = st.text_input(
+                "Username", key="pe_username", autocomplete="username", placeholder="e.g. sm.st-b1hrp"
+            )
+            if errs.get("username"):
+                st.markdown(
+                    f'<div class="pe-lg-err" role="alert">{K.esc(errs["username"])}</div>', unsafe_allow_html=True
+                )
+        with c_pass:
+            password = st.text_input("Password", type="password", key="pe_password", autocomplete="current-password")
+            st.markdown(
+                f'<div class="pe-caps" aria-live="polite">{K.icon("warning")}Caps Lock is on</div>',
+                unsafe_allow_html=True,
+            )
+            if errs.get("password"):
+                st.markdown(
+                    f'<div class="pe-lg-err" role="alert">{K.esc(errs["password"])}</div>', unsafe_allow_html=True
+                )
         submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
     if submitted:
         field_errors = {}
@@ -364,14 +419,23 @@ def _demo(store: PersonaStore, role: str | None, one_click: bool) -> None:
             f"{K.tag('Demo data only', 'warn', 'flag')}</div>",
             unsafe_allow_html=True,
         )
+        compact = len(mine) > 2  # several accounts (Function Owner): a two-column grid of short rows
         for u in mine:
             with st.container(key=f"pe_lg_row_{u.username.replace('.', '_')}"):
                 a, b = st.columns([3, 1], vertical_alignment="center")
-                a.markdown(
-                    f'<div class="pe-lg-acct"><b>{K.esc(u.designation)}</b><div class="pe-mono">{K.esc(u.username)} · '
-                    f"{K.esc(u.scope_text)}</div></div>",
-                    unsafe_allow_html=True,
-                )
+                if compact:
+                    name = u.designation.split(", ", 1)[-1]
+                    a.markdown(
+                        f'<div class="pe-lg-acct compact" title="{K.esc(u.designation)} · {K.esc(u.scope_text)}">'
+                        f'<b>{K.esc(name)}</b><div class="pe-mono">{K.esc(u.username)}</div></div>',
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    a.markdown(
+                        f'<div class="pe-lg-acct"><b>{K.esc(u.designation)}</b><div class="pe-mono">{K.esc(u.username)} · '
+                        f"{K.esc(u.scope_text)}</div></div>",
+                        unsafe_allow_html=True,
+                    )
                 if one_click:
                     b.button("Sign in", key=f"pe_demo_{u.username}", on_click=_demo_sign_in, width="stretch",
                              args=(store, u.username, role))  # fmt: skip
@@ -413,6 +477,11 @@ def render_login(store: PersonaStore, notice: str = "", taxonomy=None) -> None:
     left, _, right = st.columns([5, 1, 6], vertical_alignment="top")
     with left:
         _brand(taxonomy)
+        st.markdown(
+            '<div class="pe-lg-foot">Feedback shown here is unverified customer and staff feedback until a person reviews it. '
+            "RT-05 data is synthetic (organiser-generated). Demo accounts are for demonstration only.</div>",
+            unsafe_allow_html=True,
+        )
     with right, st.container(border=True, key="pe_lg_card"):
         if notice in NOTICES:
             st.markdown(f'<div class="pe-lg-note" role="status">{K.icon("info")}{K.esc(NOTICES[notice][1])}</div>',
@@ -431,11 +500,6 @@ def render_login(store: PersonaStore, notice: str = "", taxonomy=None) -> None:
         _form(store, role)
         _demo(store, role, one_click)
         _judge_bar(store, one_click)
-    st.markdown(
-        '<div class="pe-lg-foot">Feedback shown here is unverified customer and staff feedback until a person reviews it. '
-        "RT-05 data is synthetic (organiser-generated). Demo accounts are for demonstration only.</div>",
-        unsafe_allow_html=True,
-    )
 
 
 def mismatch_line(chosen: str, actual: str, username: str) -> str:
