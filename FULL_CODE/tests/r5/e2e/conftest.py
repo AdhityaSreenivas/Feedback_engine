@@ -72,8 +72,8 @@ def _playwright_ready():
 
 @pytest.fixture(scope="session")
 def app_url(_playwright_ready) -> Iterator[str]:
-    """The dashboard as it runs today (no extra environment)."""
-    url, proc, _ = start_app()
+    """The dashboard as it runs today: personas explicitly off."""
+    url, proc, _ = start_app({"ENABLE_PERSONAS": "0", "ENABLE_DEMO_LOGIN": "0"})
     yield url
     proc.terminate()
     proc.wait(timeout=20)
@@ -97,3 +97,24 @@ def page(browser):
     pg.set_default_timeout(60_000)
     yield pg
     ctx.close()
+
+
+@pytest.fixture(scope="session")
+def persona_app(_playwright_ready, tmp_path_factory) -> Iterator[tuple[str, str]]:
+    """The dashboard with ``ENABLE_PERSONAS`` and one-click demo sign-in on, in a throw-away workspace.
+
+    Yields the URL and the demo password (random for this run, never written to disk).
+    """
+    import secrets
+
+    password = secrets.token_urlsafe(18)
+    env = {
+        "ENABLE_PERSONAS": "1",
+        "ENABLE_DEMO_LOGIN": "1",
+        "R5_DEMO_PASSWORD": password,
+        "R5_WORKSPACE_DIR": str(tmp_path_factory.mktemp("persona_ws")),
+    }
+    url, proc, _ = start_app(env)
+    yield url, password
+    proc.terminate()
+    proc.wait(timeout=20)
