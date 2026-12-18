@@ -1,0 +1,288 @@
+{
+  "folds": "dev A and dev B only; the locked fold is not used",
+  "critical_threshold_sweep_dev_a": [
+    {
+      "threshold": 0.5,
+      "critical_predicted": 6,
+      "critical_precision": 0.5,
+      "critical_recall": 0.6
+    },
+    {
+      "threshold": 0.4,
+      "critical_predicted": 7,
+      "critical_precision": 0.5714,
+      "critical_recall": 0.8
+    },
+    {
+      "threshold": 0.3,
+      "critical_predicted": 8,
+      "critical_precision": 0.5,
+      "critical_recall": 0.8
+    },
+    {
+      "threshold": 0.25,
+      "critical_predicted": 8,
+      "critical_precision": 0.5,
+      "critical_recall": 0.8
+    },
+    {
+      "threshold": 0.2,
+      "critical_predicted": 8,
+      "critical_precision": 0.5,
+      "critical_recall": 0.8
+    },
+    {
+      "threshold": 0.15,
+      "critical_predicted": 10,
+      "critical_precision": 0.4,
+      "critical_recall": 0.8
+    },
+    {
+      "threshold": 0.1,
+      "critical_predicted": 15,
+      "critical_precision": 0.2667,
+      "critical_recall": 0.8
+    }
+  ],
+  "critical_threshold_rule": "lowest threshold whose critical precision on dev A is >= 0.5; then checked on dev B",
+  "critical_threshold_chosen_on_dev_a": 0.2,
+  "variants": {
+    "dev_a": {
+      "current_rule": {
+        "queue": 62,
+        "precision_vs_true_high_or_critical": 0.871,
+        "recall_of_true_high_or_critical": 0.5625,
+        "recall_of_true_critical": 1.0,
+        "exact_critical_recall": 0.6,
+        "critical_predicted": 6
+      },
+      "a_any_high_severity_to_P1": {
+        "queue": 103,
+        "precision_vs_true_high_or_critical": 0.8058,
+        "recall_of_true_high_or_critical": 0.8646,
+        "recall_of_true_critical": 1.0,
+        "exact_critical_recall": 0.6,
+        "critical_predicted": 6
+      },
+      "b_critical_threshold": {
+        "queue": 63,
+        "precision_vs_true_high_or_critical": 0.8571,
+        "recall_of_true_high_or_critical": 0.5625,
+        "recall_of_true_critical": 1.0,
+        "exact_critical_recall": 0.8,
+        "critical_predicted": 8
+      },
+      "c_both": {
+        "queue": 104,
+        "precision_vs_true_high_or_critical": 0.7981,
+        "recall_of_true_high_or_critical": 0.8646,
+        "recall_of_true_critical": 1.0,
+        "exact_critical_recall": 0.8,
+        "critical_predicted": 8
+      }
+    },
+    "dev_b": {
+      "current_rule": {
+        "queue": 51,
+        "precision_vs_true_high_or_critical": 0.9412,
+        "recall_of_true_high_or_critical": 0.5,
+        "recall_of_true_critical": 0.8333,
+        "exact_critical_recall": 0.5,
+        "critical_predicted": 3
+      },
+      "a_any_high_severity_to_P1": {
+        "queue": 92,
+        "precision_vs_true_high_or_critical": 0.8913,
+        "recall_of_true_high_or_critical": 0.8542,
+        "recall_of_true_critical": 0.8333,
+        "exact_critical_recall": 0.5,
+        "critical_predicted": 3
+      },
+      "b_critical_threshold": {
+        "queue": 51,
+        "precision_vs_true_high_or_critical": 0.9412,
+        "recall_of_true_high_or_critical": 0.5,
+        "recall_of_true_critical": 0.8333,
+        "exact_critical_recall": 0.5,
+        "critical_predicted": 3
+      },
+      "c_both": {
+        "queue": 92,
+        "precision_vs_true_high_or_critical": 0.8913,
+        "recall_of_true_high_or_critical": 0.8542,
+        "recall_of_true_critical": 0.8333,
+        "exact_critical_recall": 0.5,
+        "critical_predicted": 3
+      }
+    }
+  },
+  "high_floor_type_recall": {
+    "dev_a": {
+      "IT04": {
+        "n": 7,
+        "recall": 1.0,
+        "confused_with": {}
+      },
+      "IT06": {
+        "n": 9,
+        "recall": 0.556,
+        "confused_with": {
+          "IT22": 1,
+          "IT01": 1,
+          "IT03": 1
+        }
+      },
+      "IT08": {
+        "n": 8,
+        "recall": 0.5,
+        "confused_with": {
+          "IT15": 1,
+          "IT06": 1,
+          "IT14": 1
+        }
+      },
+      "IT10": {
+        "n": 6,
+        "recall": 1.0,
+        "confused_with": {}
+      },
+      "IT16": {
+        "n": 12,
+        "recall": 0.917,
+        "confused_with": {
+          "IT15": 1
+        }
+      },
+      "IT17": {
+        "n": 10,
+        "recall": 1.0,
+        "confused_with": {}
+      },
+      "IT18": {
+        "n": 8,
+        "recall": 1.0,
+        "confused_with": {}
+      }
+    },
+    "dev_b": {
+      "IT04": {
+        "n": 8,
+        "recall": 0.75,
+        "confused_with": {
+          "IT03": 2
+        }
+      },
+      "IT06": {
+        "n": 8,
+        "recall": 0.625,
+        "confused_with": {
+          "IT15": 2,
+          "IT04": 1
+        }
+      },
+      "IT08": {
+        "n": 5,
+        "recall": 0.4,
+        "confused_with": {
+          "NI02": 2,
+          "IT14": 1
+        }
+      },
+      "IT10": {
+        "n": 4,
+        "recall": 1.0,
+        "confused_with": {}
+      },
+      "IT16": {
+        "n": 12,
+        "recall": 1.0,
+        "confused_with": {}
+      },
+      "IT17": {
+        "n": 8,
+        "recall": 0.875,
+        "confused_with": {
+          "IT24": 1
+        }
+      },
+      "IT18": {
+        "n": 11,
+        "recall": 0.818,
+        "confused_with": {
+          "IT16": 2
+        }
+      }
+    }
+  },
+  "reference_current_dev_metrics": {
+    "dev_a": {
+      "n_rows": 518,
+      "p1_queue_size": 62,
+      "true_high_or_critical": 96,
+      "true_critical": 5,
+      "p1_precision_vs_true_high_or_critical": {
+        "num": 54,
+        "den": 62,
+        "value": 0.871
+      },
+      "p1_recall_of_true_high_or_critical": {
+        "num": 54,
+        "den": 96,
+        "value": 0.5625
+      },
+      "p1_recall_of_true_critical": {
+        "num": 5,
+        "den": 5,
+        "value": 1.0
+      },
+      "p1_recall_vs_same_rule_on_true_labels": {
+        "num": 52,
+        "den": 60,
+        "value": 0.8667
+      },
+      "exact_critical_recall": {
+        "num": 3,
+        "den": 5,
+        "value": 0.6
+      },
+      "actionable_precision": 0.9564,
+      "actionable_recall": 0.9808,
+      "actionable_f1": 0.9685
+    },
+    "dev_b": {
+      "n_rows": 482,
+      "p1_queue_size": 51,
+      "true_high_or_critical": 96,
+      "true_critical": 6,
+      "p1_precision_vs_true_high_or_critical": {
+        "num": 48,
+        "den": 51,
+        "value": 0.9412
+      },
+      "p1_recall_of_true_high_or_critical": {
+        "num": 48,
+        "den": 96,
+        "value": 0.5
+      },
+      "p1_recall_of_true_critical": {
+        "num": 5,
+        "den": 6,
+        "value": 0.8333
+      },
+      "p1_recall_vs_same_rule_on_true_labels": {
+        "num": 48,
+        "den": 56,
+        "value": 0.8571
+      },
+      "exact_critical_recall": {
+        "num": 3,
+        "den": 6,
+        "value": 0.5
+      },
+      "actionable_precision": 0.9486,
+      "actionable_recall": 0.9928,
+      "actionable_f1": 0.9702
+    }
+  },
+  "status": "proposal only: the submitted model, rule and files are unchanged"
+}
