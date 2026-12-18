@@ -12,5 +12,5 @@ Layers, each usable without Streamlit except ``ui``:
 * ``seed``    demo users, one per role, named by designation (demo data only);
 * ``ui``      the sign-in page, the persona dashboards and the navigation shell.
 
-With the flag off nothing here is imported by the app.
+With the flag off the app imports only ``config`` (to read the flag) and behaves exactly as before.
 """

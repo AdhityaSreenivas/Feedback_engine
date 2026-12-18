@@ -123,6 +123,12 @@ def render_page(key: str) -> None:
 
 def main() -> None:
     """Streamlit entry point: grouped navigation, global week selector, judge demo mode."""
+    from ..personas.config import personas_enabled
+
+    if personas_enabled():  # role-based sign-in (ENABLE_PERSONAS); off by default, and then nothing below changes
+        from ..personas.ui.shell import main as personas_main
+
+        return personas_main()
     import streamlit as st
 
     from .ui import demo
