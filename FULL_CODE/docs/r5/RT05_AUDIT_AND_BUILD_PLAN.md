@@ -290,7 +290,7 @@ Nothing counts as complete because a synthetic test or the one public incident p
 ## 10. Open questions for you
 1. ~~Should I push `validation-sprint-post-build` to origin as a backup, and branch `r5/migration` from `cface84`?~~ Approved 2026-12-17.
 2. Is anything on `level2/overnight-build` (32 commits not on main, diverged) still wanted, or is it superseded?
-3. ~~What is your team ID, for `teamID_R5.zip`?~~ ZE2K26264 (2026-12-18).
+3. ~~What is your team ID and zip name?~~ ZE26R13, zip `ZE26R13_RT05.zip` (final guidelines, 2026-12-19; earlier ZE2K26264).
 
 ## 11. Amendment log (review of 12 suggested changes, 2026-12-17)
 | # | Suggestion | Verdict | Change |
@@ -370,7 +370,7 @@ These are decisions made while building the detector. None of them changes the r
 - Validation, bench with known cross-channel copies: 88.4% of 829 copy pairs linked as probable or exact; 76.3% of probable or exact links touching an injected record were true copy pairs.
 
 **Phase 5 packaging.**
-- `make_zip.sh TEAMID [REF]` builds the zip from a fresh clone with `git archive`. Only `README.md`, `.gitignore`, `submission/` and `FULL_CODE/` are included. The team id is ZE2K26264, so the zip is `ZE2K26264_R5.zip`.
+- `make_zip.sh ZIPNAME [REF]` builds the zip from a fresh clone with `git archive`. Only `README.md`, `.gitignore`, `submission/` and `FULL_CODE/` are included. The team id is ZE26R13, so the zip is `ZE26R13_RT05.zip`.
 - `rehearse_zip.py` runs the organisers' check on the zip, offline. On the zip of the Phase 5 branch it rebuilt all 75 flags identically, at 15.4 s a week at most, and the untouched evaluator ran cleanly.
 - Every README command was re-run from a fresh clone after the documented setup; all exited 0. The two submission CSVs were rebuilt byte for byte and both benches reproduced their committed results.
 - That re-run found one reproducibility gap: the novel-text bench's "current" candidate followed the detector default, which had changed to the adopted 0.5. It is now pinned to the Phase 3 setting (0.7), and a re-run of the first seeds matches the committed rows exactly.

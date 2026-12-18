@@ -4,11 +4,11 @@ overdispersion diagnostics, exposure fairness, and audit runner reproducibility.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 import importlib.util
 import math
-from pathlib import Path
 import sys
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -376,8 +376,7 @@ def test_validate_historical_baseline_dispersion_statuses_and_pipeline_warning(t
     from feedback_engine.dashboard.data_loader import load_demo_workspace
     from feedback_engine.dashboard.view_models import FilterCriteria, apply_filters, build_weekly_action_brief_rows
     from feedback_engine.evaluation import run_level1_pipeline
-    from feedback_engine.reporting import build_regional_summary, export_regional_brief_pdf
-    from feedback_engine.models import Level1ClassifierBundle
+    from feedback_engine.reporting import export_regional_brief_pdf
 
     empty_b = validate_historical_baseline([])
     assert empty_b["dispersion_status"] == "INSUFFICIENT_HISTORY"
@@ -426,8 +425,8 @@ def test_validate_historical_baseline_dispersion_statuses_and_pipeline_warning(t
             )
     # Train lightweight stub or reuse demo workspace predictions by creating minimal bundle
     from feedback_engine.evaluation.dev_fixtures import build_synthetic_dev_fixture
-    from feedback_engine.normalisation import normalize_batch
     from feedback_engine.models import train_level1_baseline
+    from feedback_engine.normalisation import normalize_batch
 
     _, d_recs, d_lbls = build_synthetic_dev_fixture(seed=42)
     lbl_map = {x["record_id"]: x for x in d_lbls}
@@ -465,7 +464,9 @@ def test_validate_historical_baseline_dispersion_statuses_and_pipeline_warning(t
 
     # Verify view-models preserve 0.05 vs 0.15 tier separation wording cleanly
     brief_rows = build_weekly_action_brief_rows(demo_ws, apply_filters(demo_ws, FilterCriteria()))
-    med_rows = [r for r in brief_rows if r["disposition"] == "OPERATIONAL_ESCALATION" and r["final_severity"] == "MEDIUM"]
+    med_rows = [
+        r for r in brief_rows if r["disposition"] == "OPERATIONAL_ESCALATION" and r["final_severity"] == "MEDIUM"
+    ]
     for mr in med_rows:
         assert "NOT 5% FDR controlled" in mr["evidence_basis"]
     assert len(demo_ws.anomaly_signals) >= 1

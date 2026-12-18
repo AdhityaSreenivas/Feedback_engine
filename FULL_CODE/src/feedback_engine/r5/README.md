@@ -13,8 +13,6 @@ network and no downloaded model.
 | `product/` | Weekly view-model, PDF briefs, incident association, safety queue, review store, and the Streamlit dashboard (`product/ui/`) |
 | `personas/` | Role-based sign-in, six persona dashboards and the judge account (`ENABLE_PERSONAS`) |
 | `lab/` | Custom dataset lab: upload, validate and run on your own data, isolated from the official files |
-| `db.py` | Storage for the review and persona stores: SQLite by default, PostgreSQL when `DATABASE_URL` is set |
-| `hosting.py` | Hosted start-up only: download the organiser data from a private link, checked by SHA-256 |
 | `bench/`, `experiment.py`, `evalref.py`, `settings.py` | Synthetic incident bench, experiment records, read-only evaluator loader, settings files |
 
 Rules the code keeps (tested): no literal store ids, record ids, dates or week numbers; the detector only sees

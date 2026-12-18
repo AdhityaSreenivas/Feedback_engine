@@ -7,9 +7,7 @@ handling. Results MUST NOT be presented as hidden Round 2 RT-05 organiser accura
 
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import datetime, timedelta
-import math
 from types import SimpleNamespace
 from typing import Any
 
@@ -23,7 +21,6 @@ from feedback_engine.anomaly import (
     compute_poisson_cusum_series,
     compute_store_exposure_weights,
     estimate_empirical_bayes_priors,
-    estimate_weekday_factors,
     expected_daily_rate,
     rolling_window_burst_series,
 )
@@ -45,10 +42,8 @@ from feedback_engine.dashboard.view_models import (
     build_issue_evidence_rows,
     build_weekly_action_brief_rows,
 )
-from feedback_engine.dedup import deduplicate_exact
 from feedback_engine.evaluation import run_level1_pipeline
 from feedback_engine.normalisation import normalize_batch
-from feedback_engine.policy import evaluate_policy_guardrail
 
 CHALLENGE_TAG = "SYNTHETIC_DEV_ONLY"
 
@@ -92,10 +87,18 @@ class MetadataDrivenModelStub:
 
 def _default_challenge_stores() -> list[StoreMasterRecord]:
     return [
-        StoreMasterRecord(store_id="CH-FLAG", region="West", store_size=12000.0, store_format="flagship", city_tier="tier_1"),
-        StoreMasterRecord(store_id="CH-STD1", region="West", store_size=3000.0, store_format="standard", city_tier="tier_1"),
-        StoreMasterRecord(store_id="CH-STD2", region="South", store_size=2800.0, store_format="standard", city_tier="tier_2"),
-        StoreMasterRecord(store_id="CH-EXP1", region="South", store_size=500.0, store_format="express", city_tier="tier_2"),
+        StoreMasterRecord(
+            store_id="CH-FLAG", region="West", store_size=12000.0, store_format="flagship", city_tier="tier_1"
+        ),
+        StoreMasterRecord(
+            store_id="CH-STD1", region="West", store_size=3000.0, store_format="standard", city_tier="tier_1"
+        ),
+        StoreMasterRecord(
+            store_id="CH-STD2", region="South", store_size=2800.0, store_format="standard", city_tier="tier_2"
+        ),
+        StoreMasterRecord(
+            store_id="CH-EXP1", region="South", store_size=500.0, store_format="express", city_tier="tier_2"
+        ),
     ]
 
 
@@ -570,9 +573,7 @@ def run_stochastic_statistical_benchmark(
         for sid, iss in active_pairs:
             w_s = exposure_weights[sid]
             lam = float(rng.gamma(shape=1.2, scale=1.0 / 8.0))
-            daily_counts[(sid, iss)] = {
-                d: int(rng.poisson(lam * w_s)) for d in all_dates
-            }
+            daily_counts[(sid, iss)] = {d: int(rng.poisson(lam * w_s)) for d in all_dates}
 
         # Inject 2 distinct ground-truth incidents per seed:
         # 1) Sudden 2-day burst in express store on day index 11..12 of horizon
@@ -593,8 +594,7 @@ def run_stochastic_statistical_benchmark(
 
         hist_exp = {s.store_id: exposure_weights[s.store_id] * len(hist_dates) for s in stores}
         hist_stats = {
-            pair: (float(sum(daily_counts[pair][d] for d in hist_dates)), hist_exp[pair[0]])
-            for pair in active_pairs
+            pair: (float(sum(daily_counts[pair][d] for d in hist_dates)), hist_exp[pair[0]]) for pair in active_pairs
         }
         priors = estimate_empirical_bayes_priors(hist_stats, stores_by_id)
 
@@ -617,7 +617,9 @@ def run_stochastic_statistical_benchmark(
             posteriors[pair] = post
             h_cnts = [daily_counts[pair][d] for d in horizon_dates]
             h_rates = [expected_daily_rate(post, d, wf) for d in horizon_dates]
-            _, _, cusum_max = compute_poisson_cusum_series(h_cnts, h_rates, shift_multiplier_kappa=kappa, min_mu0=min_mu0)
+            _, _, cusum_max = compute_poisson_cusum_series(
+                h_cnts, h_rates, shift_multiplier_kappa=kappa, min_mu0=min_mu0
+            )
             min_bp, _, _, _ = rolling_window_burst_series(horizon_dates, h_cnts, post, wf, window_sizes)
             det = calibrate_horizon_pvalues_with_details(
                 observed_cusum_max=cusum_max,
@@ -652,12 +654,21 @@ def run_stochastic_statistical_benchmark(
                     post = posteriors[pair]
                     h_cnts = [daily_counts[pair][d] for d in horizon_dates]
                     h_rates = [expected_daily_rate(post, d, wf) for d in horizon_dates]
-                    _, s_series, _ = compute_poisson_cusum_series(h_cnts, h_rates, shift_multiplier_kappa=kappa, min_mu0=min_mu0)
-                    cross_day = next((di for di in range(onset, len(horizon_dates)) if s_series[di] >= 1.5), len(horizon_dates) - 1)
+                    _, s_series, _ = compute_poisson_cusum_series(
+                        h_cnts, h_rates, shift_multiplier_kappa=kappa, min_mu0=min_mu0
+                    )
+                    cross_day = next(
+                        (di for di in range(onset, len(horizon_dates)) if s_series[di] >= 1.5), len(horizon_dates) - 1
+                    )
                     delays_days.append(float(cross_day - onset))
                 else:
                     missed_records.append(
-                        {"seed": trial_i, "pair": list(pair), "type": injected_onsets[pair]["type"], "by_q": round(qv, 5)}
+                        {
+                            "seed": trial_i,
+                            "pair": list(pair),
+                            "type": injected_onsets[pair]["type"],
+                            "by_q": round(qv, 5),
+                        }
                     )
             else:
                 null_total += 1

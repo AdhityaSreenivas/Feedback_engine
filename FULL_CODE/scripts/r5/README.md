@@ -13,4 +13,4 @@ Run from the repository root with the organiser CSVs in `data/`.
 | `make_traceability.py` | Rebuild the requirement traceability table |
 | `seed_demo_users.py` | Create the demo sign-in accounts (one per role, plus the judge) |
 | `exp_judge_demo.py` | Figures for the judge demo |
-| `make_zip.sh`, `rehearse_zip.py` | Build `dist/TEAMID_R5.zip` from a fresh clone; rehearse it offline with the untouched evaluator |
+| `make_zip.sh`, `rehearse_zip.py` | Build `dist/ZE26R13_RT05.zip` from a fresh clone; rehearse it offline with the untouched evaluator |

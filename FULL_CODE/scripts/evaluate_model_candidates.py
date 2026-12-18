@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import sys
 
 from feedback_engine.config import load_configs
 
@@ -74,9 +73,7 @@ def main() -> int:
         readiness = inspect_annotation_readiness(cfg, args.annotations_file)
         payload = {
             "evaluation_status": (
-                "READY_FOR_RT05_EVALUATION"
-                if readiness["has_valid_rt05_labels"]
-                else EVAL_STATUS_NO_LABELS
+                "READY_FOR_RT05_EVALUATION" if readiness["has_valid_rt05_labels"] else EVAL_STATUS_NO_LABELS
             ),
             "readiness": readiness,
         }

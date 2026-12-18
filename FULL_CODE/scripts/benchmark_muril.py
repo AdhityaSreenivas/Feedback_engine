@@ -11,15 +11,15 @@ makes no claim about downstream RT-05 classification accuracy.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import importlib
 import json
-from pathlib import Path
 import platform
 import resource
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -68,7 +68,7 @@ def _collect_environment_metadata(torch_mod: Any, transformers_mod: Any) -> dict
 
     mps_backend = getattr(getattr(torch_mod, "backends", None), "mps", None)
     return {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "python_version": platform.python_version(),
         "platform": platform.platform(),
         "machine": platform.machine(),
@@ -92,25 +92,19 @@ def build_multilingual_benchmark_corpus(n_records: int) -> list[str]:
     if n_records <= 0:
         raise ValueError(f"`n_records` must be positive, got {n_records}.")
 
-    long_eng = (
-        "Customer escalated repeated cold chain failure at express dairy chiller unit 4: "
-        + " ".join(
-            [
-                "milk pouches warm at plus nine degrees celsius, yogurt tubs bloated, ice cream melted inside backroom freezer, "
-                "morning shift staff reported compressor noise twice on WhatsApp without technician dispatch."
-            ]
-            * 6
-        )
+    long_eng = "Customer escalated repeated cold chain failure at express dairy chiller unit 4: " + " ".join(
+        [
+            "milk pouches warm at plus nine degrees celsius, yogurt tubs bloated, ice cream melted inside backroom freezer, "
+            "morning shift staff reported compressor noise twice on WhatsApp without technician dispatch."
+        ]
+        * 6
     )
-    long_code_mixed = (
-        "Billing counter 2 and POS scanner dono hang ho rahe hain subah 8 baje se: "
-        + " ".join(
-            [
-                "UPI QR code generate nahi hota aur card machine baar baar network timeout dikhata hai, "
-                "lambi queue lag gayi hai aur customers bina saaman liye wapas jaa rahe hain."
-            ]
-            * 6
-        )
+    long_code_mixed = "Billing counter 2 and POS scanner dono hang ho rahe hain subah 8 baje se: " + " ".join(
+        [
+            "UPI QR code generate nahi hota aur card machine baar baar network timeout dikhata hai, "
+            "lambi queue lag gayi hai aur customers bina saaman liye wapas jaa rahe hain."
+        ]
+        * 6
     )
 
     templates = [
@@ -151,7 +145,7 @@ def inspect_sequence_lengths(
     truncated_count = int((lengths > max_length).sum())
     at_or_above = int((lengths >= max_length).sum())
     return {
-        "n_texts": int(len(lengths)),
+        "n_texts": len(lengths),
         "configured_max_length": int(max_length),
         "raw_min_tokens": int(lengths.min()),
         "raw_median_tokens": float(np.median(lengths)),
@@ -201,8 +195,8 @@ def benchmark_batch_size(
     return {
         "batch_size": int(batch_size),
         "repeats": int(repeats),
-        "n_batches_total": int(len(batch_durations)),
-        "n_records_per_pass": int(len(texts)),
+        "n_batches_total": len(batch_durations),
+        "n_records_per_pass": len(texts),
         "embedding_dim": int(emb_dim),
         "output_dtype": dtype_str,
         "at_max_length_count_per_pass": int(at_max_seen),
@@ -252,10 +246,7 @@ def run_benchmark(
     warm_out = encoder.encode_with_metadata(warmup_texts, batch_size=min(len(warmup_texts), max(batch_sizes)))
     warmup_seconds = time.perf_counter() - t_warm0
 
-    batch_results = [
-        benchmark_batch_size(encoder, corpus, batch_size=bs, repeats=repeats)
-        for bs in batch_sizes
-    ]
+    batch_results = [benchmark_batch_size(encoder, corpus, batch_size=bs, repeats=repeats) for bs in batch_sizes]
 
     meta = encoder.metadata()
     encoder.unload()
@@ -270,7 +261,7 @@ def run_benchmark(
         "encoder_metadata": meta,
         "load_seconds": round(load_seconds, 4),
         "warmup_seconds": round(warmup_seconds, 4),
-        "warmup_n_records": int(len(warmup_texts)),
+        "warmup_n_records": len(warmup_texts),
         "warmup_embedding_shape": [int(warm_out.n_records), int(warm_out.embedding_dim)],
         "sequence_length_stats": seq_stats,
         "rss_before_load_mb": round(rss_before_load, 2),

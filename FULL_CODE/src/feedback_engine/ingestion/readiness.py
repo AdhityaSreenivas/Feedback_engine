@@ -10,18 +10,19 @@ Design guarantees:
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any
 
 import numpy as np
 import polars as pl
 from polars.exceptions import PolarsError
 from pydantic import ValidationError
 
-from feedback_engine.anomaly.baseline import resolve_exposure_weights_with_provenance
 from feedback_engine.annotation.workflow import validate_not_sentiment_label
+from feedback_engine.anomaly.baseline import resolve_exposure_weights_with_provenance
 from feedback_engine.config import EngineConfig
 from feedback_engine.contracts import RawRecord, SourceChannel, StoreMasterRecord
 from feedback_engine.dedup import deduplicate_exact
@@ -61,7 +62,7 @@ OPTIONAL_STORE_COLUMNS = (
 )
 
 
-def is_synthetic_provenance(provenance_tag: Optional[str]) -> bool:
+def is_synthetic_provenance(provenance_tag: str | None) -> bool:
     """Return True if provenance explicitly marks synthetic/demo data."""
     tag = (provenance_tag or "").strip().upper()
     return tag in SYNTHETIC_PROVENANCE_TAGS or tag.startswith("SYNTHETIC_")
@@ -98,8 +99,8 @@ def validate_provenance_separation(
 def _read_tabular_with_schema(
     path: str | Path,
     *,
-    max_bytes: Optional[int] = DEFAULT_MAX_UPLOAD_BYTES,
-    max_rows: Optional[int] = DEFAULT_MAX_ROWS,
+    max_bytes: int | None = DEFAULT_MAX_UPLOAD_BYTES,
+    max_rows: int | None = DEFAULT_MAX_ROWS,
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     fpath = reject_remote_uri(path)
     if not fpath.exists() or not fpath.is_file():
@@ -123,9 +124,7 @@ def _read_tabular_with_schema(
             lf = pl.scan_parquet(fpath)
             row_cnt = int(lf.select(pl.len()).collect().item())
             if max_rows is not None and row_cnt > max_rows:
-                raise ValueError(
-                    f"Parquet row count ({row_cnt:,}) exceeds allowed limit ({max_rows:,} rows)."
-                )
+                raise ValueError(f"Parquet row count ({row_cnt:,}) exceeds allowed limit ({max_rows:,} rows).")
             df = lf.collect()
         elif suffix in {".jsonl", ".ndjson"}:
             df = pl.read_ndjson(fpath, n_rows=(max_rows + 1) if max_rows is not None else None)
@@ -135,18 +134,16 @@ def _read_tabular_with_schema(
         raise ValueError(f"Unable to parse {suffix} input file cleanly: {type(exc).__name__}") from exc
 
     if max_rows is not None and df.height > max_rows:
-        raise ValueError(
-            f"Input file row count exceeds allowed limit of {max_rows:,} rows."
-        )
+        raise ValueError(f"Input file row count exceeds allowed limit of {max_rows:,} rows.")
     schema = {name: str(dtype) for name, dtype in df.schema.items()}
     return df.to_dicts(), schema
 
 
-def _parse_timestamp_strict(value: Any) -> tuple[Optional[datetime], bool]:
+def _parse_timestamp_strict(value: Any) -> tuple[datetime | None, bool]:
     """Return (parsed_naive_utc_datetime, was_recovered_or_normalized)."""
     if isinstance(value, datetime):
         if value.tzinfo is not None:
-            return value.astimezone(timezone.utc).replace(tzinfo=None), True
+            return value.astimezone(UTC).replace(tzinfo=None), True
         return value, False
     if value is None:
         return None, False
@@ -158,7 +155,7 @@ def _parse_timestamp_strict(value: Any) -> tuple[Optional[datetime], bool]:
         iso_cand = s.replace("Z", "+00:00")
         parsed = datetime.fromisoformat(iso_cand)
         if parsed.tzinfo is not None:
-            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+            parsed = parsed.astimezone(UTC).replace(tzinfo=None)
             recovered = True
         return parsed, recovered
     except ValueError:
@@ -201,7 +198,7 @@ class ValidationFinding:
     row_index: int
     severity: str  # "rejected" | "recoverable" | "warning"
     code: str
-    record_id: Optional[str]
+    record_id: str | None
     field: str
     detail: str
 
@@ -227,11 +224,11 @@ def validate_round2_dataset(
     *,
     feedback_path: str | Path,
     store_master_path: str | Path,
-    cfg: Optional[EngineConfig] = None,
+    cfg: EngineConfig | None = None,
     allow_synthetic: bool = False,
     max_findings_logged: int = 200,
-    column_mapping: Optional[Mapping[str, Mapping[str, str]]] = None,
-    channel_mapping: Optional[Mapping[str, str]] = None,
+    column_mapping: Mapping[str, Mapping[str, str]] | None = None,
+    channel_mapping: Mapping[str, str] | None = None,
 ) -> Round2ValidationResult:
     """Perform comprehensive schema, provenance, and quality validation without dropping source data."""
     store_rows, store_schema = _read_tabular_with_schema(store_master_path)
@@ -253,7 +250,9 @@ def validate_round2_dataset(
     store_findings: list[ValidationFinding] = []
     for src_c, dst_c in sorted(store_aliases_applied.items()):
         store_findings.append(
-            ValidationFinding(-1, "recoverable", "APPLIED_COLUMN_ALIAS", None, dst_c, f"Mapped column {src_c!r} -> {dst_c!r}.")
+            ValidationFinding(
+                -1, "recoverable", "APPLIED_COLUMN_ALIAS", None, dst_c, f"Mapped column {src_c!r} -> {dst_c!r}."
+            )
         )
     valid_stores: list[StoreMasterRecord] = []
     seen_stores: set[str] = set()
@@ -272,7 +271,14 @@ def validate_round2_dataset(
             raw_sid = str(row.get("store_id") or "").strip()
             if raw_sid in seen_stores:
                 store_findings.append(
-                    ValidationFinding(idx, "rejected", "DUPLICATE_STORE_ID", raw_sid or None, "store_id", f"Duplicate store_id {raw_sid!r}")
+                    ValidationFinding(
+                        idx,
+                        "rejected",
+                        "DUPLICATE_STORE_ID",
+                        raw_sid or None,
+                        "store_id",
+                        f"Duplicate store_id {raw_sid!r}",
+                    )
                 )
                 continue
             try:
@@ -281,7 +287,9 @@ def validate_round2_dataset(
                 valid_stores.append(st)
             except (ValidationError, ValueError, TypeError) as exc:
                 store_findings.append(
-                    ValidationFinding(idx, "rejected", "INVALID_STORE_ROW", raw_sid or None, "store_master", str(exc).splitlines()[0])
+                    ValidationFinding(
+                        idx, "rejected", "INVALID_STORE_ROW", raw_sid or None, "store_master", str(exc).splitlines()[0]
+                    )
                 )
 
     exposure_provenance: dict[str, Any] = {}
@@ -325,14 +333,14 @@ def validate_round2_dataset(
     valid_records: list[RawRecord] = []
     seen_rec_ids: set[str] = set()
     valid_store_ids = {s.store_id for s in valid_stores}
-    configured_issues = (
-        {str(x["id"]) for x in cfg.taxonomy.get("issue_types", [])} if cfg is not None else set()
-    )
+    configured_issues = {str(x["id"]) for x in cfg.taxonomy.get("issue_types", [])} if cfg is not None else set()
 
     recoverable_count = len(store_aliases_applied) + len(fb_aliases_applied)
     for src_c, dst_c in sorted(fb_aliases_applied.items()):
         fb_findings.append(
-            ValidationFinding(-1, "recoverable", "APPLIED_COLUMN_ALIAS", None, dst_c, f"Mapped column {src_c!r} -> {dst_c!r}.")
+            ValidationFinding(
+                -1, "recoverable", "APPLIED_COLUMN_ALIAS", None, dst_c, f"Mapped column {src_c!r} -> {dst_c!r}."
+            )
         )
     if store_extra_cols:
         warning_count += 1
@@ -384,7 +392,9 @@ def validate_round2_dataset(
             # 1. Identifier validation (blank whitespace record_id vs absent -> synthesized cleanly)
             if "record_id" in fb_schema and explicit_rid is not None and not str(explicit_rid).strip():
                 fb_findings.append(
-                    ValidationFinding(idx, "rejected", "INVALID_IDENTIFIER", None, "record_id", "record_id is blank whitespace.")
+                    ValidationFinding(
+                        idx, "rejected", "INVALID_IDENTIFIER", None, "record_id", "record_id is blank whitespace."
+                    )
                 )
                 row_rejected = True
             elif not explicit_rid:
@@ -392,13 +402,27 @@ def validate_round2_dataset(
                 rec_label = payload["record_id"]
                 recoverable_count += 1
                 fb_findings.append(
-                    ValidationFinding(idx, "recoverable", "SYNTHESIZED_RECORD_ID", rec_label, "record_id", "Missing record_id deterministically assigned at ingestion.")
+                    ValidationFinding(
+                        idx,
+                        "recoverable",
+                        "SYNTHESIZED_RECORD_ID",
+                        rec_label,
+                        "record_id",
+                        "Missing record_id deterministically assigned at ingestion.",
+                    )
                 )
 
             # 2. Duplicate immutable record_id check
             if not row_rejected and rec_label in seen_rec_ids:
                 fb_findings.append(
-                    ValidationFinding(idx, "rejected", "DUPLICATE_RECORD_ID", rec_label, "record_id", f"Duplicate record_id {rec_label!r}.")
+                    ValidationFinding(
+                        idx,
+                        "rejected",
+                        "DUPLICATE_RECORD_ID",
+                        rec_label,
+                        "record_id",
+                        f"Duplicate record_id {rec_label!r}.",
+                    )
                 )
                 row_rejected = True
 
@@ -406,14 +430,23 @@ def validate_round2_dataset(
             raw_ch = payload.get("source_channel")
             if raw_ch is None or not str(raw_ch).strip():
                 fb_findings.append(
-                    ValidationFinding(idx, "rejected", "MISSING_CHANNEL", rec_label, "source_channel", "Missing source_channel.")
+                    ValidationFinding(
+                        idx, "rejected", "MISSING_CHANNEL", rec_label, "source_channel", "Missing source_channel."
+                    )
                 )
                 row_rejected = True
             else:
                 ch_key = str(raw_ch).strip().lower().replace("-", "_").replace(" ", "_")
                 if ch_key not in effective_channels:
                     fb_findings.append(
-                        ValidationFinding(idx, "rejected", "INVALID_CHANNEL", rec_label, "source_channel", f"Unsupported source_channel: {raw_ch!r}.")
+                        ValidationFinding(
+                            idx,
+                            "rejected",
+                            "INVALID_CHANNEL",
+                            rec_label,
+                            "source_channel",
+                            f"Unsupported source_channel: {raw_ch!r}.",
+                        )
                     )
                     row_rejected = True
                 else:
@@ -421,7 +454,14 @@ def validate_round2_dataset(
                     if str(raw_ch).strip() != coerced_ch.value:
                         recoverable_count += 1
                         fb_findings.append(
-                            ValidationFinding(idx, "recoverable", "COERCED_CHANNEL_ALIAS", rec_label, "source_channel", f"Alias {raw_ch!r} mapped to {coerced_ch.value!r}.")
+                            ValidationFinding(
+                                idx,
+                                "recoverable",
+                                "COERCED_CHANNEL_ALIAS",
+                                rec_label,
+                                "source_channel",
+                                f"Alias {raw_ch!r} mapped to {coerced_ch.value!r}.",
+                            )
                         )
                     payload["source_channel"] = coerced_ch
 
@@ -429,14 +469,28 @@ def validate_round2_dataset(
             parsed_ts, ts_recovered = _parse_timestamp_strict(payload.get("timestamp"))
             if parsed_ts is None:
                 fb_findings.append(
-                    ValidationFinding(idx, "rejected", "INVALID_TIMESTAMP", rec_label, "timestamp", f"Unparseable or missing timestamp: {payload.get('timestamp')!r}.")
+                    ValidationFinding(
+                        idx,
+                        "rejected",
+                        "INVALID_TIMESTAMP",
+                        rec_label,
+                        "timestamp",
+                        f"Unparseable or missing timestamp: {payload.get('timestamp')!r}.",
+                    )
                 )
                 row_rejected = True
             else:
                 if ts_recovered:
                     recoverable_count += 1
                     fb_findings.append(
-                        ValidationFinding(idx, "recoverable", "NORMALIZED_TIMESTAMP_FORMAT", rec_label, "timestamp", "Parsed string timestamp into ISO datetime.")
+                        ValidationFinding(
+                            idx,
+                            "recoverable",
+                            "NORMALIZED_TIMESTAMP_FORMAT",
+                            rec_label,
+                            "timestamp",
+                            "Parsed string timestamp into ISO datetime.",
+                        )
                     )
                 payload["timestamp"] = parsed_ts
 
@@ -449,7 +503,14 @@ def validate_round2_dataset(
                 row_rejected = True
             elif valid_store_ids and sid not in valid_store_ids:
                 fb_findings.append(
-                    ValidationFinding(idx, "rejected", "UNKNOWN_STORE_ID", rec_label, "store_id", f"store_id={sid!r} missing from store_master.")
+                    ValidationFinding(
+                        idx,
+                        "rejected",
+                        "UNKNOWN_STORE_ID",
+                        rec_label,
+                        "store_id",
+                        f"store_id={sid!r} missing from store_master.",
+                    )
                 )
                 row_rejected = True
             payload["store_id"] = sid
@@ -463,7 +524,14 @@ def validate_round2_dataset(
             elif not str(payload["raw_text"]).strip():
                 warning_count += 1
                 fb_findings.append(
-                    ValidationFinding(idx, "warning", "EMPTY_RAW_TEXT", rec_label, "raw_text", "raw_text is empty/whitespace; preserved conservatively.")
+                    ValidationFinding(
+                        idx,
+                        "warning",
+                        "EMPTY_RAW_TEXT",
+                        rec_label,
+                        "raw_text",
+                        "raw_text is empty/whitespace; preserved conservatively.",
+                    )
                 )
 
             # 7. Optional issue category sanity check if pre-labelled column exists
@@ -473,13 +541,22 @@ def validate_round2_dataset(
                     validate_not_sentiment_label(iss, "issue_type")
                 except ValueError as exc:
                     fb_findings.append(
-                        ValidationFinding(idx, "rejected", "SENTIMENT_LABEL_AS_ISSUE", rec_label, "issue_type", str(exc))
+                        ValidationFinding(
+                            idx, "rejected", "SENTIMENT_LABEL_AS_ISSUE", rec_label, "issue_type", str(exc)
+                        )
                     )
                     row_rejected = True
                 else:
                     if configured_issues and iss not in configured_issues:
                         fb_findings.append(
-                            ValidationFinding(idx, "rejected", "UNEXPECTED_TAXONOMY_CATEGORY", rec_label, "issue_type", f"Unexpected category {iss!r} missing from configs/taxonomy.yaml.")
+                            ValidationFinding(
+                                idx,
+                                "rejected",
+                                "UNEXPECTED_TAXONOMY_CATEGORY",
+                                rec_label,
+                                "issue_type",
+                                f"Unexpected category {iss!r} missing from configs/taxonomy.yaml.",
+                            )
                         )
                         row_rejected = True
 
@@ -501,7 +578,9 @@ def validate_round2_dataset(
             except (ValidationError, ValueError, TypeError) as exc:
                 rejected_row_indices.add(idx)
                 fb_findings.append(
-                    ValidationFinding(idx, "rejected", "SCHEMA_VALIDATION_ERROR", rec_label, "raw_record", str(exc).splitlines()[0])
+                    ValidationFinding(
+                        idx, "rejected", "SCHEMA_VALIDATION_ERROR", rec_label, "raw_record", str(exc).splitlines()[0]
+                    )
                 )
                 continue
 
@@ -509,13 +588,11 @@ def validate_round2_dataset(
             valid_records.append(rec)
 
     # Check synthetic / real mixing cleanly
-    provenance_error: Optional[str] = None
+    provenance_error: str | None = None
     provenance_status: dict[str, Any] = {}
     if all_provenances:
         try:
-            provenance_status = validate_provenance_separation(
-                all_provenances, allow_synthetic_only=allow_synthetic
-            )
+            provenance_status = validate_provenance_separation(all_provenances, allow_synthetic_only=allow_synthetic)
         except ValueError as exc:
             provenance_error = str(exc)
 
@@ -535,7 +612,9 @@ def validate_round2_dataset(
         store_region = {s.store_id: s.region for s in valid_stores}
         reg_dist = Counter(store_region.get(r.store_id, "UNMAPPED") for r in valid_records)
         day_dist = Counter(r.timestamp.date().isoformat() for r in valid_records)
-        week_dist = Counter(f"{r.timestamp.isocalendar().year}-W{r.timestamp.isocalendar().week:02d}" for r in valid_records)
+        week_dist = Counter(
+            f"{r.timestamp.isocalendar().year}-W{r.timestamp.isocalendar().week:02d}" for r in valid_records
+        )
         detected_lang_dist = Counter(lang for n in norms for lang in n.detected_languages)
         dedup_dist = Counter(d.dedup_status.value for d in dedups)
 
@@ -548,7 +627,7 @@ def validate_round2_dataset(
                     "type": "HIGH_STORE_CONCENTRATION",
                     "store_id": top_st,
                     "share": round(top_st_n / n_val, 4),
-                    "detail": f"Store {top_st} accounts for {top_st_n}/{n_val} ({top_st_n/n_val:.1%}) records.",
+                    "detail": f"Store {top_st} accounts for {top_st_n}/{n_val} ({top_st_n / n_val:.1%}) records.",
                 }
             )
         top_ch, top_ch_n = ch_dist.most_common(1)[0]
@@ -558,7 +637,7 @@ def validate_round2_dataset(
                     "type": "HIGH_CHANNEL_CONCENTRATION",
                     "channel": top_ch,
                     "share": round(top_ch_n / n_val, 4),
-                    "detail": f"Channel {top_ch} accounts for {top_ch_n}/{n_val} ({top_ch_n/n_val:.1%}) records.",
+                    "detail": f"Channel {top_ch} accounts for {top_ch_n}/{n_val} ({top_ch_n / n_val:.1%}) records.",
                 }
             )
         missing_identity_n = sum(1 for r in valid_records if not r.reporter_id and not r.message_id)
@@ -613,7 +692,11 @@ def validate_round2_dataset(
         for col in sorted(all_checked_cols)
     }
 
-    rejected_count = len(rejected_row_indices) + len([f for f in store_findings if f.severity == "rejected"]) + (1 if fb_missing_req or store_missing_req or provenance_error else 0)
+    rejected_count = (
+        len(rejected_row_indices)
+        + len([f for f in store_findings if f.severity == "rejected"])
+        + (1 if fb_missing_req or store_missing_req or provenance_error else 0)
+    )
     is_ready = (
         len(fb_missing_req) == 0
         and len(store_missing_req) == 0

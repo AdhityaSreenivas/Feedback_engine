@@ -90,7 +90,7 @@ def _week_caption(p: PCtx) -> str:
     return f"Week of {p.week} (Monday to Sunday)"
 
 
-# ------------------------------------------------------------------------------------------------ executive
+# executive
 def render_exec_overview(p: PCtx) -> None:
     st = _st()
     K.header(
@@ -168,7 +168,7 @@ def render_exec_overview(p: PCtx) -> None:
         )
 
 
-# ------------------------------------------------------------------------------------------------ store manager
+# store manager
 def _status_pills(st, key: str, statuses: list[str], counts: dict[str, int]) -> list[str]:
     opts = [f"{s} ({counts.get(s, 0)})" for s in statuses]
     picked = st.pills("Status", opts, selection_mode="multi", key=key) or []
@@ -274,7 +274,7 @@ def _store_action_form(p: PCtx, key: str, code: str, cur_state: dict) -> None:
                 K.state("error", str(exc))
 
 
-# ------------------------------------------------------------------------------------------------ function owner
+# function owner
 def render_work_queue(p: PCtx) -> None:
     st = _st()
     K.header(
@@ -369,7 +369,7 @@ def render_work_queue(p: PCtx) -> None:
                 K.state("error", str(exc))
 
 
-# ------------------------------------------------------------------------------------------------ reroutes
+# reroutes
 def render_reroutes(p: PCtx) -> None:
     st = _st()
     admin = can(p.user, "decide_reroute")
@@ -414,7 +414,7 @@ def render_reroutes(p: PCtx) -> None:
                 st.rerun()
 
 
-# ------------------------------------------------------------------------------------------------ call centre
+# call centre
 def _correct_label_form(p: PCtx, ids: list[str], frame: pd.DataFrame, key: str, queue: str) -> None:
     st = _st()
     with st.form(key, border=False):
@@ -526,7 +526,7 @@ def render_duplicates(p: PCtx) -> None:
                     st.toast("Linked. No record was deleted.")
 
 
-# ------------------------------------------------------------------------------------------------ admin
+# admin
 def render_admin_console(p: PCtx, read_json) -> None:
     st = _st()
     K.header(
@@ -689,7 +689,7 @@ def render_no_permission(p_user: User, page_title: str) -> None:
     )
 
 
-# ------------------------------------------------------------------------------------------------ judge hub
+# judge hub
 JUDGE_TOUR = (
     (
         "Executive (VP Retail)",

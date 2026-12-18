@@ -13,17 +13,17 @@ All datasets are `SYNTHETIC_DEV_ONLY` parametric simulations using independent
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass
-from datetime import date, datetime, timedelta
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import resource
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -47,7 +47,6 @@ from feedback_engine.anomaly import (
 )
 from feedback_engine.config import load_configs
 from feedback_engine.contracts import StoreMasterRecord
-
 
 # Deterministic weekday curve (mean strictly 1.0 over 7 weekdays)
 DEFAULT_WEEKDAY_CURVE: dict[int, float] = {
@@ -307,9 +306,7 @@ def _evaluate_single_dataset(task_args: tuple[ScenarioSpec, int, int, dict[str, 
         for s in stores
     }
     cat_mult = {
-        c: float(rng.gamma(spec.corr_cat_shape, 1.0 / spec.corr_cat_shape))
-        if spec.corr_cat_shape
-        else 1.0
+        c: float(rng.gamma(spec.corr_cat_shape, 1.0 / spec.corr_cat_shape)) if spec.corr_cat_shape else 1.0
         for c in cats
     }
 
@@ -327,7 +324,9 @@ def _evaluate_single_dataset(task_args: tuple[ScenarioSpec, int, int, dict[str, 
 
         # Optionally plant first cluster(s) as correlated 3-category store shocks
         if spec.correlated_cluster_shocks > 0:
-            store_choices = rng.choice(len(stores), size=min(spec.correlated_cluster_shocks, len(stores)), replace=False)
+            store_choices = rng.choice(
+                len(stores), size=min(spec.correlated_cluster_shocks, len(stores)), replace=False
+            )
             for s_idx in store_choices:
                 sid = stores[int(s_idx)].store_id
                 cat_choices = rng.choice(len(cats), size=min(3, len(cats)), replace=False)
@@ -358,7 +357,11 @@ def _evaluate_single_dataset(task_args: tuple[ScenarioSpec, int, int, dict[str, 
     daily_counts: dict[tuple[str, str], dict[date, int]] = {}
     for sid, c in pairs:
         is_cold = sid in cold_ids
-        st_hist_dates = hist_dates[-spec.cold_start_hist_days :] if (is_cold and spec.cold_start_hist_days > 0) else ([] if is_cold else hist_dates)
+        st_hist_dates = (
+            hist_dates[-spec.cold_start_hist_days :]
+            if (is_cold and spec.cold_start_hist_days > 0)
+            else ([] if is_cold else hist_dates)
+        )
         st_hist_set = set(st_hist_dates)
 
         lam = float(rng.gamma(shape=spec.gamma_shape, scale=1.0 / spec.gamma_rate)) * store_mult[sid] * cat_mult[c]
@@ -396,7 +399,11 @@ def _evaluate_single_dataset(task_args: tuple[ScenarioSpec, int, int, dict[str, 
     # Estimate weekday factors strictly from pre-horizon history (excluding guard & horizon)
     wf_records: list[tuple[datetime, float]] = []
     for s in stores:
-        st_hist = hist_dates[-spec.cold_start_hist_days :] if (s.store_id in cold_ids and spec.cold_start_hist_days > 0) else ([] if s.store_id in cold_ids else hist_dates)
+        st_hist = (
+            hist_dates[-spec.cold_start_hist_days :]
+            if (s.store_id in cold_ids and spec.cold_start_hist_days > 0)
+            else ([] if s.store_id in cold_ids else hist_dates)
+        )
         for d in st_hist:
             day_sum = float(sum(daily_counts[(s.store_id, c)].get(d, 0) for c in cats))
             wf_records.append((datetime(d.year, d.month, d.day), day_sum))
@@ -408,7 +415,11 @@ def _evaluate_single_dataset(task_args: tuple[ScenarioSpec, int, int, dict[str, 
 
     hist_exp_by_store: dict[str, float] = {}
     for s in stores:
-        st_hist = hist_dates[-spec.cold_start_hist_days :] if (s.store_id in cold_ids and spec.cold_start_hist_days > 0) else ([] if s.store_id in cold_ids else hist_dates)
+        st_hist = (
+            hist_dates[-spec.cold_start_hist_days :]
+            if (s.store_id in cold_ids and spec.cold_start_hist_days > 0)
+            else ([] if s.store_id in cold_ids else hist_dates)
+        )
         hist_exp_by_store[s.store_id] = sum(ew[s.store_id] * wf_est[d.weekday()] for d in st_hist)
 
     hist_stats = {
@@ -493,7 +504,14 @@ def _evaluate_single_dataset(task_args: tuple[ScenarioSpec, int, int, dict[str, 
         tp = 0
         v_gated = 0
         tp_gated = 0
-        group_counts = {"strong": [0, 0], "weak": [0, 0], "sudden_burst": [0, 0], "gradual_drift": [0, 0], "weak_burst": [0, 0], "weak_drift": [0, 0]}
+        group_counts = {
+            "strong": [0, 0],
+            "weak": [0, 0],
+            "sudden_burst": [0, 0],
+            "gradual_drift": [0, 0],
+            "weak_burst": [0, 0],
+            "weak_drift": [0, 0],
+        }
         for pair, qv, tot_cnt in zip(pairs, q_vals, hor_totals):
             rej = qv <= thr
             rej_g = rej and (tot_cnt >= 2)
@@ -530,7 +548,15 @@ def _evaluate_single_dataset(task_args: tuple[ScenarioSpec, int, int, dict[str, 
         }
 
     # Exact detection delay at primary threshold q <= 0.05
-    delays_by_group: dict[str, list[float]] = {"all": [], "strong": [], "weak": [], "sudden_burst": [], "gradual_drift": [], "weak_burst": [], "weak_drift": []}
+    delays_by_group: dict[str, list[float]] = {
+        "all": [],
+        "strong": [],
+        "weak": [],
+        "sudden_burst": [],
+        "gradual_drift": [],
+        "weak_burst": [],
+        "weak_drift": [],
+    }
     if spec.suite == "mixed" and spec.compute_delay:
         primary_r = max(per_thr["0.05"]["R"], 1)
         by_cutoff_p = min(1.0, (0.05 * primary_r) / (m * h_m))
@@ -589,7 +615,9 @@ def run_scenario(spec: ScenarioSpec, stats_cfg: dict[str, Any], workers: int = 8
     tasks = [(spec, i, child_seeds[i], stats_cfg) for i in range(spec.n_datasets)]
     if workers > 1 and spec.n_datasets > 1:
         with ProcessPoolExecutor(max_workers=workers) as pool:
-            results = list(pool.map(_evaluate_single_dataset, tasks, chunksize=max(1, spec.n_datasets // (workers * 4))))
+            results = list(
+                pool.map(_evaluate_single_dataset, tasks, chunksize=max(1, spec.n_datasets // (workers * 4)))
+            )
     else:
         results = [_evaluate_single_dataset(t) for t in tasks]
 
@@ -637,7 +665,15 @@ def run_scenario(spec: ScenarioSpec, stats_cfg: dict[str, Any], workers: int = 8
             "per_hypothesis_false_alert_rate_ci95": [ph_ci["ci_low"], ph_ci["ci_high"]],
             "precision_pooled": tp_sum / max(tp_sum + fp_sum, 1) if m1 > 0 else None,
             "mean_dataset_ppv_when_R_pos": (
-                float(np.mean([r["per_thr"][thr_key]["TP"] / r["per_thr"][thr_key]["R"] for r in results if r["per_thr"][thr_key]["R"] > 0]))
+                float(
+                    np.mean(
+                        [
+                            r["per_thr"][thr_key]["TP"] / r["per_thr"][thr_key]["R"]
+                            for r in results
+                            if r["per_thr"][thr_key]["R"] > 0
+                        ]
+                    )
+                )
                 if m1 > 0 and any(r["per_thr"][thr_key]["R"] > 0 for r in results)
                 else None
             ),
@@ -750,8 +786,18 @@ def run_marginal_calibration_diagnostics(stats_cfg: dict[str, Any]) -> list[dict
             _, _, cm = compute_poisson_cusum_series(cnts, h_rates, kappa, min_mu0)
             mbp, _, _, _ = rolling_window_burst_series(hor_dates, cnts, post, wf, window_sizes)
             det = calibrate_horizon_pvalues_with_details(
-                cm, mbp, post, hor_dates, wf, window_sizes, kappa, min_mu0,
-                n_simulations=n_mc, seed=seeds[i], n_hypotheses=m_hyp, fdr_alpha=fdr_alpha,
+                cm,
+                mbp,
+                post,
+                hor_dates,
+                wf,
+                window_sizes,
+                kappa,
+                min_mu0,
+                n_simulations=n_mc,
+                seed=seeds[i],
+                n_hypotheses=m_hyp,
+                fdr_alpha=fdr_alpha,
             )
             total_sims += int(det["cusum_sims_used"])
             pc_arr[i] = float(det["p_cusum"])
@@ -796,48 +842,379 @@ def default_scenario_matrix(quick: bool = False) -> list[ScenarioSpec]:
 
     return [
         # --- GLOBAL-NULL EVALUATIONS ---
-        ScenarioSpec("GN-M100-MOD", "global_null", "Global null M=100 moderate rate + weekday + mixed store sizes", 10, 10, gn_reps_main, base_seed=30100),
-        ScenarioSpec("GN-M300-MOD", "global_null", "Global null M=300 moderate rate + weekday + mixed store sizes", 10, 30, gn_reps_main, base_seed=30200),
-        ScenarioSpec("GN-M750-MOD", "global_null", "Global null M=750 moderate rate + weekday + mixed store sizes", 25, 30, gn_reps_main, base_seed=30300),
-        ScenarioSpec("GN-M1200-MOD", "global_null", "Global null M=1200 moderate rate + weekday + mixed store sizes", 40, 30, 300 if quick else 1000, base_seed=30400),
-        ScenarioSpec("GN-M300-SPARSE", "global_null", "Global null M=300 sparse historical baseline Gamma(0.5,40)", 10, 30, gn_reps_main, gamma_shape=0.5, gamma_rate=40.0, base_seed=30500),
-        ScenarioSpec("GN-M100-HIGHRATE", "global_null", "Global null M=100 high-rate baseline Gamma(6,6) (~1.0/day)", 10, 10, gn_reps_stress, gamma_shape=6.0, gamma_rate=6.0, base_seed=30600),
-        ScenarioSpec("GN-M300-OVERDISP-CELL", "global_null", "Global null M=300 heavy between-cell overdispersion Gamma(0.25,1.5)", 10, 30, gn_reps_stress, gamma_shape=0.25, gamma_rate=1.5, base_seed=30700),
-        ScenarioSpec("GN-M300-COLDSTART", "global_null", "Global null M=300 with 20% cold-start stores (2 hist days)", 20, 15, gn_reps_stress, cold_start_fraction=0.20, cold_start_hist_days=2, base_seed=30800),
-        ScenarioSpec("GN-M300-CORR-CELL", "global_null", "Global null M=300 correlated store & category multipliers (GP marginals)", 10, 30, gn_reps_stress, corr_store_shape=3.0, corr_cat_shape=4.0, base_seed=30900),
-        ScenarioSpec("GN-M300-DAILY-OVERDISP-MISSPEC", "global_null", "Model-misspecification stress: intra-day NegBin overdispersion phi=2.0", 10, 30, gn_reps_stress, daily_overdisp_phi=2.0, base_seed=31000),
-
+        ScenarioSpec(
+            "GN-M100-MOD",
+            "global_null",
+            "Global null M=100 moderate rate + weekday + mixed store sizes",
+            10,
+            10,
+            gn_reps_main,
+            base_seed=30100,
+        ),
+        ScenarioSpec(
+            "GN-M300-MOD",
+            "global_null",
+            "Global null M=300 moderate rate + weekday + mixed store sizes",
+            10,
+            30,
+            gn_reps_main,
+            base_seed=30200,
+        ),
+        ScenarioSpec(
+            "GN-M750-MOD",
+            "global_null",
+            "Global null M=750 moderate rate + weekday + mixed store sizes",
+            25,
+            30,
+            gn_reps_main,
+            base_seed=30300,
+        ),
+        ScenarioSpec(
+            "GN-M1200-MOD",
+            "global_null",
+            "Global null M=1200 moderate rate + weekday + mixed store sizes",
+            40,
+            30,
+            300 if quick else 1000,
+            base_seed=30400,
+        ),
+        ScenarioSpec(
+            "GN-M300-SPARSE",
+            "global_null",
+            "Global null M=300 sparse historical baseline Gamma(0.5,40)",
+            10,
+            30,
+            gn_reps_main,
+            gamma_shape=0.5,
+            gamma_rate=40.0,
+            base_seed=30500,
+        ),
+        ScenarioSpec(
+            "GN-M100-HIGHRATE",
+            "global_null",
+            "Global null M=100 high-rate baseline Gamma(6,6) (~1.0/day)",
+            10,
+            10,
+            gn_reps_stress,
+            gamma_shape=6.0,
+            gamma_rate=6.0,
+            base_seed=30600,
+        ),
+        ScenarioSpec(
+            "GN-M300-OVERDISP-CELL",
+            "global_null",
+            "Global null M=300 heavy between-cell overdispersion Gamma(0.25,1.5)",
+            10,
+            30,
+            gn_reps_stress,
+            gamma_shape=0.25,
+            gamma_rate=1.5,
+            base_seed=30700,
+        ),
+        ScenarioSpec(
+            "GN-M300-COLDSTART",
+            "global_null",
+            "Global null M=300 with 20% cold-start stores (2 hist days)",
+            20,
+            15,
+            gn_reps_stress,
+            cold_start_fraction=0.20,
+            cold_start_hist_days=2,
+            base_seed=30800,
+        ),
+        ScenarioSpec(
+            "GN-M300-CORR-CELL",
+            "global_null",
+            "Global null M=300 correlated store & category multipliers (GP marginals)",
+            10,
+            30,
+            gn_reps_stress,
+            corr_store_shape=3.0,
+            corr_cat_shape=4.0,
+            base_seed=30900,
+        ),
+        ScenarioSpec(
+            "GN-M300-DAILY-OVERDISP-MISSPEC",
+            "global_null",
+            "Model-misspecification stress: intra-day NegBin overdispersion phi=2.0",
+            10,
+            30,
+            gn_reps_stress,
+            daily_overdisp_phi=2.0,
+            base_seed=31000,
+        ),
         # --- READINESS BRIDGE (M=40) ---
-        ScenarioSpec("MX-M40-BRIDGE", "mixed", "Readiness bridge M=40 (8x5) with 1 burst + 1 gradual drift evaluated at q<=0.05 vs 0.15", 8, 5, mx_reps_main, hist_days=14, n_strong_burst=1, n_strong_gradual=1, base_seed=40050),
-
+        ScenarioSpec(
+            "MX-M40-BRIDGE",
+            "mixed",
+            "Readiness bridge M=40 (8x5) with 1 burst + 1 gradual drift evaluated at q<=0.05 vs 0.15",
+            8,
+            5,
+            mx_reps_main,
+            hist_days=14,
+            n_strong_burst=1,
+            n_strong_gradual=1,
+            base_seed=40050,
+        ),
         # --- FAMILY SIZE x ALTERNATIVE DENSITY GRID ---
-        ScenarioSpec("MX-M100-SMALL", "mixed", "M=100 small alternative count (k=3: 2 burst, 1 gradual)", 10, 10, mx_reps_main, n_strong_burst=2, n_strong_gradual=1, base_seed=40100),
-        ScenarioSpec("MX-M100-MOD", "mixed", "M=100 moderate alternative proportion (k=10: 5 burst, 5 gradual)", 10, 10, mx_reps_main, n_strong_burst=5, n_strong_gradual=5, base_seed=40150),
-        ScenarioSpec("MX-M100-DENSE", "mixed", "M=100 dense alternative proportion (k=25: 13 burst, 12 gradual)", 10, 10, mx_reps_main, n_strong_burst=13, n_strong_gradual=12, base_seed=40200),
-
-        ScenarioSpec("MX-M300-SMALL", "mixed", "M=300 small alternative count (k=5: 3 burst, 2 gradual)", 10, 30, mx_reps_main, n_strong_burst=3, n_strong_gradual=2, base_seed=40300),
-        ScenarioSpec("MX-M300-MOD", "mixed", "M=300 moderate alternative proportion (k=30: 15 burst, 15 gradual)", 10, 30, mx_reps_main, n_strong_burst=15, n_strong_gradual=15, base_seed=40350),
-        ScenarioSpec("MX-M300-DENSE", "mixed", "M=300 dense alternative proportion (k=60: 30 burst, 30 gradual)", 10, 30, mx_reps_main, n_strong_burst=30, n_strong_gradual=30, base_seed=40400),
-
-        ScenarioSpec("MX-M750-SMALL", "mixed", "M=750 small alternative count (k=10: 5 burst, 5 gradual)", 25, 30, mx_reps_main, n_strong_burst=5, n_strong_gradual=5, base_seed=40500),
-        ScenarioSpec("MX-M750-MOD", "mixed", "M=750 moderate alternative proportion (k=75: 38 burst, 37 gradual)", 25, 30, mx_reps_main, n_strong_burst=38, n_strong_gradual=37, max_delay_samples_per_trial=12, base_seed=40550),
-        ScenarioSpec("MX-M750-DENSE", "mixed", "M=750 dense alternative proportion (k=150: 75 burst, 75 gradual)", 25, 30, mx_reps_large, n_strong_burst=75, n_strong_gradual=75, max_delay_samples_per_trial=12, base_seed=40600),
-
-        ScenarioSpec("MX-M1200-SMALL", "mixed", "M=1200 small alternative count (k=15: 8 burst, 7 gradual)", 40, 30, mx_reps_main, n_strong_burst=8, n_strong_gradual=7, base_seed=40700),
-        ScenarioSpec("MX-M1200-MOD", "mixed", "M=1200 moderate alternative proportion (k=100: 50 burst, 50 gradual)", 40, 30, mx_reps_large, n_strong_burst=50, n_strong_gradual=50, max_delay_samples_per_trial=10, base_seed=40750),
-        ScenarioSpec("MX-M1200-DENSE", "mixed", "M=1200 dense alternative proportion (k=200: 100 burst, 100 gradual)", 40, 30, 20 if quick else 60, n_strong_burst=100, n_strong_gradual=100, max_delay_samples_per_trial=10, base_seed=40800),
-
+        ScenarioSpec(
+            "MX-M100-SMALL",
+            "mixed",
+            "M=100 small alternative count (k=3: 2 burst, 1 gradual)",
+            10,
+            10,
+            mx_reps_main,
+            n_strong_burst=2,
+            n_strong_gradual=1,
+            base_seed=40100,
+        ),
+        ScenarioSpec(
+            "MX-M100-MOD",
+            "mixed",
+            "M=100 moderate alternative proportion (k=10: 5 burst, 5 gradual)",
+            10,
+            10,
+            mx_reps_main,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=40150,
+        ),
+        ScenarioSpec(
+            "MX-M100-DENSE",
+            "mixed",
+            "M=100 dense alternative proportion (k=25: 13 burst, 12 gradual)",
+            10,
+            10,
+            mx_reps_main,
+            n_strong_burst=13,
+            n_strong_gradual=12,
+            base_seed=40200,
+        ),
+        ScenarioSpec(
+            "MX-M300-SMALL",
+            "mixed",
+            "M=300 small alternative count (k=5: 3 burst, 2 gradual)",
+            10,
+            30,
+            mx_reps_main,
+            n_strong_burst=3,
+            n_strong_gradual=2,
+            base_seed=40300,
+        ),
+        ScenarioSpec(
+            "MX-M300-MOD",
+            "mixed",
+            "M=300 moderate alternative proportion (k=30: 15 burst, 15 gradual)",
+            10,
+            30,
+            mx_reps_main,
+            n_strong_burst=15,
+            n_strong_gradual=15,
+            base_seed=40350,
+        ),
+        ScenarioSpec(
+            "MX-M300-DENSE",
+            "mixed",
+            "M=300 dense alternative proportion (k=60: 30 burst, 30 gradual)",
+            10,
+            30,
+            mx_reps_main,
+            n_strong_burst=30,
+            n_strong_gradual=30,
+            base_seed=40400,
+        ),
+        ScenarioSpec(
+            "MX-M750-SMALL",
+            "mixed",
+            "M=750 small alternative count (k=10: 5 burst, 5 gradual)",
+            25,
+            30,
+            mx_reps_main,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=40500,
+        ),
+        ScenarioSpec(
+            "MX-M750-MOD",
+            "mixed",
+            "M=750 moderate alternative proportion (k=75: 38 burst, 37 gradual)",
+            25,
+            30,
+            mx_reps_main,
+            n_strong_burst=38,
+            n_strong_gradual=37,
+            max_delay_samples_per_trial=12,
+            base_seed=40550,
+        ),
+        ScenarioSpec(
+            "MX-M750-DENSE",
+            "mixed",
+            "M=750 dense alternative proportion (k=150: 75 burst, 75 gradual)",
+            25,
+            30,
+            mx_reps_large,
+            n_strong_burst=75,
+            n_strong_gradual=75,
+            max_delay_samples_per_trial=12,
+            base_seed=40600,
+        ),
+        ScenarioSpec(
+            "MX-M1200-SMALL",
+            "mixed",
+            "M=1200 small alternative count (k=15: 8 burst, 7 gradual)",
+            40,
+            30,
+            mx_reps_main,
+            n_strong_burst=8,
+            n_strong_gradual=7,
+            base_seed=40700,
+        ),
+        ScenarioSpec(
+            "MX-M1200-MOD",
+            "mixed",
+            "M=1200 moderate alternative proportion (k=100: 50 burst, 50 gradual)",
+            40,
+            30,
+            mx_reps_large,
+            n_strong_burst=50,
+            n_strong_gradual=50,
+            max_delay_samples_per_trial=10,
+            base_seed=40750,
+        ),
+        ScenarioSpec(
+            "MX-M1200-DENSE",
+            "mixed",
+            "M=1200 dense alternative proportion (k=200: 100 burst, 100 gradual)",
+            40,
+            30,
+            20 if quick else 60,
+            n_strong_burst=100,
+            n_strong_gradual=100,
+            max_delay_samples_per_trial=10,
+            base_seed=40800,
+        ),
         # --- INCIDENT-STRENGTH & SPECIAL MECHANISM REGIMES (M=300) ---
-        ScenarioSpec("MX-M300-STRONG-BURST", "mixed", "M=300 strong sudden bursts only (k=10)", 10, 30, mx_reps_main, n_strong_burst=10, base_seed=40850),
-        ScenarioSpec("MX-M300-STRONG-GRADUAL", "mixed", "M=300 strong gradual drifts only (k=10)", 10, 30, mx_reps_main, n_strong_gradual=10, base_seed=40875),
-        ScenarioSpec("MX-M300-WEAK", "mixed", "M=300 weak near-boundary incidents only (k=10)", 10, 30, mx_reps_main, n_weak_boundary=10, base_seed=40900),
-        ScenarioSpec("MX-M300-STRATIFIED", "mixed", "M=300 mixed-strength portfolio (4 burst + 4 gradual + 4 weak)", 10, 30, mx_reps_main, n_strong_burst=4, n_strong_gradual=4, n_weak_boundary=4, base_seed=41000),
-        ScenarioSpec("MX-M300-SPARSE", "mixed", "M=300 sparse historical baseline Gamma(0.5,40) + k=10 incidents", 10, 30, mx_reps_main, gamma_shape=0.5, gamma_rate=40.0, n_strong_burst=5, n_strong_gradual=5, base_seed=41100),
-        ScenarioSpec("MX-M300-HIGHRATE", "mixed", "M=300 high-rate baseline Gamma(6,6) + k=10 incidents", 10, 30, mx_reps_main, gamma_shape=6.0, gamma_rate=6.0, n_strong_burst=5, n_strong_gradual=5, base_seed=41200),
-        ScenarioSpec("MX-M300-COLDSTART", "mixed", "M=300 with 20% cold-start stores (2 hist days) + incidents inside cold-start", 20, 15, mx_reps_main, cold_start_fraction=0.20, cold_start_hist_days=2, n_strong_burst=5, n_strong_gradual=5, plant_in_cold_start=True, base_seed=41300),
-        ScenarioSpec("MX-M300-OVERDISP-CELL", "mixed", "M=300 heavy between-cell overdispersion Gamma(0.25,1.5) + k=10 incidents", 10, 30, mx_reps_main, gamma_shape=0.25, gamma_rate=1.5, n_strong_burst=5, n_strong_gradual=5, base_seed=41400),
-        ScenarioSpec("MX-M300-CORR-SHOCKS", "mixed", "M=300 correlated background multipliers + correlated 3-cat incident clusters (k=15)", 10, 30, mx_reps_main, corr_store_shape=3.0, corr_cat_shape=4.0, n_strong_burst=8, n_strong_gradual=7, correlated_cluster_shocks=3, base_seed=41500),
-        ScenarioSpec("MX-M300-DAILY-OVERDISP-MISSPEC", "mixed", "Model-misspecification stress: intra-day NegBin phi=2.0 + k=10 incidents", 10, 30, mx_reps_main, daily_overdisp_phi=2.0, n_strong_burst=5, n_strong_gradual=5, base_seed=41600),
+        ScenarioSpec(
+            "MX-M300-STRONG-BURST",
+            "mixed",
+            "M=300 strong sudden bursts only (k=10)",
+            10,
+            30,
+            mx_reps_main,
+            n_strong_burst=10,
+            base_seed=40850,
+        ),
+        ScenarioSpec(
+            "MX-M300-STRONG-GRADUAL",
+            "mixed",
+            "M=300 strong gradual drifts only (k=10)",
+            10,
+            30,
+            mx_reps_main,
+            n_strong_gradual=10,
+            base_seed=40875,
+        ),
+        ScenarioSpec(
+            "MX-M300-WEAK",
+            "mixed",
+            "M=300 weak near-boundary incidents only (k=10)",
+            10,
+            30,
+            mx_reps_main,
+            n_weak_boundary=10,
+            base_seed=40900,
+        ),
+        ScenarioSpec(
+            "MX-M300-STRATIFIED",
+            "mixed",
+            "M=300 mixed-strength portfolio (4 burst + 4 gradual + 4 weak)",
+            10,
+            30,
+            mx_reps_main,
+            n_strong_burst=4,
+            n_strong_gradual=4,
+            n_weak_boundary=4,
+            base_seed=41000,
+        ),
+        ScenarioSpec(
+            "MX-M300-SPARSE",
+            "mixed",
+            "M=300 sparse historical baseline Gamma(0.5,40) + k=10 incidents",
+            10,
+            30,
+            mx_reps_main,
+            gamma_shape=0.5,
+            gamma_rate=40.0,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=41100,
+        ),
+        ScenarioSpec(
+            "MX-M300-HIGHRATE",
+            "mixed",
+            "M=300 high-rate baseline Gamma(6,6) + k=10 incidents",
+            10,
+            30,
+            mx_reps_main,
+            gamma_shape=6.0,
+            gamma_rate=6.0,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=41200,
+        ),
+        ScenarioSpec(
+            "MX-M300-COLDSTART",
+            "mixed",
+            "M=300 with 20% cold-start stores (2 hist days) + incidents inside cold-start",
+            20,
+            15,
+            mx_reps_main,
+            cold_start_fraction=0.20,
+            cold_start_hist_days=2,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            plant_in_cold_start=True,
+            base_seed=41300,
+        ),
+        ScenarioSpec(
+            "MX-M300-OVERDISP-CELL",
+            "mixed",
+            "M=300 heavy between-cell overdispersion Gamma(0.25,1.5) + k=10 incidents",
+            10,
+            30,
+            mx_reps_main,
+            gamma_shape=0.25,
+            gamma_rate=1.5,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=41400,
+        ),
+        ScenarioSpec(
+            "MX-M300-CORR-SHOCKS",
+            "mixed",
+            "M=300 correlated background multipliers + correlated 3-cat incident clusters (k=15)",
+            10,
+            30,
+            mx_reps_main,
+            corr_store_shape=3.0,
+            corr_cat_shape=4.0,
+            n_strong_burst=8,
+            n_strong_gradual=7,
+            correlated_cluster_shocks=3,
+            base_seed=41500,
+        ),
+        ScenarioSpec(
+            "MX-M300-DAILY-OVERDISP-MISSPEC",
+            "mixed",
+            "Model-misspecification stress: intra-day NegBin phi=2.0 + k=10 incidents",
+            10,
+            30,
+            mx_reps_main,
+            daily_overdisp_phi=2.0,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=41600,
+        ),
     ]
 
 
@@ -897,11 +1274,18 @@ def main() -> int:
             res = json.loads(ckpt_path.read_text(encoding="utf-8"))
             print(f"[stat_v2] Loaded checkpoint {spec.scenario_id} ({res['actual_repetitions']} reps)", flush=True)
         else:
-            print(f"[stat_v2] Running {spec.scenario_id}: M={spec.n_stores*spec.n_categories}, B={spec.n_datasets}...", flush=True)
+            print(
+                f"[stat_v2] Running {spec.scenario_id}: M={spec.n_stores * spec.n_categories}, B={spec.n_datasets}...",
+                flush=True,
+            )
             res = run_scenario(spec, cfg.stats, workers=args.workers)
             ckpt_path.write_text(json.dumps(res, indent=2), encoding="utf-8")
             t05 = res["thresholds"]["0.05"]
-            rec_str = f", Recall={t05['recall']:.4f}, Delay={res['detection_delay_at_0_05'].get('all', {}).get('mean_days', 'n/a')}" if res["m1_alternatives"] > 0 else ""
+            rec_str = (
+                f", Recall={t05['recall']:.4f}, Delay={res['detection_delay_at_0_05'].get('all', {}).get('mean_days', 'n/a')}"
+                if res["m1_alternatives"] > 0
+                else ""
+            )
             print(
                 f"  -> {spec.scenario_id}: {res['runtime_seconds']:.2f}s | sims={res['total_mc_draws']:,} | "
                 f"FDR@0.05={t05['empirical_fdr']:.4f} | FWER@0.05={t05['empirical_fwer']:.4f} | "
@@ -921,7 +1305,9 @@ def main() -> int:
     }
     summary_path = out_dir / "statistical_validation_v2_summary.json"
     summary_path.write_text(json.dumps(bundle, indent=2), encoding="utf-8")
-    print(f"[stat_v2] Complete! Summary written to {summary_path} in {bundle['total_runtime_seconds']:.2f}s", flush=True)
+    print(
+        f"[stat_v2] Complete! Summary written to {summary_path} in {bundle['total_runtime_seconds']:.2f}s", flush=True
+    )
     return 0
 
 

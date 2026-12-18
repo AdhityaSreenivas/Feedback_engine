@@ -14,20 +14,20 @@ import csv
 import json
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 import yaml
 from pydantic import ValidationError
 
-from feedback_engine.anomaly import resolve_exposure_weights_with_provenance
 from feedback_engine.annotation import (
     export_records_for_annotation,
     load_and_adjudicate_annotations,
     load_annotation_batch_with_report,
     prepare_evaluation_ready_annotations,
 )
+from feedback_engine.anomaly import resolve_exposure_weights_with_provenance
 from feedback_engine.config import EngineConfig, load_configs
 from feedback_engine.contracts import (
     PredictionOutput,
@@ -36,6 +36,7 @@ from feedback_engine.contracts import (
     SourceChannel,
     StoreMasterRecord,
 )
+from feedback_engine.dedup import deduplicate_exact
 from feedback_engine.evaluation import (
     audit_split_integrity,
     build_leakage_free_splits,
@@ -45,7 +46,6 @@ from feedback_engine.evaluation import (
     run_level1_pipeline,
     run_official_evaluator,
 )
-from feedback_engine.dedup import deduplicate_exact
 from feedback_engine.ingestion.loader import read_tabular_file, validate_raw_records
 from feedback_engine.ingestion.readiness import validate_round2_dataset
 from feedback_engine.models import Level1ClassifierBundle
@@ -81,9 +81,7 @@ def _make_routing_cfg(categories: list[str]) -> dict:
     owners = ["Store Ops", "Supply Chain", "Merchandising", "Digital", "HR"]
     return {
         "owning_functions": owners,
-        "issue_to_owner": {
-            cat: owners[idx % len(owners)] for idx, cat in enumerate(categories)
-        },
+        "issue_to_owner": {cat: owners[idx % len(owners)] for idx, cat in enumerate(categories)},
         "policy_domain_routing": {
             "physical_safety": "Store Ops",
             "allergens": "Store Ops",
@@ -181,7 +179,7 @@ def _build_synthetic_records(
     active_categories: list[str] | None = None,
     records_per_store: int = 6,
 ) -> list[RawRecord]:
-    base_time = datetime(2026, 1, 1, 9, 0, tzinfo=timezone.utc)
+    base_time = datetime(2026, 1, 1, 9, 0, tzinfo=UTC)
     active = active_categories or categories
     channels = list(SourceChannel)
     records: list[RawRecord] = []
@@ -191,7 +189,11 @@ def _build_synthetic_records(
             day_offset = (r_idx * (total_days - 1)) // max(1, records_per_store - 1)
             cat = active[(s_idx + r_idx) % len(active)]
             ch = channels[(s_idx + r_idx) % len(channels)]
-            rating = float(1 + ((s_idx + r_idx) % 5)) if ch in (SourceChannel.ONLINE_REVIEW, SourceChannel.APP_RATING) else None
+            rating = (
+                float(1 + ((s_idx + r_idx) % 5))
+                if ch in (SourceChannel.ONLINE_REVIEW, SourceChannel.APP_RATING)
+                else None
+            )
             records.append(
                 RawRecord(
                     record_id=f"SYN_{seq:05d}",
@@ -448,9 +450,9 @@ def test_loader_infers_late_types_preserves_raw_text_and_validates_schema_varian
                 "ext_id": f"EXT_{idx + 1:04d}",
                 "channel_name": "google_maps_review" if idx % 2 == 0 else "ivr_transcript",
                 "outlet_code": "ST_01" if idx % 2 == 0 else "ST_02",
-                "created_ts": "2026-02-01T10:00:00Z" if idx % 3 == 0 else (
-                    "2026-02-02 14:30:00+05:30" if idx % 3 == 1 else "2026/02/03 08:15:00"
-                ),
+                "created_ts": "2026-02-01T10:00:00Z"
+                if idx % 3 == 0
+                else ("2026-02-02 14:30:00+05:30" if idx % 3 == 1 else "2026/02/03 08:15:00"),
                 "comment_body": f"  Row {idx} raw whitespace & unicode: तार खुला है / மின்சாரம்  ",
                 "stars": "",
                 "extra_organiser_col": "",
@@ -467,11 +469,7 @@ def test_loader_infers_late_types_preserves_raw_text_and_validates_schema_varian
         writer.writerows(rows)
 
     store_path.write_text(
-        (
-            "outlet_code,zone,tx_vol\n"
-            "ST_01,South,12000\n"
-            "ST_02,North,9500\n"
-        ),
+        ("outlet_code,zone,tx_vol\nST_01,South,12000\nST_02,North,9500\n"),
         encoding="utf-8",
     )
 
@@ -553,7 +551,7 @@ def test_leakage_free_splits_exclude_cross_store_bridges_and_isolate_dedup_group
                 record_id=f"BRIDGE_{idx:03d}",
                 source_channel=SourceChannel.ONLINE_REVIEW,
                 store_id=store.store_id,
-                timestamp=datetime(2026, 1, 15, 12, idx, tzinfo=timezone.utc),
+                timestamp=datetime(2026, 1, 15, 12, idx, tzinfo=UTC),
                 raw_text=shared_text,
                 copy_provenance_id=None if idx == 0 else "BRIDGE_000",
                 rating=2.0,
@@ -567,7 +565,7 @@ def test_leakage_free_splits_exclude_cross_store_bridges_and_isolate_dedup_group
                 record_id=f"LOCAL_DUP_{j}",
                 source_channel=SourceChannel.ONLINE_REVIEW,
                 store_id=stores[0].store_id,
-                timestamp=datetime(2026, 1, 20, 10 + j, 0, tzinfo=timezone.utc),
+                timestamp=datetime(2026, 1, 20, 10 + j, 0, tzinfo=UTC),
                 raw_text=same_store_dup_text,
                 rating=3.0,
                 provenance_tag="SYNTHETIC_DEV_ONLY",
@@ -732,7 +730,7 @@ def test_official_evaluator_status_export_and_readonly_execution(tmp_path: Path)
 
     cats = [f"Org_Slot_{idx:02d}" for idx in range(1, 16)]
     cfg = _clone_cfg_with_taxonomy(base_cfg, root_dir=tmp_path, categories=cats)
-    ts = datetime(2026, 2, 1, 9, 0, tzinfo=timezone.utc)
+    ts = datetime(2026, 2, 1, 9, 0, tzinfo=UTC)
     raw_records = [
         RawRecord(
             record_id=f"REC_{idx:03d}",
@@ -811,10 +809,7 @@ def test_official_evaluator_status_export_and_readonly_execution(tmp_path: Path)
     # Tampering with protected inputs during evaluation must raise RuntimeError
     tamper_script = tmp_path / "tamper_evaluate.py"
     tamper_script.write_text(
-        (
-            "import pathlib\n"
-            f"pathlib.Path({str(input_file)!r}).write_text('MUTATED', encoding='utf-8')\n"
-        ),
+        (f"import pathlib\npathlib.Path({str(input_file)!r}).write_text('MUTATED', encoding='utf-8')\n"),
         encoding="utf-8",
     )
     before_hashes = compute_files_sha256([input_file])
@@ -907,9 +902,7 @@ def test_preflight_incomplete_validation_failures_and_full_rehearsal_cutover(
         writer = csv.DictWriter(fh, fieldnames=["shop", "area", "tx_cnt"])
         writer.writeheader()
         for st in stores:
-            writer.writerow(
-                {"shop": st.store_id, "area": st.region, "tx_cnt": str(st.transaction_count)}
-            )
+            writer.writerow({"shop": st.store_id, "area": st.region, "tx_cnt": str(st.transaction_count)})
 
     bundle = _train_dummy_bundle(records, cats, cfg)
     model_path = tmp_path / "model_15c.joblib"

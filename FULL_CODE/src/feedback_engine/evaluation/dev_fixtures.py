@@ -5,8 +5,8 @@ NEVER mix records produced here into real-world or organiser validation metrics.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 import random
+from datetime import datetime, timedelta
 
 from feedback_engine.contracts import RawRecord, SourceChannel, StoreMasterRecord
 
@@ -20,25 +20,72 @@ def build_synthetic_dev_fixture(seed: int = 42) -> tuple[list[StoreMasterRecord]
     """
     rng = random.Random(seed)
     stores = [
-        StoreMasterRecord(store_id="S-01", region="West", store_size=10000.0, store_format="flagship", city_tier="tier_1"),
-        StoreMasterRecord(store_id="S-02", region="West", store_size=6000.0, store_format="supermarket", city_tier="tier_1"),
-        StoreMasterRecord(store_id="S-03", region="West", store_size=1200.0, store_format="express", city_tier="tier_2"),
-        StoreMasterRecord(store_id="S-04", region="West", store_size=1000.0, store_format="express", city_tier="tier_3"),
-        StoreMasterRecord(store_id="S-05", region="South", store_size=8000.0, store_format="flagship", city_tier="tier_1"),
-        StoreMasterRecord(store_id="S-06", region="South", store_size=1500.0, store_format="express", city_tier="tier_2"),
+        StoreMasterRecord(
+            store_id="S-01", region="West", store_size=10000.0, store_format="flagship", city_tier="tier_1"
+        ),
+        StoreMasterRecord(
+            store_id="S-02", region="West", store_size=6000.0, store_format="supermarket", city_tier="tier_1"
+        ),
+        StoreMasterRecord(
+            store_id="S-03", region="West", store_size=1200.0, store_format="express", city_tier="tier_2"
+        ),
+        StoreMasterRecord(
+            store_id="S-04", region="West", store_size=1000.0, store_format="express", city_tier="tier_3"
+        ),
+        StoreMasterRecord(
+            store_id="S-05", region="South", store_size=8000.0, store_format="flagship", city_tier="tier_1"
+        ),
+        StoreMasterRecord(
+            store_id="S-06", region="South", store_size=1500.0, store_format="express", city_tier="tier_2"
+        ),
     ]
 
     templates = [
-        ("Billing_POS_Failure", "MEDIUM", 1, SourceChannel.ONLINE_REVIEW, "UPI scanner failed twice at billing counter 2", 2.0),
+        (
+            "Billing_POS_Failure",
+            "MEDIUM",
+            1,
+            SourceChannel.ONLINE_REVIEW,
+            "UPI scanner failed twice at billing counter 2",
+            2.0,
+        ),
         ("Billing_POS_Failure", "MEDIUM", 1, SourceChannel.APP_RATING, "billing queue took 25 mins, pos hang", 2.0),
         ("Stock_Availability_Mismatch", "MEDIUM", 1, SourceChannel.STAFF_WHATSAPP, "chlr milk oot on shelf B1", None),
-        ("Stock_Availability_Mismatch", "MEDIUM", 1, SourceChannel.CALL_TRANSCRIPT, "Thank you for calling support. Customer: shelf empty for butter.", None),
+        (
+            "Stock_Availability_Mismatch",
+            "MEDIUM",
+            1,
+            SourceChannel.CALL_TRANSCRIPT,
+            "Thank you for calling support. Customer: shelf empty for butter.",
+            None,
+        ),
         ("Cold_Chain_Failure", "MEDIUM", 1, SourceChannel.STAFF_WHATSAPP, "chlr #1 temp slightly warm 6C", None),
         ("Cold_Chain_Failure", "HIGH", 1, SourceChannel.APP_RATING, "ice cream melted inside box", 1.0),
-        ("Pricing_Promotion_Error", "MEDIUM", 1, SourceChannel.ONLINE_REVIEW, "shelf price Rs 120 billed Rs 150 at checkout", 2.0),
+        (
+            "Pricing_Promotion_Error",
+            "MEDIUM",
+            1,
+            SourceChannel.ONLINE_REVIEW,
+            "shelf price Rs 120 billed Rs 150 at checkout",
+            2.0,
+        ),
         ("App_Digital_Ordering", "MEDIUM", 1, SourceChannel.APP_RATING, "app checkout crashing on payment screen", 1.0),
-        ("Delivery_Packaging_Damage", "MEDIUM", 1, SourceChannel.CALL_TRANSCRIPT, "Caller: curd packet leaked inside delivery bag.", None),
-        ("General_Praise_Noise", "LOW", 0, SourceChannel.ONLINE_REVIEW, "good store polite billing overall happy 👍", 5.0),
+        (
+            "Delivery_Packaging_Damage",
+            "MEDIUM",
+            1,
+            SourceChannel.CALL_TRANSCRIPT,
+            "Caller: curd packet leaked inside delivery bag.",
+            None,
+        ),
+        (
+            "General_Praise_Noise",
+            "LOW",
+            0,
+            SourceChannel.ONLINE_REVIEW,
+            "good store polite billing overall happy 👍",
+            5.0,
+        ),
         ("General_Praise_Noise", "LOW", 0, SourceChannel.APP_RATING, "worst experience ever", 1.0),
     ]
 
@@ -85,7 +132,11 @@ def build_synthetic_dev_fixture(seed: int = 42) -> tuple[list[StoreMasterRecord]
     spike_msgs = [
         (SourceChannel.STAFF_WHATSAPP, "frzr #2 garam ho raha h temp +9C", "REP-STAFF-04"),
         (SourceChannel.APP_RATING, "ice cream melted completely inside pack 😡", "REP-CUST-401"),
-        (SourceChannel.CALL_TRANSCRIPT, "Thank you for calling. Caller: doodh packet kharab nikla from S-04.", "REP-CUST-402"),
+        (
+            SourceChannel.CALL_TRANSCRIPT,
+            "Thank you for calling. Caller: doodh packet kharab nikla from S-04.",
+            "REP-CUST-402",
+        ),
         (SourceChannel.ONLINE_REVIEW, "paal keduthu pochu freezer warm at store", "REP-CUST-403"),
     ]
     for offset_h, (ch, txt, rep_id) in enumerate(spike_msgs):

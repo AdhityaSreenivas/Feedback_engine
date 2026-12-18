@@ -18,5 +18,3 @@
 | [ONSITE_PLAYBOOK.md](ONSITE_PLAYBOOK.md) | Config-only changes for on-site tasks |
 | [CUSTOM_DATASET_GUIDE.md](CUSTOM_DATASET_GUIDE.md) | Using the custom dataset lab |
 | [JUDGE_DEMO_EXPERIMENTS.md](JUDGE_DEMO_EXPERIMENTS.md), [JUDGE_UPGRADE_PLAN.md](JUDGE_UPGRADE_PLAN.md) | Judge-demo experiments and plan |
-
-Hosting on Render: [../../deploy/README.md](../../deploy/README.md).

@@ -2,8 +2,8 @@
 > [root README](../README.md). The code is in [`src/feedback_engine/r5/`](src/feedback_engine/r5/README.md),
 > the dashboard entry is `r5_app.py`, the detector command is `detect.py`, tests are in
 > [`tests/r5/`](tests/r5/README.md), documents in [`docs/r5/`](docs/r5/README.md), settings in
-> [`configs/r5/`](configs/r5/README.md), scripts in [`scripts/r5/`](scripts/r5/README.md), saved results in
-> [`experiments/r5/`](experiments/r5/README.md), and hosting in [`deploy/`](deploy/README.md).
+> [`configs/r5/`](configs/r5/README.md), scripts in [`scripts/r5/`](scripts/r5/README.md), and saved results in
+> [`experiments/r5/`](experiments/r5/README.md).
 > A map for AI reviewers is in [AGENTS.md](AGENTS.md).
 >
 > **The rest of this file** describes the earlier **pre-R5** Feedback Engine (Level 1/2 system with synthetic

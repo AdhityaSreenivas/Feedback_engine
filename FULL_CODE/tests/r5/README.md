@@ -10,5 +10,4 @@ Run from `FULL_CODE/`: `../.venv/bin/python -m pytest -q tests/r5`.
 | Product, briefs, review store, credibility | `test_product.py`, `test_review_store.py`, `test_credibility.py`, `test_wider_p1.py`, `test_traceability.py` |
 | On-site config drills, custom dataset lab | `test_onsite_drills.py`, `test_lab_ingest.py`, `test_lab_runs.py` |
 | Sign-in, roles and persona pages | `test_personas_core.py`, `test_personas_pages.py`, `test_app_pages.py` |
-| Hosting: SQLite and PostgreSQL stores, restart, concurrency, private data zip | `test_db_backends.py` (PostgreSQL cases need `R5_TEST_DATABASE_URL` pointing at a throwaway database) |
 | Browser (Playwright, axe accessibility scan) | `e2e/` (needs the `[e2e]` extra and `playwright install chromium`) |

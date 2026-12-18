@@ -14,11 +14,11 @@ from __future__ import annotations
 import argparse
 import copy
 import csv
-from datetime import datetime, timedelta, timezone
 import json
-from pathlib import Path
 import sys
 import tempfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -29,6 +29,7 @@ if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
 import round2_preflight  # noqa: E402
+
 from feedback_engine.config import load_configs  # noqa: E402
 from feedback_engine.contracts import RawRecord, SourceChannel, StoreMasterRecord  # noqa: E402
 from feedback_engine.evaluation import run_level1_pipeline  # noqa: E402
@@ -54,7 +55,14 @@ def run_cutover_rehearsal(base_config_dir: str | Path = "configs") -> dict[str, 
             "schema_status": "MOCK_ORGANISER_REHEARSAL_NOT_OFFICIAL_RT05",
             "taxonomy_version": "mock-rehearsal-28c",
             "severity_levels": ["LOW", "MEDIUM", "HIGH"],
-            "severity_encoding": {"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "1": "LOW", "2": "MEDIUM", "3": "HIGH"},
+            "severity_encoding": {
+                "low": "LOW",
+                "medium": "MEDIUM",
+                "high": "HIGH",
+                "1": "LOW",
+                "2": "MEDIUM",
+                "3": "HIGH",
+            },
             "actionable_labels": {"non_actionable": 0, "actionable": 1},
             "issue_types": [
                 {
@@ -149,7 +157,7 @@ def run_cutover_rehearsal(base_config_dir: str | Path = "configs") -> dict[str, 
                 )
 
         raw_channels = ("google_web_review", "ios_app_feedback", "store_chat_note", "ivr_call_log")
-        base_dt = datetime(2026, 3, 1, 9, 0, tzinfo=timezone.utc)
+        base_dt = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
         fb_rows: list[dict[str, str]] = []
         raw_objs: list[RawRecord] = []
         y_issues: list[str] = []
@@ -201,7 +209,15 @@ def run_cutover_rehearsal(base_config_dir: str | Path = "configs") -> dict[str, 
         with fb_csv.open("w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(
                 fh,
-                fieldnames=["ext_record_id", "org_channel", "outlet_code", "created_utc", "body", "stars", "provenance_tag"],
+                fieldnames=[
+                    "ext_record_id",
+                    "org_channel",
+                    "outlet_code",
+                    "created_utc",
+                    "body",
+                    "stars",
+                    "provenance_tag",
+                ],
             )
             w.writeheader()
             w.writerows(fb_rows)
@@ -244,11 +260,20 @@ def run_cutover_rehearsal(base_config_dir: str | Path = "configs") -> dict[str, 
         # Probe 1: Incomplete routing (drop 1 category from issue_to_owner)
         bad_route_dir = tmp / "bad_route_cfg"
         bad_route_dir.mkdir()
-        for fname in ("taxonomy.yaml", "safety_lexicons.yaml", "exposure.yaml", "model.yaml", "stats.yaml", "eval.yaml"):
+        for fname in (
+            "taxonomy.yaml",
+            "safety_lexicons.yaml",
+            "exposure.yaml",
+            "model.yaml",
+            "stats.yaml",
+            "eval.yaml",
+        ):
             (bad_route_dir / fname).write_text((cfg_dir / fname).read_text(encoding="utf-8"), encoding="utf-8")
         bad_routing = copy.deepcopy(routing_cfg)
         bad_routing["issue_to_owner"].pop(mock_categories[-1])
-        (bad_route_dir / "department_routing.yaml").write_text(yaml.safe_dump(bad_routing, sort_keys=False), encoding="utf-8")
+        (bad_route_dir / "department_routing.yaml").write_text(
+            yaml.safe_dump(bad_routing, sort_keys=False), encoding="utf-8"
+        )
         p_route_rep, p_route_code = round2_preflight.run_preflight(
             manifest_path=Path(base_config_dir).parent / "data" / "round2" / "ROUND2_INTAKE_TEMPLATE.yaml",
             config_dir=bad_route_dir,
@@ -318,7 +343,9 @@ def run_cutover_rehearsal(base_config_dir: str | Path = "configs") -> dict[str, 
             "taxonomy_categories": preflight_rep["taxonomy_and_routing"]["category_count"],
             "valid_routing": preflight_rep["taxonomy_and_routing"]["valid_routing"],
             "model_compatible": preflight_rep["model_compatibility"]["compatible"],
-            "exposure_variable_used": preflight_rep["dataset_validation"]["data_quality"]["exposure_provenance"]["exposure_variable_used"],
+            "exposure_variable_used": preflight_rep["dataset_validation"]["data_quality"]["exposure_provenance"][
+                "exposure_variable_used"
+            ],
             "exposure_is_proxy": preflight_rep["dataset_validation"]["data_quality"]["exposure_provenance"]["is_proxy"],
             "zero_group_leakage": preflight_rep["split_audit"]["group_overlap"]["zero_group_leakage"],
             "zero_store_leakage": preflight_rep["split_audit"]["store_overlap"]["zero_store_leakage"],
@@ -331,9 +358,13 @@ def run_cutover_rehearsal(base_config_dir: str | Path = "configs") -> dict[str, 
             "missing_column_status": res_bad_schema.report["readiness_status"],
             "missing_columns": res_bad_schema.report["schema_validation"]["feedback_missing_required_columns"],
             "unknown_store_and_bad_ts_status": res_bad_rows.report["readiness_status"],
-            "unknown_store_and_bad_ts_codes": sorted({f["code"] for f in res_bad_rows.report["findings_sample"] if f["severity"] == "rejected"}),
+            "unknown_store_and_bad_ts_codes": sorted(
+                {f["code"] for f in res_bad_rows.report["findings_sample"] if f["severity"] == "rejected"}
+            ),
             "mixed_exposure_status": res_mixed_exp.report["readiness_status"],
-            "mixed_exposure_codes": sorted({f["code"] for f in res_mixed_exp.report["findings_sample"] if f["severity"] == "rejected"}),
+            "mixed_exposure_codes": sorted(
+                {f["code"] for f in res_mixed_exp.report["findings_sample"] if f["severity"] == "rejected"}
+            ),
             "mixed_provenance_status": res_mixed_prov.report["readiness_status"],
             "mixed_provenance_error": res_mixed_prov.report["provenance"]["error"],
             "synthetic_blocked_on_real_cutover_status": res_synth_blocked.report["readiness_status"],

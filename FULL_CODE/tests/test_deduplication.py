@@ -1,6 +1,7 @@
 """Test Suites 9 & 10: Identity-aware exact deduplication & identical independent report preservation."""
 
 from datetime import datetime, timedelta
+
 from feedback_engine.contracts import DedupStatus, RawRecord, SourceChannel
 from feedback_engine.dedup import deduplicate_exact
 from feedback_engine.normalisation import normalize_batch

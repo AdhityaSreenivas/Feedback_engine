@@ -356,7 +356,7 @@ def fmt_pct(x: float | None, digits: int = 1) -> str:
     return "n/a" if x is None else f"{100 * float(x):.{digits}f}%"
 
 
-# ---------------------------------------------------------------------------------------------------- charts
+# charts
 def _base(chart: alt.Chart, height: int) -> alt.Chart:
     return (
         chart.properties(height=height)

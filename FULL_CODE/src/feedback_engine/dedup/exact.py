@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import timedelta
+
 from feedback_engine.contracts import (
     DeduplicationResult,
     DedupStatus,
@@ -98,10 +99,7 @@ def deduplicate_exact(
         else:
             # 4. Check same-store, same-channel identical normalized text within window
             bucket_key = (rec.store_id, ch, thash)
-            prior_matches = [
-                p for p in recent_by_text.get(bucket_key, [])
-                if (rec.timestamp - p.timestamp) <= window
-            ]
+            prior_matches = [p for p in recent_by_text.get(bucket_key, []) if (rec.timestamp - p.timestamp) <= window]
 
             matched_same_reporter = None
             has_distinct_identity = False
@@ -112,9 +110,9 @@ def deduplicate_exact(
                         break
                     else:
                         has_distinct_identity = True
-                elif rec.message_id and prior.message_id and rec.message_id != prior.message_id:
-                    has_distinct_identity = True
-                elif rec.source_record_id and prior.source_record_id and rec.source_record_id != prior.source_record_id:
+                elif (rec.message_id and prior.message_id and rec.message_id != prior.message_id) or (
+                    rec.source_record_id and prior.source_record_id and rec.source_record_id != prior.source_record_id
+                ):
                     has_distinct_identity = True
 
             if matched_same_reporter is not None:

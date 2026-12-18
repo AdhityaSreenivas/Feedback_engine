@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from typing import Any, Optional
 import hashlib
+from collections import defaultdict
+from typing import Any
 
 from feedback_engine.contracts import (
     AnomalySignal,
@@ -44,7 +44,7 @@ def build_escalations(
     anomaly_signals: list[AnomalySignal],
     routing_cfg: dict[str, Any],
     stats_cfg: dict[str, Any],
-    baseline_validation: Optional[dict[str, Any]] = None,
+    baseline_validation: dict[str, Any] | None = None,
 ) -> list[EscalationItem]:
     """Combine parallel safety gate, ML predictions, dedup, and anomaly signals into 4-way dispositions."""
     raw_by_id = {r.record_id: r for r in raw_records}
@@ -73,10 +73,8 @@ def build_escalations(
         region = st.region if st is not None else "UNKNOWN"
 
         # Determine owning team strictly from policy_domain_routing config (never ordinary pred_issue)
-        primary_domain, owner, issue_lbl = resolve_policy_domain_route(
-            pol.matched_categories, routing_cfg
-        )
-        eid = "ESC-" + hashlib.sha256(f"POL|{rec.record_id}".encode("utf-8")).hexdigest()[:12]
+        primary_domain, owner, issue_lbl = resolve_policy_domain_route(pol.matched_categories, routing_cfg)
+        eid = "ESC-" + hashlib.sha256(f"POL|{rec.record_id}".encode()).hexdigest()[:12]
 
         escalations.append(
             EscalationItem(
@@ -132,7 +130,11 @@ def build_escalations(
         preds = [pred_by_id[r.record_id] for r in grp_recs]
         actionable_recs = [r for r, p in zip(grp_recs, preds) if p.actionability_prob >= tau_act]
         indep_count = len(actionable_recs)
-        distinct_channels = len({r.source_channel for r in actionable_recs}) if actionable_recs else len({r.source_channel for r in grp_recs})
+        distinct_channels = (
+            len({r.source_channel for r in actionable_recs})
+            if actionable_recs
+            else len({r.source_channel for r in grp_recs})
+        )
 
         mean_cls_conf = sum(p.issue_confidence for p in preds) / len(preds)
         mean_act_conf = sum(p.actionability_prob for p in preds) / len(preds)
@@ -140,12 +142,7 @@ def build_escalations(
         sev_order = {SeverityLevel.HIGH: 2, SeverityLevel.MEDIUM: 1, SeverityLevel.LOW: 0}
         rep_pred_sev = max((p.pred_severity for p in preds), key=lambda s: sev_order[s])
 
-        if (
-            anom is not None
-            and indep_count >= min_indep
-            and mean_act_conf >= tau_act
-            and anom.by_adjusted_q <= med_q
-        ):
+        if anom is not None and indep_count >= min_indep and mean_act_conf >= tau_act and anom.by_adjusted_q <= med_q:
             disposition = Disposition.OPERATIONAL_ESCALATION
             is_high = anom.by_adjusted_q <= high_q
             final_sev = SeverityLevel.HIGH if is_high else SeverityLevel.MEDIUM
@@ -178,9 +175,7 @@ def build_escalations(
                     else "NOT_PROVIDED"
                 ),
                 "baseline_assumptions_valid": (
-                    baseline_validation.get("assumptions_valid")
-                    if baseline_validation is not None
-                    else None
+                    baseline_validation.get("assumptions_valid") if baseline_validation is not None else None
                 ),
             }
         elif any(p.actionability_prob >= 0.50 for p in preds) and issue_type != "General_Praise_Noise":
@@ -207,7 +202,7 @@ def build_escalations(
             stat_ev = {"note": "Low actionability or non-operational chatter"}
 
         owner = route_issue_to_owner(issue_type, routing_cfg)
-        eid = "ESC-" + hashlib.sha256(f"{store_id}|{issue_type}".encode("utf-8")).hexdigest()[:12]
+        eid = "ESC-" + hashlib.sha256(f"{store_id}|{issue_type}".encode()).hexdigest()[:12]
         quotes = [r.raw_text for r in (actionable_recs or grp_recs)[:3]]
 
         escalations.append(

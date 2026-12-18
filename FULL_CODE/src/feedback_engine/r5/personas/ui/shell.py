@@ -105,7 +105,7 @@ def _may_open(user: User, key: str) -> bool:
     return key == HOME or may_open(user, key, set(_existing(user)))
 
 
-# ------------------------------------------------------------------------------------------------ judge view-as
+# judge view-as
 def as_role(judge: User, persona: User) -> User:
     """The judge seen through ``persona``'s role and scope (actions still carry the judge's username)."""
     return User(
@@ -144,7 +144,7 @@ def _view_as_changed(store: PersonaStore, judge: User) -> None:
     _set_view_as(store, judge, st.session_state.get("pe_view_as_pick") or "")
 
 
-# ------------------------------------------------------------------------------------------------ helpers
+# helpers
 def _onboarding(store: PersonaStore, user: User) -> None:
     st = _st()
     if store.is_onboarded(user) or st.session_state.get("_pe_onboard_skip"):
@@ -201,7 +201,7 @@ def _preview_banner(store: PersonaStore, real: User, user: User) -> None:
     )
 
 
-# ------------------------------------------------------------------------------------------------ one page
+# one page
 def render(key: str, pages: dict) -> None:
     """Render page ``key`` for the signed-in user, or the sign-in page, or the no-permission state."""
     st = _st()
@@ -271,7 +271,7 @@ def _go(key: str) -> None:
     _st().session_state["_goto"] = key
 
 
-# ------------------------------------------------------------------------------------------------ sidebar
+# sidebar
 def _nav_group(title: str) -> None:
     _st().markdown(f"<div class='pe-navhead'>{K.esc(title)}</div>", unsafe_allow_html=True)
 
@@ -327,7 +327,7 @@ def _sidebar(store: PersonaStore, ctx, real: User, user: User, pages: dict) -> N
         st.markdown(f"<div class='pe-sidecap'>{K.esc(SYNTHETIC_NOTICE)}</div>", unsafe_allow_html=True)
 
 
-# ------------------------------------------------------------------------------------------------ entry
+# entry
 def main() -> None:
     """Streamlit entry point when ``ENABLE_PERSONAS`` is on."""
     st = _st()

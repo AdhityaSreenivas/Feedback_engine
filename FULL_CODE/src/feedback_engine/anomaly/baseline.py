@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Iterable
+from typing import Any
+
 import numpy as np
 
 from feedback_engine.contracts import (
@@ -111,7 +113,11 @@ def resolve_exposure_weights_with_provenance(
 
     weights = {s.store_id: float(getattr(s, configured_field)) / mean_val for s in stores}
     w_vals = np.asarray(list(weights.values()), dtype=np.float64)
-    is_proxy = bool(exposure_cfg.get("is_proxy", configured_field == "store_size")) if configured_field == "store_size" else bool(exposure_cfg.get("is_proxy", False))
+    is_proxy = (
+        bool(exposure_cfg.get("is_proxy", configured_field == "store_size"))
+        if configured_field == "store_size"
+        else bool(exposure_cfg.get("is_proxy", False))
+    )
     provenance = {
         "exposure_variable_used": configured_field,
         "configured_exposure_field": configured_field,
@@ -219,7 +225,7 @@ def estimate_empirical_bayes_priors(
 
         # Exposure-weighted between-cell rate variance subtracting expected Poisson sampling noise
         s2_w = float(np.sum(((ys - es * mean_r) ** 2) / es))
-        denom = e_tot - float(np.sum(es ** 2)) / e_tot
+        denom = e_tot - float(np.sum(es**2)) / e_tot
         var_between = max(0.0, (s2_w - (len(pairs) - 1) * mean_r) / denom) if denom > 1e-12 else 0.0
 
         # Keep estimated prior effective exposure bounded so finite-sample zero-variance noise
@@ -269,8 +275,7 @@ def prepare_heldout_warmup_counts(
         pred = pred_by_id[rec.record_id]
         is_heldout = rec.store_id in heldout_store_ids
         high_conf = (
-            pred.actionability_prob >= actionability_threshold
-            and pred.issue_confidence >= issue_confidence_threshold
+            pred.actionability_prob >= actionability_threshold and pred.issue_confidence >= issue_confidence_threshold
         )
         if high_conf:
             eligible_events.append((rec, pred))

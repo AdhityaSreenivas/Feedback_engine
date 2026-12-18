@@ -15,7 +15,7 @@ keywords = [
     "anomaly-detection",
     "statistical-monitoring",
     "text-classification",
-    "streamlit>=1.68.0",  # dashboard uses st.pills, st.logo(size=...), width="stretch"; tested on 1.68
+    "early-warning",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -28,6 +28,8 @@ classifiers = [
     "Topic :: Text Processing :: Linguistic",
 ]
 dependencies = [
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
     "polars>=1.0.0",
     "duckdb>=1.0.0",
     "pyarrow>=15.0.0",
@@ -47,6 +49,7 @@ muril = [
 ]
 dashboard = [
     "streamlit>=1.68.0",
+    "altair>=5.0.0",
 ]
 level2 = [
     "transformers>=4.40.0",
@@ -67,7 +70,7 @@ e2e = [
 [project.urls]
 Homepage = "https://github.com/AdhityaSreenivas/Feedback_engine"
 Repository = "https://github.com/AdhityaSreenivas/Feedback_engine"
-Documentation = "https://github.com/AdhityaSreenivas/Feedback_engine/tree/main/docs"
+Documentation = "https://github.com/AdhityaSreenivas/Feedback_engine/tree/main/FULL_CODE/docs/r5"
 Issues = "https://github.com/AdhityaSreenivas/Feedback_engine/issues"
 
 [tool.setuptools.packages.find]

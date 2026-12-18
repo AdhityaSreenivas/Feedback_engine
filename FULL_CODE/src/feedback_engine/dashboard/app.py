@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
 import json
+from datetime import date
 from pathlib import Path
-from typing import Optional
 
 from feedback_engine.dashboard.data_loader import (
     DashboardWorkspace,
@@ -55,7 +54,6 @@ def run_app() -> None:
             "Level 1 CLI outputs and PDF briefs run without Streamlit."
         ) from exc
 
-    from pydantic import ValidationError
     from feedback_engine.dashboard.views import (
         NAV_PAGES,
         inject_control_room_styles,
@@ -88,7 +86,7 @@ def run_app() -> None:
         index=0,
     )
 
-    workspace: Optional[DashboardWorkspace] = None
+    workspace: DashboardWorkspace | None = None
     default_cfg_dir = _resolve_default_path("configs")
 
     if data_mode.startswith("Demo Mode"):

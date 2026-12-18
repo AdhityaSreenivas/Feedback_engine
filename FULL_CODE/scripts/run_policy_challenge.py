@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 TESTS_DIR = str((Path(__file__).resolve().parents[1] / "tests").resolve())
 if TESTS_DIR not in sys.path:
@@ -19,7 +19,9 @@ from scenarios.policy_challenge_v2_suite import evaluate_all_three_suites
 def main() -> int:
     parser = argparse.ArgumentParser(description="Execute SYNTHETIC policy guardrail challenge suites.")
     parser.add_argument("--json-out", default=None)
-    parser.add_argument("--all-suites", action="store_true", help="Output separated v1 frozen 56 + v2 dev + v2 candidate suites.")
+    parser.add_argument(
+        "--all-suites", action="store_true", help="Output separated v1 frozen 56 + v2 dev + v2 candidate suites."
+    )
     args = parser.parse_args()
 
     payload = evaluate_all_three_suites() if args.all_suites else evaluate_policy_challenge_pack()

@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Build the RT-05 submission zip from a fresh git clone. Builds a file only: it uploads nothing.
 #
-#   bash FULL_CODE/scripts/r5/make_zip.sh TEAMID [REF]
+#   bash FULL_CODE/scripts/r5/make_zip.sh ZIPNAME [REF]      e.g.  make_zip.sh ZE26R13_RT05 main
 #
-# TEAMID is the team id the organisers assign (the zip is TEAMID_R5.zip); REF is the branch, tag or commit
+# ZIPNAME is the zip's name without .zip, as the organisers set it (ZE26R13_RT05); REF is the branch, tag or commit
 # to package (default: main). The repository is cloned into a temporary folder, REF is checked out, and only
 # the tracked files under README.md, submission/, FULL_CODE/ and .gitignore are zipped (git archive), so
 # .git/, .github/, data/, .venv/ and every untracked or ignored file stay out. The zip is written to dist/.
 set -euo pipefail
 
-TEAMID="${1:?usage: make_zip.sh TEAMID [REF]}"
+NAME="${1:?usage: make_zip.sh ZIPNAME [REF]}"
 REF="${2:-main}"
-case "$TEAMID" in *[!A-Za-z0-9_-]*) echo "TEAMID may hold only letters, digits, _ and -" >&2; exit 2 ;; esac
+case "$NAME" in *[!A-Za-z0-9_-]*) echo "ZIPNAME may hold only letters, digits, _ and -" >&2; exit 2 ;; esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 OUT_DIR="$ROOT/dist"
-ZIP="$OUT_DIR/${TEAMID}_R5.zip"
+ZIP="$OUT_DIR/${NAME}.zip"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -34,7 +34,7 @@ mkdir -p "$OUT_DIR"
 rm -f "$ZIP"
 git -C "$TMP/clone" archive --format=zip -o "$ZIP" HEAD -- README.md .gitignore submission FULL_CODE
 
-if unzip -Z1 "$ZIP" | grep -Eq '^(\.git/|\.github/|data/|\.venv/)'; then
+if unzip -Z1 "$ZIP" | grep -Eq '(^|/)(\.git/|\.github/|data/|\.venv/|__pycache__/|\.r5_workspace/|\.pytest_cache/|\.ruff_cache/)|\.env$|\.sqlite$|\.pyc$'; then
   echo "unexpected folder in the zip" >&2; exit 1
 fi
 echo "commit:  $COMMIT ($REF)"

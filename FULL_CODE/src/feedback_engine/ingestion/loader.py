@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import timezone
 import hashlib
+from collections.abc import Iterable
+from datetime import UTC
 from pathlib import Path
-from typing import Iterable, Optional
+
 import duckdb
 import polars as pl
 from polars.exceptions import PolarsError
@@ -43,7 +44,7 @@ CHANNEL_ALIASES: dict[str, SourceChannel] = {
 
 def _coerce_channel(
     value: str | SourceChannel,
-    custom_aliases: Optional[dict[str, str]] = None,
+    custom_aliases: dict[str, str] | None = None,
 ) -> SourceChannel:
     if isinstance(value, SourceChannel):
         return value
@@ -72,7 +73,7 @@ def _make_immutable_record_id(row: dict, row_index: int) -> str:
 def validate_raw_records(
     rows: Iterable[dict],
     *,
-    custom_channel_aliases: Optional[dict[str, str]] = None,
+    custom_channel_aliases: dict[str, str] | None = None,
 ) -> list[RawRecord]:
     """Validate incoming dicts into immutable RawRecord models, preserving raw_text byte-for-byte."""
     records: list[RawRecord] = []
@@ -84,9 +85,7 @@ def validate_raw_records(
             payload["record_id"] = _make_immutable_record_id(payload, idx)
         rec = RawRecord.model_validate(payload)
         if rec.timestamp.tzinfo is not None:
-            rec = rec.model_copy(
-                update={"timestamp": rec.timestamp.astimezone(timezone.utc).replace(tzinfo=None)}
-            )
+            rec = rec.model_copy(update={"timestamp": rec.timestamp.astimezone(UTC).replace(tzinfo=None)})
         if rec.record_id in seen_ids:
             raise ValueError(f"Duplicate immutable record_id detected at ingestion: {rec.record_id}")
         seen_ids.add(rec.record_id)
@@ -112,8 +111,8 @@ def validate_store_master(rows: Iterable[dict]) -> list[StoreMasterRecord]:
 def read_tabular_file(
     path: str | Path,
     *,
-    max_bytes: Optional[int] = DEFAULT_MAX_UPLOAD_BYTES,
-    max_rows: Optional[int] = DEFAULT_MAX_ROWS,
+    max_bytes: int | None = DEFAULT_MAX_UPLOAD_BYTES,
+    max_rows: int | None = DEFAULT_MAX_ROWS,
 ) -> list[dict]:
     """Read CSV, Parquet, or NDJSON safely via Polars with byte-size & row-count limits."""
     fpath = reject_remote_uri(path)
@@ -162,7 +161,7 @@ def persist_raw_artifacts(
     records: list[RawRecord],
     stores: list[StoreMasterRecord],
     parquet_dir: str | Path,
-    duckdb_path: Optional[str | Path] = None,
+    duckdb_path: str | Path | None = None,
 ) -> tuple[Path, Path]:
     """Persist validated raw records and store master to Parquet and optionally DuckDB."""
     out_dir = Path(parquet_dir)

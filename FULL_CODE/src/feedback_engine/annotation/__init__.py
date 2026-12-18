@@ -11,8 +11,8 @@ from .guardrail_review import (
 )
 from .workflow import (
     ANNOTATION_COLUMNS,
-    AnnotationRecord,
     IAA_INTERPRETATION_NOTE,
+    AnnotationRecord,
     WeakRuleRegistry,
     export_records_for_annotation,
     load_and_adjudicate_annotations,
@@ -26,10 +26,10 @@ __all__ = [
     "ADJUDICATION_COLUMNS",
     "ADJUDICATOR_KEY_COLUMNS",
     "ANNOTATION_COLUMNS",
-    "AnnotationRecord",
     "IAA_INTERPRETATION_NOTE",
     "POLICY_DOMAINS",
     "TWO_REVIEWER_BLINDED_COLUMNS",
+    "AnnotationRecord",
     "WeakRuleRegistry",
     "evaluate_policy_guardrail_human_adjudication",
     "export_records_for_annotation",

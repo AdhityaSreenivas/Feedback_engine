@@ -143,7 +143,7 @@ class PersonaStore:
             self.audit("no_permission", user, target=target or "/".join(actions))
             raise PermissionError("your role cannot do this")
 
-    # ------------------------------------------------------------------------------------------ migrations
+    # migrations
     def migrate(self) -> list[int]:
         """Apply any migration not yet recorded; return the versions applied now."""
         applied: list[int] = []
@@ -165,7 +165,7 @@ class PersonaStore:
         with closing(self._conn()) as c:
             return pd.read_sql_query("SELECT * FROM schema_migrations ORDER BY version", c)
 
-    # ------------------------------------------------------------------------------------------ audit
+    # audit
     def audit(self, event: str, user: User | None = None, *, username: str = "", target: str = "", **details) -> None:
         """Append one audit event (never updated or deleted)."""
         if event not in AUDIT_EVENTS:
@@ -192,7 +192,7 @@ class PersonaStore:
                 params=(limit,),
             )
 
-    # ------------------------------------------------------------------------------------------ users
+    # users
     def create_user(
         self,
         username: str,
@@ -310,7 +310,7 @@ class PersonaStore:
             r = c.execute("SELECT onboarded_at FROM users WHERE username = ?", (user.username,)).fetchone()
         return bool(r and r[0])
 
-    # ------------------------------------------------------------------------------------------ sign-in
+    # sign-in
     def locked_for(self, username: str) -> float:
         """Seconds left on a lock-out for ``username`` (0 when it may try)."""
         now = self.clock()
@@ -400,7 +400,7 @@ class PersonaStore:
                 (self.clock(), username.strip().lower()),
             )
 
-    # ------------------------------------------------------------------------------------------ work items
+    # work items
     def set_status(
         self, item_key: str, status: str, user: User, *, assignee: str = "", note: str = "", event_target: str = ""
     ) -> None:
@@ -443,7 +443,7 @@ class PersonaStore:
                 params=(item_key,),
             )
 
-    # ------------------------------------------------------------------------------------------ reroutes
+    # reroutes
     def request_reroute(self, feedback_id: str, current: str, proposed: str, reason: str, user: User) -> int:
         self._require(user, "request_reroute", target=feedback_id)
         if not reason.strip():
