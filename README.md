@@ -21,6 +21,37 @@ Team ZE26R13's submission for **ZENITH'26 RT-05 (R5): Voice of Store**.
 | **Use** | Dashboard with role-based sign-in: Executive, Regional Manager, Store Manager, Function Owner, Call-Centre Supervisor, Admin, plus one judge account that sees everything |
 | **Results** | Classification 0.942 on locked weeks (estimated; organiser baseline 0.581 on the same rows) · public `evaluate.py` primary 0.800 (verified, in-sample) · public incident flagged one week before the naive rule (verified) · hidden-split score unknown |
 
+### For evaluators: verify in 5 minutes
+
+With the organiser CSVs in `data/` and the install below, one command re-checks every graded claim and prints
+PASS or FAIL per line (about 75 seconds on the development Mac; it writes nothing to the repository):
+
+```bash
+.venv/bin/python FULL_CODE/scripts/r5/verify_all.py --data data
+```
+
+Expected output (run on 2026-12-19):
+
+```
+PASS  predictions: 39769 rows for 39769 feedback records
+PASS  submission files: schemas valid; 66 flags; detector_cmd.txt runs FULL_CODE/detect.py
+PASS  evidence rule: 66 of 66 flags pass checks a-d
+PASS  flag cap: at most 3 flags a week (limit 3)
+PASS  organiser evaluate.py (public labels, in-sample): PRIMARY SCORE (0..1, higher is better): 0.8000
+PASS  locked fold reproduced: classification 0.9422 (saved 0.9422)
+PASS  detector command reproduces flags: weeks 2026-04-06, 2026-06-29, 2026-09-21 match the submitted file
+PASS  Sunday cut-off: week 2026-06-29: 500 records after Sunday added, flags unchanged
+```
+
+The evaluator line is **in-sample** (the model learned from those labels). The out-of-sample figure is the locked
+fold; the hidden-split score is unknown. Full tests: `cd FULL_CODE && ../.venv/bin/python -m pytest -q`.
+
+**Known limitations (also in section 10).** Exact critical-severity recall is 3 of 8 on the locked fold;
+the hidden-split score and precision are unknown; there is no runtime language tagger; seasonality is handled
+only through footfall and each store's history; two display-side items from an independent review (replay-page
+causality, source of per-language tags) were not changed before the deadline. The detector's mean incident score
+on fresh synthetic seed sets ranges 0.37 to 0.51 (naive rule 0.333).
+
 ### Try it in two minutes
 
 ```bash
