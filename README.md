@@ -131,7 +131,7 @@ and the demo.
 | Submission validators | Check predictions, flags and the detector command exactly as the evaluator does, plus stricter checks | **Built** (`r5/submission.py`) |
 | Classifier | TF-IDF features; issue ensemble (LR + calibrated SVM + Complement NB); severity model + taxonomy floors; actionable rules + specificity model | **Built** (`r5/features.py`, `heads.py`; [model card](FULL_CODE/docs/r5/MODEL_CARD.md)) |
 | Weekly detector | Footfall-adjusted expected counts shrunk to each store's history, a ramp term, soft chain-wide context, evidence gating, a minimum score, at most 3 flags a week | **Built** (`r5/detector/`, `FULL_CODE/detect.py`) |
-| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and an 8-page Streamlit dashboard; P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
+| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and a Streamlit dashboard (16 analysis pages, plus 10 role pages when sign-in is on); P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
 | Incident association | Links records that look like the same incident (exact repeat, probable cross-channel copy, possible same incident) into cards; never removes a row | **Built** (`r5/product/association.py`) |
 | Packaging | Builds `ZE26R13_RT05.zip` from a fresh clone and rehearses it offline with the untouched evaluator | **Built** (`FULL_CODE/scripts/r5/make_zip.sh`, `rehearse_zip.py`) |
 
