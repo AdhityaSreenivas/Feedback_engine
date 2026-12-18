@@ -310,7 +310,7 @@ out, `/login` alias, mismatch note, render the new page). Not touched: `auth.py`
 - Loading: while the app runs after "Sign in", the button is disabled and reads "Signing in".
 - Caps Lock: a small in-page listener shows "Caps Lock is on" under the password while focus is in it.
 - Mismatch: the note "You chose X; user is a Y account, so this is the Y view." appears once on the landing page.
-- Forgot password: no reset exists; the page says so ("Password reset is not available in this demo; an admin can create a new account"). Known gap.
+- Forgot password: no reset exists; the page says so ("No password reset here: an admin can create a new account"). Known gap.
 
 ### Follow-up: Home first, and the animation on the sign-in page (owner request, 2026-12-18)
 
