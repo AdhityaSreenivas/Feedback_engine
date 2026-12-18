@@ -233,6 +233,12 @@ def render(key: str, pages: dict) -> None:
     if week not in ctx.weeks:
         week = ctx.weeks[-1]
     cfg = persona_settings()
+    if not store.owners:  # what the store checks a function owner's writes against (taxonomy and predictions)
+        t = ctx.bundle.taxonomy
+        store.set_scope_data(
+            dict(zip(t["issue_type_id"], t["owner_function"], strict=False)),
+            dict(zip(ctx.predictions["feedback_id"], ctx.predictions["issue_type_id"], strict=False)),
+        )
     page_user = _page_user(store, user, key)
     scoped = scoped_context(ctx, page_user, cfg)
     try:

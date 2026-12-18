@@ -203,3 +203,10 @@ def test_association_states_on_a_toy_example():
     assert ("A", "B", PROBABLE) in links
     assert not any(s == POSSIBLE and "D" in (x, y) for x, y, s in links)
     assert UNRESOLVED not in st.values()
+
+
+def test_brief_states_the_sunday_cutoff_and_every_quote_falls_inside_it(view):
+    assert view.week_end == (pd.Timestamp(view.week_start) + pd.Timedelta(days=6)).strftime("%Y-%m-%d")
+    assert view.coverage.startswith(f"Data through {view.week_end}")
+    dates = [q.date[:10] for rv in view.regions.values() for issue in rv.top_issues for q in issue.quotes]
+    assert dates and all(view.week_start <= d <= view.week_end for d in dates)

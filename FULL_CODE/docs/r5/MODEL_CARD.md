@@ -103,7 +103,7 @@ The combination was kept because it beat the best single winner on both folds.
 |---|---|---|---|---|---|
 | Dev A | 321 | 95.6% | 80 | 96.3% | 86.5% |
 | Dev B | 292 | 94.9% | 72 | 93.1% | 85.4% |
-| Locked | 274 | 97.5% | 70 | 98.6% | 89.0% |
+| Locked | 274 | 97.45% (267) | 70 | 98.57% (69) | 89.0% |
 
 **Severity recall (exact level):** high 0.857 / 0.856 / 0.868; **critical 3 of 5 / 3 of 6 / 3 of 8**
 (dev A / dev B / locked). Critical is the weakest output: there are only 41 critical labels in total.
@@ -113,7 +113,7 @@ were predicted critical. This is why the product routes every high-floor type to
 the critical label alone.
 
 **Weakest issue classes** (per-class F1 under 0.8 in at least one fold): IT08 slip/trip hazards,
-IT07, IT06, IT22, IT02, IT11. Typical confusions: IT22 → IT14, IT08 → IT11, IT04 → IT03.
+IT07, IT06, IT22, IT02, IT11. Top confusions on the locked fold (true → predicted, count): IT08 → IT11 (4); IT06 → IT10, IT09 → IT14, IT15 → IT16 and IT27 → IT30 (2 each).
 Per-class F1 and the top confusions for each fold are in the JSON files.
 
 ## 6. Risks and mitigations

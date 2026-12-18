@@ -129,6 +129,16 @@ class WeekView:
     association: Association | None = None
     precision_statement: str = ""
 
+    @property
+    def week_end(self) -> str:
+        """The Sunday of the week: the last day whose feedback the view uses."""
+        return (pd.Timestamp(self.week_start) + pd.Timedelta(days=6)).strftime("%Y-%m-%d")
+
+    @property
+    def coverage(self) -> str:
+        """The data window in words, for the PDF and the screen."""
+        return f"Data through {self.week_end} (week {self.week_start} to {self.week_end})"
+
 
 def trend_of(rate: float, rate_prev: float, cfg: ProductConfig) -> str:
     """Trend label of a rate against last week: up / down beyond the configured change, new if last week was 0."""
