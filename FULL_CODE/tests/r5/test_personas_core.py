@@ -38,6 +38,7 @@ def store(tmp_path, clock):
     return PersonaStore(tmp_path / "personas.sqlite", CFG, clock=clock)
 
 
+K1 = "2026-01-05|S1|IT08"  # a work item key: week|store|issue type
 ADMIN = User("admin.analyst", "Admin / Data Analyst", roles.ADMIN)
 
 
@@ -133,15 +134,15 @@ def test_user_validation(store):
 # ------------------------------------------------------------------------------------------------ actions
 def test_work_items_use_designations_and_are_audited(store):
     sm = User("sm.x", "Store Manager", roles.STORE_MANAGER, store_id="S1")
-    store.set_status("k1", "acknowledged", sm)
-    store.set_status("k1", "in progress", sm, assignee="Floor Manager")
-    store.set_status("k1", "resolved", sm, note="Mopped and signage placed")
-    assert store.work_state(["k1"])["k1"]["status"] == "resolved"
-    assert store.work_history("k1")["status"].tolist() == ["acknowledged", "in progress", "resolved"]
+    store.set_status(K1, "acknowledged", sm)
+    store.set_status(K1, "in progress", sm, assignee="Floor Manager")
+    store.set_status(K1, "resolved", sm, note="Mopped and signage placed")
+    assert store.work_state([K1])[K1]["status"] == "resolved"
+    assert store.work_history(K1)["status"].tolist() == ["acknowledged", "in progress", "resolved"]
     with pytest.raises(ValueError, match="designation"):
-        store.set_status("k1", "in progress", sm, assignee="Priya Sharma")
+        store.set_status(K1, "in progress", sm, assignee="Priya Sharma")
     with pytest.raises(ValueError):
-        store.set_status("k1", "closed forever", sm)
+        store.set_status(K1, "closed forever", sm)
     log = store.audit_log()
     assert (log["event"] == "status_change").sum() == 3
 
@@ -278,7 +279,8 @@ STORES = pd.DataFrame(
 )
 
 
-def test_demo_accounts_cover_every_role_and_use_designations(store):
+def test_demo_accounts_cover_every_role_and_use_designations(store, monkeypatch):
+    monkeypatch.setenv("ENABLE_DEMO_LOGIN", "1")
     specs = seed.demo_specs(STORES)
     assert {s.role for s in specs} == set(roles.ALL_ROLES)
     assert {s.function for s in specs if s.role == roles.FUNCTION_OWNER} == set(roles.FUNCTIONS)
@@ -293,6 +295,7 @@ def test_demo_accounts_cover_every_role_and_use_designations(store):
 
 def test_demo_accounts_without_a_password_only_work_by_one_click(tmp_path, monkeypatch):
     monkeypatch.delenv("R5_DEMO_PASSWORD", raising=False)
+    monkeypatch.setenv("ENABLE_DEMO_LOGIN", "1")
     st = PersonaStore(tmp_path / "p.sqlite", CFG)
     seed.ensure_demo_users(st, STORES)
     assert st.sign_in("vp.retail", "").user is None
@@ -360,3 +363,49 @@ def test_view_as_is_an_audit_event(store):
     store.audit("view_as", judge, target="sm.s1")
     log = store.audit_log()
     assert ((log["event"] == "view_as") & (log["target"] == "sm.s1") & (log["role"] == roles.JUDGE)).any()
+
+
+def test_actions_are_refused_on_the_server_outside_the_role_or_scope(store, monkeypatch):
+    sm = User("sm.x", "Store Manager", roles.STORE_MANAGER, store_id="S1")
+    fo = User("fo.hr", "Function Owner, HR", roles.FUNCTION_OWNER, function="HR")
+    vp = User("vp.retail", "VP Retail", roles.EXECUTIVE)
+    with pytest.raises(PermissionError):
+        store.set_status("2026-01-05|S2|IT08", "acknowledged", sm)  # another store's item
+    with pytest.raises(PermissionError):
+        store.set_status(K1, "acknowledged", vp)  # executives read only
+    with pytest.raises(ValueError):
+        store.set_status(K1, "resolved", sm)  # a store manager resolves with a note
+    with pytest.raises(PermissionError):
+        store.request_reroute("R1", "IT26", "IT27", "wrong tag", sm)
+    rid = store.request_reroute("R1", "IT26", "IT27", "wrong tag", fo)
+    with pytest.raises(PermissionError):
+        store.decide_reroute(rid, "approved", fo)  # only admins decide
+    with pytest.raises(PermissionError):
+        store.create_user("x.y", PW, designation="x", role=roles.ADMIN, by=fo)
+    with pytest.raises(PermissionError):
+        store.change_role("fo.hr", roles.ADMIN, by=fo)
+    with pytest.raises(ValueError):
+        store.create_user("j.x", PW, designation="x", role=roles.JUDGE)  # judge only as a demo account
+    monkeypatch.setenv("ENABLE_DEMO_LOGIN", "0")
+    store.create_user("vp.demo", PW, designation="VP Retail", role=roles.EXECUTIVE, is_demo=True)
+    assert store.sign_in_demo("vp.demo").user is None  # one-click is refused on the server when it is off
+    assert (store.audit_log()["event"] == "no_permission").sum() >= 6
+
+
+def test_simultaneous_writers_lose_nothing(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "p.sqlite"
+    PersonaStore(path, CFG)
+
+    def work(i: int) -> None:
+        st = PersonaStore(path, CFG)  # each "browser session" opens its own connection
+        sm = User(f"sm.{i}", "Store Manager", roles.STORE_MANAGER, store_id="S1")
+        for n in range(25):
+            st.set_status(K1, "acknowledged" if n % 2 else "in progress", sm, note=f"{i}-{n}")
+
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(work, range(8)))
+    st = PersonaStore(path, CFG)
+    assert len(st.work_history(K1)) == 200
+    assert (st.audit_log(limit=1000)["event"] == "status_change").sum() == 200

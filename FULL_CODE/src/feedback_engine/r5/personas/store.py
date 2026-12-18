@@ -18,8 +18,8 @@ import pandas as pd
 
 from ..lab.workspace import workspace_root
 from . import auth
-from .config import PersonaConfig, persona_settings
-from .roles import User, validate_scope
+from .config import PersonaConfig, demo_login_enabled, persona_settings
+from .roles import JUDGE, STORE_MANAGER, User, can, validate_scope
 
 # (version, description, SQL). Append new migrations; never edit or remove a published one.
 MIGRATIONS: list[tuple[int, str, str]] = [
@@ -129,9 +129,19 @@ class PersonaStore:
         self.migrate()
 
     def _conn(self) -> sqlite3.Connection:
-        c = sqlite3.connect(self.path)
+        # Several browser sessions write at once: wait for a lock instead of failing, and let readers run
+        # beside a writer (WAL).
+        c = sqlite3.connect(self.path, timeout=15)
         c.row_factory = sqlite3.Row
+        c.execute("PRAGMA busy_timeout = 15000")
+        c.execute("PRAGMA journal_mode = WAL")
         return c
+
+    def _require(self, user: User | None, *actions: str, target: str = "") -> None:
+        """Server-side action check (the pages also hide what a role cannot do): refuse and log otherwise."""
+        if user is None or not any(can(user, a) for a in actions):
+            self.audit("no_permission", user, target=target or "/".join(actions))
+            raise PermissionError("your role cannot do this")
 
     # ------------------------------------------------------------------------------------------ migrations
     def migrate(self) -> list[int]:
@@ -201,9 +211,13 @@ class PersonaStore:
             raise ValueError("username: letters, digits, dots, dashes and underscores only")
         if len(password) < self.cfg.min_password_chars:
             raise ValueError(f"password: at least {self.cfg.min_password_chars} characters")
+        if by is not None:  # an admin on the Users page; the seed script passes no actor
+            self._require(by, "manage_users", target=username)
         problem = validate_scope(role, region, store_id, function)
         if problem:
             raise ValueError(problem)
+        if role == JUDGE and not is_demo:
+            raise ValueError("the judge role exists only as a demo account")
         h, s = auth.hash_password(password)
         now = _now()
         with closing(self._conn()) as c, c:
@@ -252,6 +266,9 @@ class PersonaStore:
     def change_role(
         self, username: str, role: str, *, region: str = "", store_id: str = "", function: str = "", by: User
     ) -> None:
+        self._require(by, "manage_users", target=username)
+        if role == JUDGE:
+            raise ValueError("the judge role exists only as a demo account")
         problem = validate_scope(role, region, store_id, function)
         if problem:
             raise ValueError(problem)
@@ -271,6 +288,7 @@ class PersonaStore:
         self.end_sessions(before.username)
 
     def set_active(self, username: str, active: bool, *, by: User) -> None:
+        self._require(by, "manage_users", target=username)
         if by.username == username.strip().lower() and not active:
             raise ValueError("you cannot deactivate your own account")
         with closing(self._conn()) as c, c:
@@ -325,7 +343,10 @@ class PersonaStore:
         return SignInResult(user, self._start_session(user, "login"))
 
     def sign_in_demo(self, username: str) -> SignInResult:
-        """One-click sign-in for a seeded demo account (the caller checks ``ENABLE_DEMO_LOGIN``)."""
+        """One-click sign-in for a seeded demo account, only while ``ENABLE_DEMO_LOGIN`` is on."""
+        if not demo_login_enabled():
+            self.audit("login_failed", username=username.strip().lower(), reason="demo sign-in is off")
+            return SignInResult(None, reason="Demo sign-in is switched off.")
         user = self.get_user(username)
         if user is None or not user.is_demo:
             return SignInResult(None, reason="That demo account is not available.")
@@ -383,8 +404,14 @@ class PersonaStore:
     def set_status(
         self, item_key: str, status: str, user: User, *, assignee: str = "", note: str = "", event_target: str = ""
     ) -> None:
+        self._require(user, "acknowledge", "assign", "resolve", "change_status", target=item_key)
+        if user.role == STORE_MANAGER and item_key.split("|")[1:2] != [user.store_id]:
+            self.audit("no_permission", user, target=item_key)
+            raise PermissionError("this item is not in your store")
         if status not in self.cfg.work_statuses:
             raise ValueError(f"status must be one of {self.cfg.work_statuses}")
+        if user.role == STORE_MANAGER and status == "resolved" and not note.strip():
+            raise ValueError("resolving needs a note")
         if assignee and assignee not in self.cfg.store_designations:
             raise ValueError("assign to a designation from the list")
         prev = self.work_state([item_key]).get(item_key, {})
@@ -418,6 +445,7 @@ class PersonaStore:
 
     # ------------------------------------------------------------------------------------------ reroutes
     def request_reroute(self, feedback_id: str, current: str, proposed: str, reason: str, user: User) -> int:
+        self._require(user, "request_reroute", target=feedback_id)
         if not reason.strip():
             raise ValueError("give a reason for the reroute")
         if proposed == current:
@@ -442,6 +470,7 @@ class PersonaStore:
             return pd.read_sql_query(q + " ORDER BY id DESC", c, params=params)
 
     def decide_reroute(self, request_id: int, decision: str, user: User, note: str = "") -> dict:
+        self._require(user, "decide_reroute", target=str(request_id))
         if decision not in ("approved", "rejected"):
             raise ValueError("decision must be approved or rejected")
         with closing(self._conn()) as c, c:
