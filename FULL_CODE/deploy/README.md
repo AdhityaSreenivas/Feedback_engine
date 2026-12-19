@@ -45,6 +45,7 @@ Target: `https://feedbackengine.perfectionists.me`, Render region Singapore, fre
 | `PYTHON_VERSION` | `3.11.11` | no | set by the Blueprint |
 | `ENABLE_PERSONAS` | `1` | no | sign-in required; nothing is shown before sign-in |
 | `ENABLE_DEMO_LOGIN` | `1` | no | one-click demo accounts on the sign-in page (your choice: "demo on"). Set `0` to turn them off |
+| `DEMO_READONLY` | `1` | no | demo accounts see everything their role sees but cannot save, assign, reroute, review or manage users (buttons greyed out, server refuses). Set `0` to let visitors try changes |
 | `DATABASE_URL` | from the Render database | yes | filled in by the Blueprint; never printed (only `user:***@host`) |
 | `R5_DATA_URL` | https link to `r5data.zip` | yes | see section 5 |
 | `R5_DATA_SHA256` | `65c8135f148f861f6f193ebf675bc63235f8a51d563557d4e0dda63e07da31ee` | no | SHA-256 of the zip built on 2026-12-19; a different zip is refused |
@@ -55,7 +56,8 @@ Target: `https://feedbackengine.perfectionists.me`, Render region Singapore, fre
 | `R5_DB_POOL_MAX` | `10` (default) | no | optional: database connections per process |
 
 **With demo sign-in on, anyone who opens the site can sign in as any role, including Admin and the judge,
-and see the organiser data and change shared statuses and users.** Confirm the organisers allow their data on a
+and see the organiser data.** With `DEMO_READONLY=1` (set by the Blueprint) they cannot change anything; with
+`0` they could also change shared statuses and users. Confirm the organisers allow their data on a
 public site. To restrict it later, set `ENABLE_DEMO_LOGIN=0` and give people real accounts from the Users page.
 
 ## 5. The private data file (free)
@@ -75,7 +77,7 @@ the file.)
 ## 6. What you do in Render and at your registrar
 
 1. Render dashboard: **New > Blueprint**, connect GitHub repository `AdhityaSreenivas/Feedback_engine`, branch
-   `main`, **Blueprint Path** `FULL_CODE/deploy/render.yaml`. Render lists a free web service
+   `deploy/render-prep` (main stays as submitted), **Blueprint Path** `FULL_CODE/deploy/render.yaml`. Render lists a free web service
    `feedback-engine` and a free PostgreSQL `feedback-engine-db`, both in Singapore.
 2. When it asks for the `sync: false` values, enter `R5_DATA_URL`, `R5_DATA_SHA256`,
    `R5_DATA_AUTH_HEADER` and `R5_DEMO_PASSWORD` (or leave the last empty). Click **Apply**.
@@ -98,14 +100,14 @@ the file.)
 
 - The free web service sleeps after about 15 minutes without visitors; the next visit waits about a minute
   while it starts (it then downloads the data again, a few seconds).
-- 512 MB memory: the app used 344 MB after every page was opened (measured locally).
+- 512 MB memory: the app used 313 to 344 MB after every page was opened (measured locally, two runs).
 - The free PostgreSQL database expires after a limited period (30 days at the time of writing) unless upgraded;
   export it before then if you need the records (`pg_dump` with the external URL Render shows).
 - Lab uploads live in `/tmp` and are lost on sleep, restart or redeploy. Everything in the database persists.
 
 ## 8. Deploy, migrate and roll back
 
-- **Deploy:** push to `main` (auto-deploy is on), or **Manual Deploy** in Render.
+- **Deploy:** push to `deploy/render-prep` (auto-deploy is on; switch the service to `main` once hosting is merged), or **Manual Deploy** in Render.
 - **Migrations:** run automatically at start; they only add tables or columns and are recorded in
   `schema_migrations`. Nothing to run by hand.
 - **Roll back:** Render > service > **Events**, pick the previous deploy, **Rollback**. Migrations are additive,
@@ -122,9 +124,12 @@ the file.)
 | Same username created 4 times at once | 1 created, 3 get "taken" |
 | Sessions: two users, one user in two browsers, sign-out, forged token | isolated; sign-out ends only that session |
 | Private data zip: wrong or missing SHA-256, missing file, `../` paths, http link | refused / ignored |
-| Production mode: fresh clone, clean Python 3.11 venv from `requirements-render.txt`, no `data/` folder, PostgreSQL, data downloaded from a link and checked | all 26 pages open as the judge, no errors in the log, 344 MB memory |
+| Production mode: fresh clone, clean Python 3.11 venv from `requirements-render.txt`, no `data/` folder, PostgreSQL, data downloaded from a link and checked | all 26 pages open as the judge, no errors in the log, 313 to 344 MB memory |
 | Signed-out visit to `/admin_console` | sign-in page; no admin content |
-| Restart of the production-mode app | 11 users and the audit log kept; judge signs in again |
+| View-only demo (`DEMO_READONLY=1`) | write buttons disabled, sidebar says so; the server refuses demo writes (unit test) |
+| Audit log | append-only on SQLite and PostgreSQL (update and delete refused by triggers) |
+| SQLite fallback (no `DATABASE_URL`) | starts and signs in the judge |
+| Restart of the production-mode app (3 restarts) | 11 users and all audit rows kept, no duplicate demo users; judge signs in again |
 | Logs | no password, token, data URL or checksum printed |
 | Full test suite in a fresh clone | see `FULL_CODE/REPORT.md` |
 
