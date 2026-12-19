@@ -20,7 +20,7 @@ from ...product.ui import demo as judge_demo
 from ...product.ui import theme as T
 from ...product.ui.context import read_json, wider_p1
 from ...product.view_model import SYNTHETIC_NOTICE
-from ..config import demo_login_enabled, persona_settings
+from ..config import demo_login_enabled, demo_readonly, persona_settings
 from ..policy import scoped_context
 from ..roles import (
     CALL_CENTRE,
@@ -330,6 +330,8 @@ def _sidebar(store: PersonaStore, ctx, real: User, user: User, pages: dict) -> N
             st.toggle("Wider P1 rule (optional)", key="p1_wide", help=base_app.wider_p1_help(),
                       on_change=_log_rule_change, args=(store, user))  # fmt: skip
         st.button("Sign out", on_click=_sign_out, args=(store, real), width="stretch", icon=":material/logout:")
+        if real is not None and real.is_demo and demo_readonly():
+            st.caption("View-only demo: saving, assigning and user changes are switched off.")
         st.markdown(f"<div class='pe-sidecap'>{K.esc(SYNTHETIC_NOTICE)}</div>", unsafe_allow_html=True)
 
 

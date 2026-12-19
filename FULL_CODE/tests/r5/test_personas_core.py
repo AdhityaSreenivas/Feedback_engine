@@ -483,7 +483,7 @@ def test_view_only_demo_keeps_demo_accounts_from_changing_anything(store, monkey
     monkeypatch.setenv("DEMO_READONLY", "1")
     assert roles.can(judge, "view_audit") and roles.can(judge, "download_brief") and roles.can(judge, "view_as")
     for action in ("acknowledge", "change_status", "request_reroute", "decide_reroute", "manage_users",
-                   "correct_label", "change_rule"):  # fmt: skip
+                   "correct_label", "link_duplicates"):  # fmt: skip
         assert not roles.can(judge, action), action
     assert roles.can(real_admin, "manage_users")  # real (non-demo) accounts are unaffected
     with pytest.raises(PermissionError):

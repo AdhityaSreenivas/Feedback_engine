@@ -74,6 +74,11 @@ def _channels(s: pd.Series) -> list[str]:
     return sorted(set(s.dropna().astype(str)))
 
 
+def _off(p: PCtx, action: str) -> bool:
+    """A write control is disabled when the account may not take the action (for example the view-only demo)."""
+    return not can(p.user, action)
+
+
 def _item_key(week: str, store_id: str, issue: str) -> str:
     return f"{week}|{store_id or '-'}|{issue}"
 
@@ -259,7 +264,7 @@ def _store_action_form(p: PCtx, key: str, code: str, cur_state: dict) -> None:
         assignee = c2.selectbox("Assign to (designation)", ["", *p.cfg.store_designations], key=f"pe_sm_who_{key}",
                                 index=0)  # fmt: skip
         note = st.text_input("Note", key=f"pe_sm_note_{key}", placeholder="Required to resolve")
-        if st.form_submit_button("Save"):
+        if st.form_submit_button("Save", disabled=_off(p, "acknowledge")):
             try:
                 if action == "Assign" and not assignee:
                     raise ValueError("Choose a designation to assign to.")
@@ -346,7 +351,7 @@ def render_work_queue(p: PCtx) -> None:
     with a, st.form(f"pe_fo_status_{item['key']}", border=False):
         status = st.selectbox("New status", p.cfg.work_statuses, index=p.cfg.work_statuses.index(item["status"]))
         note = st.text_input("Note", key=f"pe_fo_note_{item['key']}")
-        if st.form_submit_button("Update status"):
+        if st.form_submit_button("Update status", disabled=_off(p, "change_status")):
             p.store.set_status(
                 item["key"],
                 status,
@@ -361,7 +366,7 @@ def render_work_queue(p: PCtx) -> None:
         codes = sorted(p.names)
         proposed = st.selectbox("Proposed issue type", codes, format_func=p.issue_label)
         reason = st.text_input("Reason")
-        if st.form_submit_button("Request reroute"):
+        if st.form_submit_button("Request reroute", disabled=_off(p, "request_reroute")):
             try:
                 p.store.request_reroute(fid, str(item["issue_type_id"]), proposed, reason, p.user)
                 st.toast("Reroute requested; an admin decides it.")
@@ -401,7 +406,7 @@ def render_reroutes(p: PCtx) -> None:
             )
             decision = st.radio("Decision", ("approved", "rejected"), horizontal=True)
             note = st.text_input("Note")
-            if st.form_submit_button("Save decision"):
+            if st.form_submit_button("Save decision", disabled=_off(p, "decide_reroute")):
                 r = p.store.decide_reroute(int(rid), decision, p.user, note)
                 if decision == "approved":
                     pred = p.base.predictions.set_index("feedback_id")
@@ -423,7 +428,7 @@ def _correct_label_form(p: PCtx, ids: list[str], frame: pd.DataFrame, key: str, 
         code = c1.selectbox("Correct issue type", sorted(p.names), format_func=p.issue_label)
         sev = c2.selectbox("Correct severity", SEVERITIES)
         note = st.text_input("Note")
-        if st.form_submit_button("Save correction"):
+        if st.form_submit_button("Save correction", disabled=_off(p, "correct_label")):
             row = frame.set_index("feedback_id").loc[fid]
             p.reviews.record_decision(fid, "corrected", _model(row), queue=queue, human={"issue_type_id": code, "severity": sev},
                                       note=note, reviewer=p.user.username)  # fmt: skip
@@ -503,7 +508,11 @@ def render_duplicates(p: PCtx) -> None:
                 st.markdown(K.quote(r["text"], f"{i} · {str(r['created_at'])[:16]}"), unsafe_allow_html=True)
             if len(ids) > len(call):
                 st.caption(f"{len(ids) - len(call)} record(s) from other channels are outside your scope.")
-            if len(call) >= 2 and st.button("Link these tickets as the same incident", key=f"pe_dup_{c['card_id']}"):
+            if len(call) >= 2 and st.button(
+                "Link these tickets as the same incident",
+                key=f"pe_dup_{c['card_id']}",
+                disabled=_off(p, "link_duplicates"),
+            ):
                 for a, b in itertools.pairwise(call):
                     p.reviews.link_decision(
                         a, b, str(c["label"]), "same incident", reviewer=p.user.username, note="call-centre supervisor"
@@ -517,7 +526,7 @@ def render_duplicates(p: PCtx) -> None:
             a, b = st.columns(2)
             x = a.selectbox("Ticket", call_ids, key="pe_dup_a")
             y = b.selectbox("Same incident as", call_ids, index=1, key="pe_dup_b")
-            if st.form_submit_button("Link"):
+            if st.form_submit_button("Link", disabled=_off(p, "link_duplicates")):
                 if x == y:
                     K.state("error", "Choose two different tickets.")
                 else:
@@ -623,7 +632,7 @@ def render_users(p: PCtx) -> None:
             role = st.selectbox("Role", ROLES, format_func=ROLE_LABEL.get)
             region, store_id, function = scope_inputs("pe_new")
             pw = st.text_input("Password", type="password", autocomplete="new-password")
-            if st.form_submit_button("Create user"):
+            if st.form_submit_button("Create user", disabled=_off(p, "manage_users")):
                 try:
                     if role == STORE_MANAGER and store_id and not region:
                         region = str(stores.set_index("store_id").loc[store_id, "region"])
@@ -642,7 +651,7 @@ def render_users(p: PCtx) -> None:
             role = st.selectbox("New role", ROLES, format_func=ROLE_LABEL.get, key="pe_chg_role")
             region, store_id, function = scope_inputs("pe_chg")
             active = st.radio("Account", ("active", "deactivated"), horizontal=True)
-            if st.form_submit_button("Save") and who:
+            if st.form_submit_button("Save", disabled=_off(p, "manage_users")) and who:
                 try:
                     if role == STORE_MANAGER and store_id and not region:
                         region = str(stores.set_index("store_id").loc[store_id, "region"])

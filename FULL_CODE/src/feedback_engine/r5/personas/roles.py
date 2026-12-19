@@ -108,7 +108,8 @@ class User:
         return "All regions"
 
 
-READ_ACTIONS = frozenset({"download_brief", "view_audit", "view_as"})  # actions that change nothing shared
+# Actions that change nothing shared ("change_rule" is the wider-P1 toggle, which lives in the visitor's own session).
+READ_ACTIONS = frozenset({"download_brief", "view_audit", "view_as", "change_rule"})
 
 
 def can(user: User | None, action: str) -> bool:
