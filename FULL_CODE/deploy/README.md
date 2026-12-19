@@ -131,7 +131,7 @@ the file.)
 | SQLite fallback (no `DATABASE_URL`) | starts and signs in the judge |
 | Restart of the production-mode app (3 restarts) | 11 users and all audit rows kept, no duplicate demo users; judge signs in again |
 | Logs | no password, token, data URL or checksum printed |
-| Full test suite in a fresh clone | see `FULL_CODE/REPORT.md` |
+| Full test suite in a fresh clone of `deploy/render-prep`, with the PostgreSQL cases on | 461 passed, 1 skipped (needs the organiser pack folder beside the repository) |
 
 Unverified until you deploy: Render's build itself, the custom domain and its certificate, cold-start time on
 the free plan.
