@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
 import sys
+from pathlib import Path
 
-from feedback_engine.config import load_configs
 from feedback_engine.contracts import DedupStatus, SourceChannel
 from feedback_engine.dedup import deduplicate_exact
 from feedback_engine.ingestion import validate_round2_dataset

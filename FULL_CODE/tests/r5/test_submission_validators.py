@@ -62,7 +62,7 @@ def baseline_outputs(r5_data_dir, tmp_path_factory):
     return work / "submission"
 
 
-# --------------------------------------------------------------------------- predictions
+# predictions
 
 
 def _pred_variants(base: pd.DataFrame) -> dict[str, tuple[pd.DataFrame | None, bool]]:
@@ -149,7 +149,7 @@ def test_sample_predictions_validate(bundle, types):
     assert len(df) == len(bundle.feedback)
 
 
-# --------------------------------------------------------------------------- flags
+# flags
 
 
 def _flag_variants(base: pd.DataFrame) -> dict[str, tuple[pd.DataFrame | None, bool]]:
@@ -218,7 +218,7 @@ def test_sample_flags_validate(bundle, types):
     assert len(df) == 2
 
 
-# --------------------------------------------------------------------------- evidence
+# evidence
 
 
 def _synthetic_bad_flags(flags: pd.DataFrame, bundle) -> pd.DataFrame:
@@ -334,7 +334,7 @@ def test_evidence_check_survives_disguise(baseline_outputs, bundle, types, disgu
     assert disg.reasons == orig.reasons
 
 
-# --------------------------------------------------------------------------- detector command
+# detector command
 
 
 @pytest.mark.parametrize(

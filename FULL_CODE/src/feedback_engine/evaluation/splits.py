@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Optional
+from typing import Any
+
 import numpy as np
 
 from feedback_engine.contracts import DeduplicationResult, RawRecord, StoreMasterRecord
@@ -20,7 +22,7 @@ class ValidationSplits:
     train_store_ids: set[str]
     heldout_store_ids: set[str]
     heldout_warmup_ids: list[str]  # Unlabelled historical records only
-    heldout_test_ids: list[str]    # Untouched future period for held-out stores
+    heldout_test_ids: list[str]  # Untouched future period for held-out stores
     excluded_cross_store_bridge_ids: tuple[str, ...] = field(default_factory=tuple)
 
 
@@ -48,7 +50,7 @@ def build_leakage_free_splits(
     chrono_val_frac: float = 0.15,
     leave_store_out_frac: float = 0.20,
     seed: int = 42,
-    extra_group_map: Optional[Mapping[str, str]] = None,
+    extra_group_map: Mapping[str, str] | None = None,
 ) -> ValidationSplits:
     """Construct chronological and leave-store-out splits without duplicate/group leakage."""
     if not raw_records or not stores:
@@ -143,11 +145,11 @@ def audit_split_integrity(
     raw_records: list[RawRecord],
     dedup_results: list[DeduplicationResult],
     *,
-    issue_labels: Optional[Mapping[str, str]] = None,
-    severity_labels: Optional[Mapping[str, Any]] = None,
-    actionable_labels: Optional[Mapping[str, int]] = None,
+    issue_labels: Mapping[str, str] | None = None,
+    severity_labels: Mapping[str, Any] | None = None,
+    actionable_labels: Mapping[str, int] | None = None,
     calibration_fraction: float = 0.20,
-    extra_group_map: Optional[Mapping[str, str]] = None,
+    extra_group_map: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Audit split date boundaries, store overlap, group overlap, calibration isolation, and class support."""
     rec_by_id = {r.record_id: r for r in raw_records}
@@ -202,7 +204,9 @@ def audit_split_integrity(
                         ).items()
                     )
                 ),
-                "actionable": dict(sorted(Counter(actionable_labels[i] for i in rids if i in (actionable_labels or {})).items())),
+                "actionable": dict(
+                    sorted(Counter(actionable_labels[i] for i in rids if i in (actionable_labels or {})).items())
+                ),
             }
 
     # Check group overlaps across every distinct split pair
@@ -216,7 +220,12 @@ def audit_split_integrity(
                 group_overlap_pairs[f"{pa}__vs__{pb}"] = inter
 
     # Store overlap check (train/val/test seen splits vs heldout splits)
-    seen_split_stores = stores_by_split["chrono_train_base"] | stores_by_split["chrono_calibration"] | stores_by_split["chrono_val"] | stores_by_split["chrono_test"]
+    seen_split_stores = (
+        stores_by_split["chrono_train_base"]
+        | stores_by_split["chrono_calibration"]
+        | stores_by_split["chrono_val"]
+        | stores_by_split["chrono_test"]
+    )
     heldout_split_stores = stores_by_split["heldout_warmup"] | stores_by_split["heldout_test"]
     store_overlap_seen_vs_heldout = sorted(seen_split_stores & heldout_split_stores)
 
@@ -235,7 +244,8 @@ def audit_split_integrity(
         "store_overlap": {
             "declared_train_vs_heldout_overlap": sorted(splits.train_store_ids & splits.heldout_store_ids),
             "observed_seen_vs_heldout_overlap": store_overlap_seen_vs_heldout,
-            "zero_store_leakage": len(store_overlap_seen_vs_heldout) == 0 and len(splits.train_store_ids & splits.heldout_store_ids) == 0,
+            "zero_store_leakage": len(store_overlap_seen_vs_heldout) == 0
+            and len(splits.train_store_ids & splits.heldout_store_ids) == 0,
         },
         "group_overlap": {
             "overlapping_pairs": group_overlap_pairs,

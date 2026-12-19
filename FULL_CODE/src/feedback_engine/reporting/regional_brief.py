@@ -25,7 +25,6 @@ from feedback_engine.contracts import (
 )
 from feedback_engine.security import mask_pii_for_display
 
-
 RATE_UNITS_LABEL = "eligible reports / exposure weight w_s (store_size proxy)"
 
 
@@ -148,12 +147,16 @@ def build_regional_summary(
             prev_norm_rates[eff_issue] += 1.0 / max(w_s, 0.1)
 
     # Combine regional rate with escalation priority for Top-5 ranking
-    all_issues = set(curr_norm_rates.keys()) | {e.issue_type for e in esc_by_region if e.disposition != Disposition.SUPPRESSED}
+    all_issues = set(curr_norm_rates.keys()) | {
+        e.issue_type for e in esc_by_region if e.disposition != Disposition.SUPPRESSED
+    }
     ranked_rows = []
     for iss in all_issues:
         iss_escs = [e for e in esc_by_region if e.issue_type == iss and e.disposition != Disposition.SUPPRESSED]
         has_safety = any(e.disposition == Disposition.HIGH_SAFETY_REVIEW for e in iss_escs)
-        has_op_high = any(e.disposition == Disposition.OPERATIONAL_ESCALATION and e.final_severity.value == "HIGH" for e in iss_escs)
+        has_op_high = any(
+            e.disposition == Disposition.OPERATIONAL_ESCALATION and e.final_severity.value == "HIGH" for e in iss_escs
+        )
         score = (1000.0 if has_safety else 0.0) + (300.0 if has_op_high else 0.0) + curr_norm_rates.get(iss, 0.0)
         top_esc = iss_escs[0] if iss_escs else None
         trend_info = classify_wow_trend(curr_norm_rates.get(iss, 0.0), prev_norm_rates.get(iss, 0.0))
@@ -179,7 +182,8 @@ def build_regional_summary(
     top5 = ranked_rows[:5]
 
     emerging_and_safety = [
-        e for e in esc_by_region
+        e
+        for e in esc_by_region
         if e.disposition in {Disposition.HIGH_SAFETY_REVIEW, Disposition.OPERATIONAL_ESCALATION}
     ]
     disp_counts = defaultdict(int)
@@ -302,8 +306,12 @@ def export_regional_brief_pdf(
     )
 
     # Top 5 Table
-    elements.append(Paragraph("Top 5 Regional Issues (Exposure-Adjusted Ranking; units: eligible reports / w_s)", sec_style))
-    top_data = [["Rank", "Issue Type", "Owner", "Severity / Status", "Trend (WoW)", "Stores", "Verbatim Evidence Quote"]]
+    elements.append(
+        Paragraph("Top 5 Regional Issues (Exposure-Adjusted Ranking; units: eligible reports / w_s)", sec_style)
+    )
+    top_data = [
+        ["Rank", "Issue Type", "Owner", "Severity / Status", "Trend (WoW)", "Stores", "Verbatim Evidence Quote"]
+    ]
     for idx, row in enumerate(summary.get("top5_issues", []), start=1):
         quotes_txt = " / ".join(f'"{_pdf_safe(q[:90], mask_pii=True)}"' for q in row["quotes"][:1]) or "N/A"
         top_data.append(
@@ -363,7 +371,9 @@ def export_regional_brief_pdf(
         q_txt = f'"{_pdf_safe(e.verbatim_quotes[0][:85], mask_pii=True)}"' if e.verbatim_quotes else "-"
         alert_data.append(
             [
-                Paragraph(f"{_pdf_safe(e.disposition.value)}<br/>({_pdf_safe(e.verification_status.value)})", cell_style),
+                Paragraph(
+                    f"{_pdf_safe(e.disposition.value)}<br/>({_pdf_safe(e.verification_status.value)})", cell_style
+                ),
                 Paragraph(_pdf_safe(e.store_id), cell_style),
                 Paragraph(_pdf_safe(e.issue_type), cell_style),
                 Paragraph(_pdf_safe(e.owning_function), cell_style),

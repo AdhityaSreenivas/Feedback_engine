@@ -271,7 +271,7 @@ section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [da
 """
 
 
-# ------------------------------------------------------------------------------------------------ actions
+# actions
 def _signed_in(token: str, chosen: str | None) -> None:
     st = _st()
     st.session_state[TOKEN_KEY] = token
@@ -302,7 +302,7 @@ def _take_notice() -> str:
     return ""
 
 
-# ------------------------------------------------------------------------------------------------ pieces
+# pieces
 def _brand(taxonomy=None) -> None:
     st = _st()
     mark = ASSETS / "logo_mark.svg"
@@ -395,7 +395,8 @@ def _form(store: PersonaStore, role: str | None) -> None:
         with st.container(key="pe_lg_error"):
             K.state("error", st.session_state["_pe_error"])
     st.markdown(
-        '<div class="pe-lg-forgot">Forgot your password? Ask an admin to set a new one.</div>', unsafe_allow_html=True
+        '<div class="pe-lg-forgot">No password reset here: an admin can create a new account.</div>',
+        unsafe_allow_html=True,
     )
     st.html(CAPS_JS, unsafe_allow_javascript=True)
 
@@ -467,7 +468,7 @@ def _judge_bar(store: PersonaStore, one_click: bool) -> None:
             )
 
 
-# ------------------------------------------------------------------------------------------------ page
+# page
 def render_login(store: PersonaStore, notice: str = "", taxonomy=None) -> None:
     """The sign-in page. ``notice`` is accepted for compatibility; notices now come from ``set_notice``."""
     st = _st()

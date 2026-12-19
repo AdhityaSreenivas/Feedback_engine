@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
-from typing import Any, Optional
+from datetime import date, timedelta
+from typing import Any
 
 from feedback_engine.contracts import (
     AnomalySignal,
-    DedupStatus,
     DeduplicationResult,
+    DedupStatus,
     Disposition,
     EscalationItem,
     NormalizedRecord,
@@ -53,8 +53,8 @@ POLICY_CATEGORIES: tuple[str, ...] = (
 class FilterCriteria:
     """Interactive control-room filter specification."""
 
-    start_date: Optional[date] = None
-    end_date: Optional[date] = None
+    start_date: date | None = None
+    end_date: date | None = None
     regions: tuple[str, ...] = ()
     store_ids: tuple[str, ...] = ()
     owning_teams: tuple[str, ...] = ()
@@ -83,7 +83,7 @@ class FilteredView:
 def resolve_issue_owner_explicit(
     issue_type: str,
     routing_cfg: dict[str, Any],
-) -> tuple[str, Optional[str]]:
+) -> tuple[str, str | None]:
     """Resolve explicit team ownership without silent arbitrary fallback on config/data gaps."""
     mapping = routing_cfg.get("issue_to_owner", {})
     valid_owners = set(routing_cfg.get("owning_functions", OWNING_TEAMS))
@@ -99,7 +99,7 @@ def resolve_issue_owner_explicit(
 def resolve_escalation_owner_explicit(
     esc: EscalationItem,
     routing_cfg: dict[str, Any],
-) -> tuple[str, Optional[str]]:
+) -> tuple[str, str | None]:
     """Verify EscalationItem has a valid explicit team assignment (never mask missing team)."""
     valid_owners = set(routing_cfg.get("owning_functions", OWNING_TEAMS))
     owner = (esc.owning_function or "").strip()
@@ -134,9 +134,9 @@ def resolve_escalation_owner_explicit(
 
 def inspect_routing_integrity(workspace: DashboardWorkspace) -> list[str]:
     """Identify missing or unmapped team assignments across policy domains, taxonomy, predictions, and escalations."""
-    issues_seen = {
-        str(item["id"]) for item in workspace.cfg.taxonomy.get("issue_types", [])
-    } | {p.pred_issue for p in workspace.predictions}
+    issues_seen = {str(item["id"]) for item in workspace.cfg.taxonomy.get("issue_types", [])} | {
+        p.pred_issue for p in workspace.predictions
+    }
     problems: list[str] = []
     seen_msgs: set[str] = set()
     for err in validate_routing_configuration(workspace.cfg.department_routing, workspace.cfg.safety_lexicons):
@@ -318,16 +318,11 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
     suppressed_record_count = sum(
         1 for r in fv.raw_records if fv.record_disposition.get(r.record_id) == Disposition.SUPPRESSED.value
     )
-    dup_excluded = sum(
-        1 for r in fv.raw_records if not fv.dedup_by_id[r.record_id].eligible_for_counting
-    )
-    dup_candidates = sum(
-        1 for r in fv.raw_records if fv.dedup_by_id[r.record_id].duplicate_candidate_flag
-    )
+    dup_excluded = sum(1 for r in fv.raw_records if not fv.dedup_by_id[r.record_id].eligible_for_counting)
+    dup_candidates = sum(1 for r in fv.raw_records if fv.dedup_by_id[r.record_id].duplicate_candidate_flag)
 
     team_counts: dict[str, dict[str, int]] = {
-        team: {"records": 0, "escalations": 0, "safety_reviews": 0, "watchlist": 0}
-        for team in OWNING_TEAMS
+        team: {"records": 0, "escalations": 0, "safety_reviews": 0, "watchlist": 0} for team in OWNING_TEAMS
     }
     for r in fv.raw_records:
         owner = fv.record_effective_owner.get(r.record_id, UNASSIGNED_TEAM_LABEL)
@@ -336,7 +331,9 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
 
     for e in fv.escalations:
         eff_esc_owner, _ = resolve_escalation_owner_explicit(e, workspace.cfg.department_routing)
-        bucket = team_counts.setdefault(eff_esc_owner, {"records": 0, "escalations": 0, "safety_reviews": 0, "watchlist": 0})
+        bucket = team_counts.setdefault(
+            eff_esc_owner, {"records": 0, "escalations": 0, "safety_reviews": 0, "watchlist": 0}
+        )
         if e.disposition == Disposition.HIGH_SAFETY_REVIEW:
             bucket["safety_reviews"] += 1
         elif e.disposition == Disposition.OPERATIONAL_ESCALATION:
@@ -412,13 +409,15 @@ def compute_overview_metrics(workspace: DashboardWorkspace, fv: FilteredView) ->
         curr_cut = anchor_end - timedelta(days=7)
         prev_cut = anchor_end - timedelta(days=14)
         curr_eligible = [
-            r for r in fv.raw_records
+            r
+            for r in fv.raw_records
             if curr_cut < r.timestamp <= anchor_end
             and fv.dedup_by_id[r.record_id].eligible_for_counting
             and fv.record_effective_issue.get(r.record_id) != "General_Praise_Noise"
         ]
         prev_eligible = [
-            r for r in fv.raw_records
+            r
+            for r in fv.raw_records
             if prev_cut < r.timestamp <= curr_cut
             and fv.dedup_by_id[r.record_id].eligible_for_counting
             and fv.record_effective_issue.get(r.record_id) != "General_Praise_Noise"
@@ -564,8 +563,7 @@ def build_weekly_action_brief_rows(workspace: DashboardWorkspace, fv: FilteredVi
                 tier_desc = f"Validated <= {high_q:.2f} 5% BY FDR tier"
             else:
                 origin = (
-                    f"Statistical Screening — MEDIUM Tier ({high_q:.2f} < q_BY <= {med_q:.2f}; "
-                    f"NOT 5% FDR controlled)"
+                    f"Statistical Screening — MEDIUM Tier ({high_q:.2f} < q_BY <= {med_q:.2f}; NOT 5% FDR controlled)"
                 )
                 tier_desc = f"Permissive {high_q:.2f}-{med_q:.2f} screening tier (NOT 5% FDR controlled)"
             ev_summary = (
@@ -592,7 +590,9 @@ def build_weekly_action_brief_rows(workspace: DashboardWorkspace, fv: FilteredVi
                 "verification_status": esc.verification_status.value,
                 "requires_human_review": esc.requires_human_review,
                 "issue_type": esc.issue_type,
-                "issue_description": cat_desc.get(esc.issue_type, f"Safety policy route for {', '.join(pol_domains) or esc.issue_type}"),
+                "issue_description": cat_desc.get(
+                    esc.issue_type, f"Safety policy route for {', '.join(pol_domains) or esc.issue_type}"
+                ),
                 "store_id": esc.store_id,
                 "region": esc.region,
                 "owning_function": eff_owner,
@@ -673,7 +673,9 @@ def build_all_team_queues(
                 "latest_date": max(timestamps).strftime("%Y-%m-%d %H:%M") if timestamps else "N/A",
                 "supporting_record_ids": list(esc.supporting_record_ids),
                 "channels": sorted({r.source_channel.value for r in supp_recs}),
-                "sla_target": esc.sla_target if not routing_err else "CONFIG ACTION REQUIRED: Assign valid team in department_routing.yaml",
+                "sla_target": esc.sla_target
+                if not routing_err
+                else "CONFIG ACTION REQUIRED: Assign valid team in department_routing.yaml",
                 "sample_quote": esc.verbatim_quotes[0] if esc.verbatim_quotes else "",
             }
         )
@@ -726,13 +728,13 @@ def build_safety_centre_rows(workspace: DashboardWorkspace, fv: FilteredView) ->
                 "verification_status": pol.verification_status.value,
                 "requires_human_review": pol.requires_human_review,
                 "owning_function": (
-                    resolve_escalation_owner_explicit(esc, workspace.cfg.department_routing)[0]
-                    if esc
-                    else eff_owner
+                    resolve_escalation_owner_explicit(esc, workspace.cfg.department_routing)[0] if esc else eff_owner
                 ),
                 "routed_issue": esc.issue_type if esc else eff_issue,
                 "routing_override_applied": bool(pred.pred_issue != (esc.issue_type if esc else eff_issue)),
-                "sla_target": esc.sla_target if esc else lookup_sla_target("HIGH_SAFETY_REVIEW", workspace.cfg.department_routing),
+                "sla_target": esc.sla_target
+                if esc
+                else lookup_sla_target("HIGH_SAFETY_REVIEW", workspace.cfg.department_routing),
                 "dedup_status": dedup.dedup_status.value,
                 "eligible_for_counting": dedup.eligible_for_counting,
             }
@@ -755,8 +757,8 @@ def _dedup_provenance_label(dedup: DeduplicationResult) -> str:
 def build_issue_evidence_rows(
     workspace: DashboardWorkspace,
     fv: FilteredView,
-    issue_filter: Optional[str] = None,
-    store_filter: Optional[str] = None,
+    issue_filter: str | None = None,
+    store_filter: str | None = None,
 ) -> list[dict[str, Any]]:
     """Build full record-level evidence rows preserving dedup provenance and anomaly stats."""
     sig_by_key = {(s.store_id, s.issue_type): s for s in fv.anomaly_signals}
@@ -823,14 +825,18 @@ def build_issue_evidence_rows(
                 "anomaly_q_by": round(sig.by_adjusted_q, 5) if sig is not None else None,
                 "anomaly_cusum_max": round(sig.cusum_max_stat, 3) if sig is not None else None,
                 "anomaly_burst_p": round(sig.burst_horizon_p_value, 5) if sig is not None else None,
-                "routing_disposition": esc.disposition.value if esc else fv.record_disposition.get(r.record_id, "SUPPRESSED"),
+                "routing_disposition": esc.disposition.value
+                if esc
+                else fv.record_disposition.get(r.record_id, "SUPPRESSED"),
                 "owning_function": (
                     resolve_escalation_owner_explicit(esc, workspace.cfg.department_routing)[0]
                     if esc
                     else fv.record_effective_owner.get(r.record_id, UNASSIGNED_TEAM_LABEL)
                 ),
                 "verification_status": esc.verification_status.value if esc else "UNVERIFIED",
-                "sla_target": esc.sla_target if esc else lookup_sla_target("SUPPRESSED", workspace.cfg.department_routing),
+                "sla_target": esc.sla_target
+                if esc
+                else lookup_sla_target("SUPPRESSED", workspace.cfg.department_routing),
             }
         )
     return rows

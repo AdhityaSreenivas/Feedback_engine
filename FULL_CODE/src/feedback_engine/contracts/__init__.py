@@ -18,8 +18,8 @@ from .schemas import (
 
 __all__ = [
     "AnomalySignal",
-    "DeduplicationResult",
     "DedupStatus",
+    "DeduplicationResult",
     "Disposition",
     "EscalationItem",
     "NormalizedRecord",

@@ -8,7 +8,7 @@ On a locked chronological fold that we scored once, the classification composite
 on its own training labels it gets 1.0, which is memorisation, not an estimate.
 
 **What is your precision statement?**
-On the locked fold, 97.5% of the 274 records we marked actionable were truly actionable, and 98.6% of the 70
+On the locked fold, 97.45% (267 of the 274) records we marked actionable were truly actionable, and 98.57% (69 of the 70)
 also marked high or critical.
 
 **Your public-data primary score is 0.800. Is that what you expect on the hidden weeks?**
@@ -58,7 +58,7 @@ safety word list adds possible items but never changes a prediction. We tested a
 types; it scored lower (0.403), so we did not adopt it.
 
 **Critical recall looks weak.**
-It is: about half of true criticals are labelled critical. That is why safety review is driven by the
+It is: on the locked fold 3 of 8 true criticals (37.5%) are labelled critical. That is why safety review is driven by the
 taxonomy's high-floor types, not by the critical label alone.
 
 **Do you remove duplicates?**

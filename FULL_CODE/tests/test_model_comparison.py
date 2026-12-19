@@ -3,19 +3,18 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime, timedelta
 import json
-from pathlib import Path
 import subprocess
 import sys
+from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import numpy as np
 import pytest
 
 from feedback_engine.config import load_configs
-from feedback_engine.contracts import SourceChannel, StoreMasterRecord
+from feedback_engine.contracts import SourceChannel
 from feedback_engine.evaluation.model_comparison import (
     EVAL_STATUS_NO_LABELS,
     build_synthetic_software_test_dataset,
@@ -46,7 +45,10 @@ class _FastMockTokenizer:
         max_len = max(len(r) for r in rows) if rows else 1
         ids = [r + [0] * (max_len - len(r)) for r in rows]
         masks = [[1] * len(r) + [0] * (max_len - len(r)) for r in rows]
-        return {"input_ids": torch.tensor(ids, dtype=torch.long), "attention_mask": torch.tensor(masks, dtype=torch.long)}
+        return {
+            "input_ids": torch.tensor(ids, dtype=torch.long),
+            "attention_mask": torch.tensor(masks, dtype=torch.long),
+        }
 
 
 def _make_fast_mock_bert(hidden_size: int = 16) -> Any:
@@ -83,8 +85,32 @@ def test_synthetic_and_sentiment_provenance_rejected_for_real_evaluation(tmp_pat
     syn_csv = tmp_path / "syn.csv"
     with syn_csv.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["record_id", "source_channel", "store_id", "timestamp", "raw_text", "issue_type", "severity", "actionable", "provenance_tag"])
-        w.writerow(["R1", "online_review", "S-01", "2026-11-01T10:00:00", "freezer warm", "Cold_Chain_Failure", "HIGH", "1", "SYNTHETIC_DEV_ONLY"])
+        w.writerow(
+            [
+                "record_id",
+                "source_channel",
+                "store_id",
+                "timestamp",
+                "raw_text",
+                "issue_type",
+                "severity",
+                "actionable",
+                "provenance_tag",
+            ]
+        )
+        w.writerow(
+            [
+                "R1",
+                "online_review",
+                "S-01",
+                "2026-11-01T10:00:00",
+                "freezer warm",
+                "Cold_Chain_Failure",
+                "HIGH",
+                "1",
+                "SYNTHETIC_DEV_ONLY",
+            ]
+        )
 
     with pytest.raises(ValueError, match="NOT EVALUATED — NO VALID RT-05 LABELS"):
         load_validated_evaluation_dataset(
@@ -95,8 +121,32 @@ def test_synthetic_and_sentiment_provenance_rejected_for_real_evaluation(tmp_pat
     sent_csv = tmp_path / "sentiment.csv"
     with sent_csv.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["record_id", "source_channel", "store_id", "timestamp", "raw_text", "issue_type", "severity", "actionable", "provenance_tag"])
-        w.writerow(["R2", "online_review", "S-01", "2026-11-01T10:00:00", "bad store", "negative", "HIGH", "1", "HUMAN_REVIEWED"])
+        w.writerow(
+            [
+                "record_id",
+                "source_channel",
+                "store_id",
+                "timestamp",
+                "raw_text",
+                "issue_type",
+                "severity",
+                "actionable",
+                "provenance_tag",
+            ]
+        )
+        w.writerow(
+            [
+                "R2",
+                "online_review",
+                "S-01",
+                "2026-11-01T10:00:00",
+                "bad store",
+                "negative",
+                "HIGH",
+                "1",
+                "HUMAN_REVIEWED",
+            ]
+        )
 
     with pytest.raises(ValueError, match="sentiment polarity"):
         load_validated_evaluation_dataset(
@@ -125,17 +175,33 @@ def test_dual_annotated_handbook_schema_and_end_to_end_candidate_comparison(tmp_
         ("Rice bags empty out of stock on shelf", "Stock_Availability_Mismatch", "MEDIUM", "1"),
     ]
 
-    with fb_csv.open("w", newline="", encoding="utf-8") as f_fb, ann_csv.open("w", newline="", encoding="utf-8") as f_an:
+    with (
+        fb_csv.open("w", newline="", encoding="utf-8") as f_fb,
+        ann_csv.open("w", newline="", encoding="utf-8") as f_an,
+    ):
         fb_w = csv.writer(f_fb)
         an_w = csv.writer(f_an)
         fb_w.writerow(["record_id", "source_channel", "store_id", "timestamp", "raw_text", "provenance_tag"])
-        an_w.writerow([
-            "record_id", "source_channel", "store_id", "raw_text",
-            "annotator_1_issue", "annotator_1_severity", "annotator_1_actionable",
-            "annotator_2_issue", "annotator_2_severity", "annotator_2_actionable",
-            "adjudicator_issue", "adjudicator_severity", "adjudicator_actionable",
-            "adjudication_notes", "needs_adjudication", "provenance_tag",
-        ])
+        an_w.writerow(
+            [
+                "record_id",
+                "source_channel",
+                "store_id",
+                "raw_text",
+                "annotator_1_issue",
+                "annotator_1_severity",
+                "annotator_1_actionable",
+                "annotator_2_issue",
+                "annotator_2_severity",
+                "annotator_2_actionable",
+                "adjudicator_issue",
+                "adjudicator_severity",
+                "adjudicator_actionable",
+                "adjudication_notes",
+                "needs_adjudication",
+                "provenance_tag",
+            ]
+        )
         for i in range(120):
             txt, iss, sev, act = patterns[i % len(patterns)]
             rid = f"RT05-{i:03d}"
@@ -144,12 +210,26 @@ def test_dual_annotated_handbook_schema_and_end_to_end_candidate_comparison(tmp_
             ch = SourceChannel.ONLINE_REVIEW.value if i % 2 == 0 else SourceChannel.STAFF_WHATSAPP.value
             full_txt = f"{txt} item #{i}"
             fb_w.writerow([rid, ch, sid, ts, full_txt, "HUMAN_REVIEWED_RT05_PILOT"])
-            an_w.writerow([
-                rid, ch, sid, full_txt,
-                iss, sev, act,
-                iss, sev, act,
-                "", "", "", "", "false", "HUMAN_REVIEWED_RT05_PILOT",
-            ])
+            an_w.writerow(
+                [
+                    rid,
+                    ch,
+                    sid,
+                    full_txt,
+                    iss,
+                    sev,
+                    act,
+                    iss,
+                    sev,
+                    act,
+                    "",
+                    "",
+                    "",
+                    "",
+                    "false",
+                    "HUMAN_REVIEWED_RT05_PILOT",
+                ]
+            )
 
     dataset = load_validated_evaluation_dataset(
         cfg=cfg,
@@ -240,13 +320,19 @@ def test_decision_rules_cover_all_promotion_outcomes():
         },
     }
 
-    assert recommend_model_decision(
-        is_genuine_rt05=False, tfidf_report=fake_tfidf, muril_report=better_muril_fast
-    )["recommendation"] == "RETAIN_TFIDF_BASELINE"
+    assert (
+        recommend_model_decision(is_genuine_rt05=False, tfidf_report=fake_tfidf, muril_report=better_muril_fast)[
+            "recommendation"
+        ]
+        == "RETAIN_TFIDF_BASELINE"
+    )
 
-    assert recommend_model_decision(
-        is_genuine_rt05=True, tfidf_report=fake_tfidf, muril_report=better_muril_slow, min_practical_rps=250.0
-    )["recommendation"] == "CONTINUE_MURIL_EXPERIMENTATION"
+    assert (
+        recommend_model_decision(
+            is_genuine_rt05=True, tfidf_report=fake_tfidf, muril_report=better_muril_slow, min_practical_rps=250.0
+        )["recommendation"]
+        == "CONTINUE_MURIL_EXPERIMENTATION"
+    )
 
     eligible = recommend_model_decision(
         is_genuine_rt05=True, tfidf_report=fake_tfidf, muril_report=better_muril_fast, min_practical_rps=250.0
@@ -254,9 +340,12 @@ def test_decision_rules_cover_all_promotion_outcomes():
     assert eligible["recommendation"] == "ELIGIBLE_FOR_CONTROLLED_MURIL_INTEGRATION"
     assert eligible["production_default_changed"] is False
 
-    assert recommend_model_decision(
-        is_genuine_rt05=True, tfidf_report=fake_tfidf, muril_report=worse_safety_muril, min_practical_rps=250.0
-    )["recommendation"] == "RETAIN_TFIDF_BASELINE"
+    assert (
+        recommend_model_decision(
+            is_genuine_rt05=True, tfidf_report=fake_tfidf, muril_report=worse_safety_muril, min_practical_rps=250.0
+        )["recommendation"]
+        == "RETAIN_TFIDF_BASELINE"
+    )
 
 
 def test_evaluate_cli_check_data_and_synthetic_software_mode():

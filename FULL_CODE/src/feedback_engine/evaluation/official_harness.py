@@ -10,12 +10,13 @@ Design invariants:
 from __future__ import annotations
 
 import csv
-from pathlib import Path
 import hashlib
 import json
 import subprocess
 import sys
-from typing import Any, Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
 
 import polars as pl
 
@@ -52,11 +53,7 @@ def inspect_official_evaluator_status(eval_cfg: Mapping[str, Any]) -> dict[str, 
         "evaluate_py_path": str(p),
         "exists": exists,
         "hidden_labels_accessible": hidden_accessible,
-        "action_required": (
-            None
-            if exists
-            else f"Configured official evaluator not found or not a `.py` file: {p}"
-        ),
+        "action_required": (None if exists else f"Configured official evaluator not found or not a `.py` file: {p}"),
     }
 
 
@@ -81,7 +78,7 @@ def export_predictions_for_official_evaluator(
     predictions: Sequence[PredictionOutput],
     cfg: EngineConfig,
     output_path: str | Path,
-    extra_id_field: Optional[str] = None,
+    extra_id_field: str | None = None,
     protected_input_paths: Sequence[str | Path] = (),
 ) -> dict[str, Any]:
     """Validate prediction alignment and active taxonomy categories before writing submission file."""
@@ -114,8 +111,7 @@ def export_predictions_for_official_evaluator(
         sev_val = p.pred_severity.value
         if sev_val not in valid_sevs:
             raise ValueError(
-                f"Predicted severity {sev_val!r} for record_id={rec.record_id!r} "
-                "is outside configured severity_levels."
+                f"Predicted severity {sev_val!r} for record_id={rec.record_id!r} is outside configured severity_levels."
             )
         row: dict[str, Any] = {
             "record_id": rec.record_id,
@@ -138,11 +134,23 @@ def export_predictions_for_official_evaluator(
     out.parent.mkdir(parents=True, exist_ok=True)
     suffix = out.suffix.lower()
     if suffix == ".csv":
-        fieldnames = list(rows[0].keys()) if rows else [
-            "record_id", "source_record_id", "store_id", "source_channel",
-            "pred_issue", "issue_confidence", "pred_severity", "severity_confidence",
-            "actionability_prob", "pred_actionable", "model_version",
-        ]
+        fieldnames = (
+            list(rows[0].keys())
+            if rows
+            else [
+                "record_id",
+                "source_record_id",
+                "store_id",
+                "source_channel",
+                "pred_issue",
+                "issue_confidence",
+                "pred_severity",
+                "severity_confidence",
+                "actionability_prob",
+                "pred_actionable",
+                "model_version",
+            ]
+        )
         with out.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=fieldnames)
             writer.writeheader()
@@ -172,7 +180,7 @@ def run_official_evaluator(
     evaluator_args: Sequence[str],
     log_path: str | Path,
     protected_input_paths: Sequence[str | Path] = (),
-    python_executable: Optional[str] = None,
+    python_executable: str | None = None,
 ) -> dict[str, Any]:
     """Execute official `evaluate.py` untouched, verify input immutability, and archive logs verbatim."""
     status_info = inspect_official_evaluator_status(eval_cfg)
@@ -188,11 +196,9 @@ def run_official_evaluator(
 
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     post_hashes = compute_files_sha256(protected_input_paths) if protected_input_paths else {}
-    inputs_unchanged = (pre_hashes == post_hashes)
+    inputs_unchanged = pre_hashes == post_hashes
     if not inputs_unchanged:
-        raise RuntimeError(
-            "Official evaluator mutated a protected input or test-label file (SHA-256 mismatch)."
-        )
+        raise RuntimeError("Official evaluator mutated a protected input or test-label file (SHA-256 mismatch).")
 
     log_file = reject_remote_uri(log_path)
     log_file.parent.mkdir(parents=True, exist_ok=True)

@@ -16,11 +16,8 @@ unless a safe zero-semantics-change policy optimisation is explicitly evaluated 
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
 import cProfile
-from datetime import datetime, timedelta
 import json
-from pathlib import Path
 import pstats
 import resource
 import subprocess
@@ -28,6 +25,9 @@ import sys
 import tempfile
 import time
 import tracemalloc
+from collections import defaultdict
+from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
@@ -160,7 +160,9 @@ def _run_stat_detection(
 
     hist_stats = {
         (sid, iss): (
-            float(sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < history_end_excl.date())),
+            float(
+                sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < history_end_excl.date())
+            ),
             hist_exp_by_store.get(sid, 0.0),
         )
         for sid, iss in active_pairs
@@ -193,7 +195,9 @@ def _run_stat_detection(
             val_fit_exp[st.store_id] = e_sum
         val_priors_in = {
             (sid, iss): (
-                float(sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < val_start_dt.date())),
+                float(
+                    sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < val_start_dt.date())
+                ),
                 val_fit_exp[sid],
             )
             for sid, iss in active_pairs
@@ -244,9 +248,7 @@ def _run_stat_detection(
         )
         h_counts = [int(day_map.get(d, 0)) for d in horizon_dates]
         h_rates = [expected_daily_rate(posterior, d, weekday_factors) for d in horizon_dates]
-        _, _, cusum_max = compute_poisson_cusum_series(
-            h_counts, h_rates, shift_multiplier_kappa=kappa, min_mu0=min_mu0
-        )
+        _, _, cusum_max = compute_poisson_cusum_series(h_counts, h_rates, shift_multiplier_kappa=kappa, min_mu0=min_mu0)
         min_bp, latest_bp, latest_r, latest_nb_p = rolling_window_burst_series(
             horizon_dates, h_counts, posterior, weekday_factors, window_sizes
         )
@@ -684,7 +686,11 @@ def run_primary_pure_e2e_subprocess(n_records: int, n_stores: int, n_categories:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Quality Gate 3 Uninstrumented 40k Performance Benchmark.")
     parser.add_argument("--single-worker", action="store_true")
-    parser.add_argument("--mode", default="uninstrumented", choices=["uninstrumented", "pure_e2e", "stage_timed", "tracemalloc", "policy_profile"])
+    parser.add_argument(
+        "--mode",
+        default="uninstrumented",
+        choices=["uninstrumented", "pure_e2e", "stage_timed", "tracemalloc", "policy_profile"],
+    )
     parser.add_argument("--n-records", type=int, default=40000)
     parser.add_argument("--n-stores", type=int, default=25)
     parser.add_argument("--n-categories", type=int, default=30)
@@ -723,7 +729,7 @@ def main() -> int:
         )
         primary_runs.append(r)
         print(
-            f"  -> Run {rep+1} (seed={42+rep}): score={r['scoring_wall_seconds']:.2f}s | "
+            f"  -> Run {rep + 1} (seed={42 + rep}): score={r['scoring_wall_seconds']:.2f}s | "
             f"with_train={r['total_with_train_seconds']:.2f}s | {r['records_per_second_scoring']:.1f} rec/s | "
             f"RSS={r['peak_rss_mib']:.2f} MiB | sims={r['total_mc_draws']:,} | alerts={r['n_policy_alerts']}",
             flush=True,
@@ -738,7 +744,10 @@ def main() -> int:
         n_categories=30,
         seed=42,
     )
-    print(f"  -> Stage Diagnostic score={stage_diag['scoring_wall_seconds']:.2f}s | stages={stage_diag['stage_seconds']}", flush=True)
+    print(
+        f"  -> Stage Diagnostic score={stage_diag['scoring_wall_seconds']:.2f}s | stages={stage_diag['stage_seconds']}",
+        flush=True,
+    )
 
     # 3. Separate cProfile Policy Bottleneck Pass (40,000 x 25 x 30, seed=42)
     print("[qg3] Running Policy Guardrail v2 cProfile Diagnostic Pass (40,000 records)...", flush=True)

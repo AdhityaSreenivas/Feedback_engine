@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+
 from rapidfuzz import fuzz, process
 
 from feedback_engine.contracts import NormalizedRecord, RawRecord, SourceChannel
@@ -92,24 +93,88 @@ CANONICAL_RETAIL_VOCAB: list[str] = [
 ]
 
 HINGLISH_CUES = {
-    "hai", "h", "ho", "raha", "rahi", "gaya", "gayi", "nikla", "nikli",
-    "kharab", "garam", "thanda", "nahi", "nahin", "kya", "bahut", "bohot",
-    "doodh", "keeda", "badboo", "gaali", "badtameezi", "chori", "bik", "mehenga",
+    "hai",
+    "h",
+    "ho",
+    "raha",
+    "rahi",
+    "gaya",
+    "gayi",
+    "nikla",
+    "nikli",
+    "kharab",
+    "garam",
+    "thanda",
+    "nahi",
+    "nahin",
+    "kya",
+    "bahut",
+    "bohot",
+    "doodh",
+    "keeda",
+    "badboo",
+    "gaali",
+    "badtameezi",
+    "chori",
+    "bik",
+    "mehenga",
 }
 TAMIL_ROMAN_CUES = {
-    "puchi", "karappanpoochi", "alukku", "thittinar", "illai", "illa",
-    "iruku", "irukku", "keduthu", "pochu", "paal", "romba", "aana", "thee",
-    "minsaaram", "kevalam", "kadale", "neruppu",
+    "puchi",
+    "karappanpoochi",
+    "alukku",
+    "thittinar",
+    "illai",
+    "illa",
+    "iruku",
+    "irukku",
+    "keduthu",
+    "pochu",
+    "paal",
+    "romba",
+    "aana",
+    "thee",
+    "minsaaram",
+    "kevalam",
+    "kadale",
+    "neruppu",
 }
 MARATHI_ROMAN_CUES = {
-    "aahe", "ahe", "nahiye", "burshi", "lagli", "ghaan", "vaas",
-    "asabhya", "vartan", "shengdana", "aag", "pan", "khup", "zhala",
+    "aahe",
+    "ahe",
+    "nahiye",
+    "burshi",
+    "lagli",
+    "ghaan",
+    "vaas",
+    "asabhya",
+    "vartan",
+    "shengdana",
+    "aag",
+    "pan",
+    "khup",
+    "zhala",
 }
 
 ASSET_ENTITIES = [
-    "freezer", "chiller", "fridge", "ac", "pos", "upi", "scanner",
-    "counter", "washroom", "shelf", "app", "ice cream", "milk",
-    "curd", "dairy", "wire", "ceiling", "floor",
+    "freezer",
+    "chiller",
+    "fridge",
+    "ac",
+    "pos",
+    "upi",
+    "scanner",
+    "counter",
+    "washroom",
+    "shelf",
+    "app",
+    "ice cream",
+    "milk",
+    "curd",
+    "dairy",
+    "wire",
+    "ceiling",
+    "floor",
 ]
 
 NUMERIC_UNIT_RE = re.compile(
@@ -133,11 +198,7 @@ def _fuzzy_repair_tokens(text: str, min_len: int = 5, threshold: int = 88) -> st
     vocab_set = set(CANONICAL_RETAIL_VOCAB)
     for tok in tokens:
         clean_alpha = re.sub(r"[^a-z]", "", tok)
-        if (
-            len(clean_alpha) >= min_len
-            and clean_alpha == tok
-            and clean_alpha not in vocab_set
-        ):
+        if len(clean_alpha) >= min_len and clean_alpha == tok and clean_alpha not in vocab_set:
             match = process.extractOne(
                 clean_alpha,
                 CANONICAL_RETAIL_VOCAB,

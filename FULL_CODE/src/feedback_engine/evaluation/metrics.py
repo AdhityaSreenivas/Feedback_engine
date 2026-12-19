@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+
 import numpy as np
 from sklearn.metrics import average_precision_score, brier_score_loss, f1_score
 
 from feedback_engine.contracts import Disposition, EscalationItem, PolicyAlert, PredictionOutput, SeverityLevel
-
 
 SEVERITY_TO_INT = {SeverityLevel.LOW: 0, SeverityLevel.MEDIUM: 1, SeverityLevel.HIGH: 2}
 
@@ -48,11 +47,7 @@ def evaluate_classifier_metrics(
     sev_f1 = float(f1_score(true_sevs, pred_sevs, average="macro", zero_division=0))
     sev_mae = float(np.mean(np.abs(np.asarray(true_sevs) - np.asarray(pred_sevs))))
     act_f1 = float(f1_score(true_actionable, pred_act, zero_division=0))
-    act_pr_auc = (
-        float(average_precision_score(true_actionable, prob_act))
-        if len(set(true_actionable)) > 1
-        else 0.0
-    )
+    act_pr_auc = float(average_precision_score(true_actionable, prob_act)) if len(set(true_actionable)) > 1 else 0.0
     act_ece = compute_ece(true_actionable, prob_act)
     act_brier = float(
         brier_score_loss(
@@ -90,8 +85,7 @@ def evaluate_escalation_precision(
 ) -> float:
     """Measure actual escalation precision: fraction of escalated alerts confirmed actionable."""
     active = [
-        e for e in escalations
-        if e.disposition in {Disposition.HIGH_SAFETY_REVIEW, Disposition.OPERATIONAL_ESCALATION}
+        e for e in escalations if e.disposition in {Disposition.HIGH_SAFETY_REVIEW, Disposition.OPERATIONAL_ESCALATION}
     ]
     if not active:
         return 0.0
@@ -103,7 +97,7 @@ def evaluate_escalation_precision(
 
 
 def evaluate_detection_lead_time(
-    alert_timestamp: Optional[datetime],
+    alert_timestamp: datetime | None,
     incident_onset: datetime,
     baseline_detection: datetime,
 ) -> dict[str, float]:

@@ -4,9 +4,9 @@
 (app reviews, online reviews, call-centre tickets and staff shift notes, in English, Hinglish and
 transliterated Indian languages), labels every record, routes it to the team that owns it, escalates safety
 risks, writes a one-page brief per region, and flags a problem at one store before it spreads.
-Team ZE2K26264's submission for **ZENITH'26 RT-05 (R5): Voice of Store**.
+Team ZE26R13's submission for **ZENITH'26 RT-05 (R5): Voice of Store**.
 
-`python 3.11` · `scikit-learn` · `streamlit` · `postgresql (hosted)` · `offline, no network, no downloaded model`
+`python 3.11` · `pandas` · `scikit-learn` · `scipy` · `streamlit` · `offline: no network, no downloaded model, no GPU`
 
 ![Home page of the Feedback Engine dashboard](FULL_CODE/docs/r5/screenshots/home.png)
 
@@ -20,6 +20,37 @@ Team ZE2K26264's submission for **ZENITH'26 RT-05 (R5): Voice of Store**.
 | **Act** | Owner team and P1/P2/P3 escalation for every issue; one-page PDF brief per region; P1 safety review queue |
 | **Use** | Dashboard with role-based sign-in: Executive, Regional Manager, Store Manager, Function Owner, Call-Centre Supervisor, Admin, plus one judge account that sees everything |
 | **Results** | Classification 0.942 on locked weeks (estimated; organiser baseline 0.581 on the same rows) · public `evaluate.py` primary 0.800 (verified, in-sample) · public incident flagged one week before the naive rule (verified) · hidden-split score unknown |
+
+### For evaluators: verify in 5 minutes
+
+With the organiser CSVs in `data/` and the install below, one command re-checks every graded claim and prints
+PASS or FAIL per line (about 75 seconds on the development Mac; it writes nothing to the repository):
+
+```bash
+.venv/bin/python FULL_CODE/scripts/r5/verify_all.py --data data
+```
+
+Expected output (run on 2026-12-19):
+
+```
+PASS  predictions: 39769 rows for 39769 feedback records
+PASS  submission files: schemas valid; 66 flags; detector_cmd.txt runs FULL_CODE/detect.py
+PASS  evidence rule: 66 of 66 flags pass checks a-d
+PASS  flag cap: at most 3 flags a week (limit 3)
+PASS  organiser evaluate.py (public labels, in-sample): PRIMARY SCORE (0..1, higher is better): 0.8000
+PASS  locked fold reproduced: classification 0.9422 (saved 0.9422)
+PASS  detector command reproduces flags: weeks 2026-04-06, 2026-06-29, 2026-09-21 match the submitted file
+PASS  Sunday cut-off: week 2026-06-29: 500 records after Sunday added, flags unchanged
+```
+
+The evaluator line is **in-sample** (the model learned from those labels). The out-of-sample figure is the locked
+fold; the hidden-split score is unknown. Full tests: `cd FULL_CODE && ../.venv/bin/python -m pytest -q`.
+
+**Known limitations (also in section 10).** Exact critical-severity recall is 3 of 8 on the locked fold;
+the hidden-split score and precision are unknown; there is no runtime language tagger; seasonality is handled
+only through footfall and each store's history; two display-side items from an independent review (replay-page
+causality, source of per-language tags) were not changed before the deadline. The detector's mean incident score
+on fresh synthetic seed sets ranges 0.37 to 0.51 (naive rule 0.333).
 
 ### Try it in two minutes
 
@@ -36,11 +67,36 @@ On the sign-in page pick **Sign in as the judge** (every page) or choose a role 
 |---|---|
 | ![Sign-in page with six role cards](FULL_CODE/docs/r5/screenshots/signin.png) | ![Operational overview with filters, figures and weekly charts](FULL_CODE/docs/r5/screenshots/overview.png) |
 
-**Hosting:** a free Render Blueprint (Singapore) for `https://feedbackengine.perfectionists.me` is in
-[FULL_CODE/deploy/](FULL_CODE/deploy/README.md). The site is live only after its Render and DNS steps are done.
-The submission never depends on it.
+## How it works
 
-> **Status: all six build phases are complete. Team ZE2K26264.** The classifier, the weekly
+```
+ data/feedback.csv ─┐
+ issue_taxonomy.csv ├─► io + weeks ──► features (TF-IDF word + char)
+ store_master.csv   │   (calendar      │
+ week_calendar.csv ─┘    weeks)        ▼
+                                  classifier heads ─────────────► submission/R5_predictions.csv
+                                  issue · severity (+ taxonomy        (every record: issue type,
+                                  floors) · actionable                 severity, actionable)
+                                       │
+                                       ▼
+ FULL_CODE/detect.py ──► weekly causal detector (only data up to each week's Sunday)
+   --as-of WEEK          store × issue counts vs footfall-adjusted expectation, ramp,
+                         evidence gate (≥2 records), min score, ≤3 flags ─► submission/R5_emerging_flags.csv
+                                       │
+                                       ▼
+                         routing + escalation (owner team and P1/P2/P3 from the taxonomy)
+                                       │
+               ┌───────────────────────┼─────────────────────────┐
+               ▼                       ▼                         ▼
+     one-page PDF brief per     Streamlit dashboard          incident association
+     region (top 5, quotes,     (role-based sign-in,         (same incident across
+     stores, trend arrows)      P1 safety queue, lab)        channels; no row removed)
+```
+
+Scoring is the organiser's untouched `FULL_CODE/reference/r5_pack/evaluate.py`
+(`0.6 × classification + 0.4 × lead time`).
+
+> **Status: all six build phases are complete. Team ZE26R13.** The classifier, the weekly
 > emerging-issue detector, the five one-page regional briefs, the RT-05 dashboard and the incident
 > association are built and tested. The three graded files are in `submission/`. The submission zip is
 > built locally from a fresh clone and rehearsed offline; it has **not** been uploaded. Section 9 says, for
@@ -106,9 +162,9 @@ and the demo.
 | Submission validators | Check predictions, flags and the detector command exactly as the evaluator does, plus stricter checks | **Built** (`r5/submission.py`) |
 | Classifier | TF-IDF features; issue ensemble (LR + calibrated SVM + Complement NB); severity model + taxonomy floors; actionable rules + specificity model | **Built** (`r5/features.py`, `heads.py`; [model card](FULL_CODE/docs/r5/MODEL_CARD.md)) |
 | Weekly detector | Footfall-adjusted expected counts shrunk to each store's history, a ramp term, soft chain-wide context, evidence gating, a minimum score, at most 3 flags a week | **Built** (`r5/detector/`, `FULL_CODE/detect.py`) |
-| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and an 8-page Streamlit dashboard; P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
+| Briefs and dashboard | One weekly view-model feeds five one-page regional PDFs and a Streamlit dashboard (16 analysis pages, plus 10 role pages when sign-in is on); P1 safety queue with the deterministic safety lexicon as a second opinion | **Built** (`r5/product/`, `FULL_CODE/r5_app.py`; [sample briefs](FULL_CODE/docs/r5/sample_briefs/)) |
 | Incident association | Links records that look like the same incident (exact repeat, probable cross-channel copy, possible same incident) into cards; never removes a row | **Built** (`r5/product/association.py`) |
-| Packaging | Builds `ZE2K26264_R5.zip` from a fresh clone and rehearses it offline with the untouched evaluator | **Built** (`FULL_CODE/scripts/r5/make_zip.sh`, `rehearse_zip.py`) |
+| Packaging | Builds `ZE26R13_RT05.zip` from a fresh clone and rehearses it offline with the untouched evaluator | **Built** (`FULL_CODE/scripts/r5/make_zip.sh`, `rehearse_zip.py`) |
 
 The full design, with its reasoning, is in
 [FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md).
@@ -125,19 +181,20 @@ The full design, with its reasoning, is in
 | 5. Package | README accuracy review (every command re-run from a fresh clone), zip from a fresh clone, offline zip rehearsal, demo script, judge Q&A | Done |
 | 6. On-site | Settings files for the detector and briefs; six config-only drills with tests; on-site playbook | Done |
 | 7. Multi-user | Role-based sign-in, six persona dashboards and a judge demo account, behind `ENABLE_PERSONAS` (off by default) | Done, in `main`; see `FULL_CODE/REPORT.md` |
-| 8. Hosting | Shared PostgreSQL for users, statuses, reviews and the audit log (SQLite stays the local default); private data download; free Render Blueprint | Ready; deploy steps in [FULL_CODE/deploy/README.md](FULL_CODE/deploy/README.md) |
+| 8. Hosting (branch `deploy/render-prep`) | Shared PostgreSQL for users, statuses, reviews and the audit log (SQLite stays the local default); private data download checked by SHA-256; view-only demo; free Render Blueprint | Ready; steps in [FULL_CODE/docs/r5/DEPLOY_CHECKLIST.md](FULL_CODE/docs/r5/DEPLOY_CHECKLIST.md) |
 
 ## 4. Tech stack
 
 - Python 3.11 (`requires-python >= 3.11`; verified with 3.11.18)
 - R5 runtime code: **pandas, numpy, scipy and scikit-learn only**; the detector runs offline in about
-  11 seconds a week (15 at most)
+  11 seconds a week (15 at most) on the development Mac; runtime is machine-dependent
 - Classifier: scikit-learn (TF-IDF, logistic regression, LinearSVC, Complement NB); detector tail
   probabilities: scipy
 - Pre-R5 system (kept in `FULL_CODE/`): polars, duckdb, pydantic, LightGBM, ReportLab PDFs, Streamlit
 - Dashboard: Streamlit 1.68, Altair charts, IBM Plex type and Phosphor icons; role-based sign-in with salted
   password hashes and server-side sessions
-- Storage: SQLite locally; PostgreSQL when hosted (`DATABASE_URL`, psycopg 3)
+- Storage: SQLite (users, sessions, statuses, reviews, audit log) in a local workspace folder; PostgreSQL when
+  hosted (`DATABASE_URL`, psycopg 3)
 - Tests: pytest, Playwright browser tests with an axe accessibility scan; CI: GitHub Actions (`.github/workflows/ci.yml`)
 
 ## 5. Repository layout
@@ -183,7 +240,7 @@ python3.11 -m venv .venv
 ```
 
 ```bash
-.venv/bin/python -m pip install -e "FULL_CODE[dev,dashboard]"
+.venv/bin/python -m pip install -e "FULL_CODE[dev,dashboard]"   # or exact versions: -r FULL_CODE/requirements.txt
 ```
 
 The virtual environment lives at the repository root; `FULL_CODE/Makefile` and
@@ -409,13 +466,13 @@ Novel-text bench (Phase 3.1; the held-out step refuses to run again once its res
 
 ### Building the submission zip
 
-From the repository root, with our team id `ZE2K26264`. The script
+From the repository root, with our zip name `ZE26R13_RT05`. The script
 clones the repository into a temporary folder, checks out `main` (or the ref given as the second
 argument) and zips only the tracked `README.md`, `.gitignore`, `submission/` and `FULL_CODE/`, so `.git/`,
-`.github/`, `data/` and `.venv/` stay out. It writes `dist/ZE2K26264_R5.zip` and uploads nothing.
+`.github/`, `data/` and `.venv/` stay out. It writes `dist/ZE26R13_RT05.zip` and uploads nothing.
 
 ```bash
-bash FULL_CODE/scripts/r5/make_zip.sh ZE2K26264
+bash FULL_CODE/scripts/r5/make_zip.sh ZE26R13_RT05
 ```
 
 Rehearse the organisers' check on that zip (about 6 minutes). It unzips into a temporary folder, copies
@@ -424,7 +481,7 @@ the unzipped top folder for every calendar week with the network blocked, checks
 the submitted file, and runs the untouched `evaluate.py`. The report is written next to the zip.
 
 ```bash
-.venv/bin/python FULL_CODE/scripts/r5/rehearse_zip.py dist/ZE2K26264_R5.zip --data data
+.venv/bin/python FULL_CODE/scripts/r5/rehearse_zip.py dist/ZE26R13_RT05.zip --data data
 ```
 
 ### Demo
@@ -474,6 +531,18 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 
 ## 9. Results: verified, estimated and unknown
 
+**Precision statement (one wording, used everywhere).**
+(a) The `evaluate.py` scores below come from the public labels the model also learned from: they are
+*in-sample* and are not an estimate of the hidden split.
+(b) Out of sample, on the locked fold (weeks 12 to 13, scored once): 267 of 274 records we marked actionable
+were truly actionable (97.45%), and 69 of the 70 also marked high/critical (98.57%).
+(c) Precision on the hidden split is **unknown** until the organisers score it.
+
+**Flag budget, stated plainly.** The detector keeps at most 3 flags a week, so the flood factor stays 1.0. In
+weeks 14 to 26 it raised 38 flags (2.92 a week) and hit the cap in 12 of those 13 weeks. On the public labels flag
+precision is 0.071 (2 of 28 scored flags are on the one public incident), which says little about the hidden
+incidents but is reported as measured.
+
 - **Verified** (measured directly, reproducible from this repository): the baseline reproduction,
   evaluator parity, the format and reproducibility of the three submission files, the detector runtime,
   causality and disguise tests, and the zip rehearsal.
@@ -492,7 +561,7 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 | Loader parity | Same accept/reject decision as the evaluator on 24 good and bad fixtures | `tests/r5/test_submission_validators.py` |
 | Classifier, development folds (out-of-fold, used for selection) | Classification composite **0.9074** and **0.9179** | `experiments/r5/phase2/dev_summary.json` |
 | Classifier, locked confirmation fold (out-of-fold, run once) | Composite **0.9422** (issue macro-F1 0.9247, severity wF1 0.9431, actionable F1 0.9762) | `experiments/r5/phase2/locked_fold.json` |
-| Precision statement, locked fold | 97.5% of 274 records marked actionable were truly actionable; 98.6% of the 70 also marked high/critical | same file |
+| Precision statement, locked fold | 97.45% (267 of 274) records marked actionable were truly actionable; 98.57% (69 of the 70) also marked high/critical | same file |
 | Organiser baseline on the same folds (apples to apples) | Locked fold composite **0.5807** (issue macro-F1 0.5670, severity wF1 0.4562, actionable F1 0.7326) against our **0.9422**; dev A 0.5953 vs 0.9074; dev B 0.5670 vs 0.9179. The baseline is rule-based and has no training, so it is scored directly on each fold's test rows | `FULL_CODE/experiments/r5/audit/classifier.json` (`scripts/r5/audit_final.py classifier`) |
 | P1 safety queue, locked fold (report only, no change made) | 55 records in the queue; **96.4%** are truly high or critical (53 of 55). The queue holds **58.2%** of the true high/critical records (53 of 91) and **all 8** true critical records. Exact critical recall of the classifier is 37.5% (3 of 8), and actionable precision is 97.45%. These are three different measures | same file |
 | Classifier on its own training labels | 1.0 (**in-sample memorisation, not an estimate**) | `experiments/r5/phase2/final_in_sample.json` |
@@ -508,9 +577,9 @@ likely judge questions are in [FULL_CODE/docs/r5/JUDGE_QA.md](FULL_CODE/docs/r5/
 | Incident association, injected cross-channel copies | 88.4% of 829 known copy pairs linked as probable or exact. 76.3% of probable or exact links touching an injected record were true copy pairs; most of the rest link two different injected customers whose texts were paraphrased from the same source text | `experiments/r5/phase4/association_bench.json` |
 | Detector runtime | 10.9 s per week on average, 15.4 s at most (limit 10 minutes) | `experiments/r5/phase3/cli_run_log.json` |
 | `submission/R5_emerging_flags.csv` | 66 flags over 26 weeks (none in week 1, which has no history; at most 3 a week, fewer in quiet weeks since the minimum score of 4.0); equals the command run week by week | `tests/r5/test_detector_cli.py` |
-| Submission zip rehearsal | `ZE2K26264_R5.zip` (top level only `README.md`, `.gitignore`, `submission/`, `FULL_CODE/`): detector command run from the unzipped folder for all 26 weeks with the network blocked and imports pinned to the unzipped code; rebuilt flags **identical** to the submitted file; the predictions file also rebuilt byte for byte; untouched `evaluate.py` exits cleanly with the same scores as above | `rehearse_zip.py` (report written next to the zip) |
+| Submission zip rehearsal | `ZE26R13_RT05.zip` (top level only `README.md`, `.gitignore`, `submission/`, `FULL_CODE/`): detector command run from the unzipped folder for all 26 weeks with the network blocked and imports pinned to the unzipped code; rebuilt flags **identical** to the submitted file; the predictions file also rebuilt byte for byte; untouched `evaluate.py` exits cleanly with the same scores as above | `rehearse_zip.py` (report written next to the zip) |
 | README commands | Every command in sections 6 and 7 re-run from a fresh clone on 2026-12-18 after the documented setup (venv and install: 30 s). All exited 0. Classifier selection, `final` and `make_flags.py` rewrote `R5_predictions.csv` and `R5_emerging_flags.csv` **byte for byte**; both detector benches reproduced their committed results (only timing fields differ); the baseline reproduced 0.4808; the held-out steps refused to run again, as designed | Phase 5 note in the [build plan](FULL_CODE/docs/r5/RT05_AUDIT_AND_BUILD_PLAN.md) |
-| Test suite | 274 tests (138 RT-05, 136 legacy). Development environment (with the optional `[muril]` extra and the organiser pack folder beside the repository), on the integrated `main` of 2026-12-18: **274 passed, 0 skipped**. The earlier fresh-clone README-install result (229 passed, 8 skipped, when the suite had 237 tests) has not been re-run for the 37 new dashboard tests; without `[muril]` the 7 legacy PyTorch tests skip, and without the organiser pack folder the sample-predictions check skips | `pytest -q -rs` from `FULL_CODE/` |
+| Test suite | 444 tests: 308 RT-05 (including 71 Playwright browser tests with an axe accessibility scan) and 136 legacy. Fresh clone of `main`, 2026-12-19: **443 passed, 1 skipped** (the skipped check needs the organiser pack folder beside the repository; it passes when present). Runtime about 14 minutes on the development Mac, machine-dependent | `pytest -q -rs` from `FULL_CODE/` |
 
 Critical-severity recall is the weakest classifier output (9 of 19 true criticals across the three
 folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
@@ -528,7 +597,12 @@ folds); see the [model card](FULL_CODE/docs/r5/MODEL_CARD.md).
   are listed as *possible* items only, and never change a prediction.
 - The detector's lead-time estimate comes from synthetic injected incidents; the three hidden incidents
   may be shaped differently. On EX-1 the best possible lead is +2 (three records can be attributed to its store in the week after onset, only one in the onset week); we reach +1 (it was 0 before Phase 3.1). Chain-wide decoy waves still take about half a flag in their week, and large (Hyper) stores are the hardest case.
-- Exact critical-severity recall is low (about half); safety review is therefore driven by the taxonomy's high-floor types, not by the critical label alone.
+- Seasonality is handled only in part: expected counts adjust for footfall and each store's own history, but there
+  is no explicit seasonal model, so a chain-wide seasonal rise can still look like a store-level ramp.
+- Raised by an independent review and not changed before the deadline: the causality of the dashboard's replay
+  view (a display page; the submission detector itself is causal and tested on a disguised copy), and how the
+  per-language figures obtain their language tags. Both are display-side and do not affect the submission files.
+- Exact critical-severity recall is low (3 of 8 true criticals on the locked fold, 37.5%); safety review is therefore driven by the taxonomy's high-floor types, not by the critical label alone.
 - The older Streamlit dashboard and PDF briefs under `src/feedback_engine/dashboard` and `reporting` belong
   to the pre-R5 system: they use the old schema and show **synthetic demonstration data**. The RT-05
   product is `r5/product/` and `FULL_CODE/r5_app.py`.

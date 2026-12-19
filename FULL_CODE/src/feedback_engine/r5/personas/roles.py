@@ -108,9 +108,18 @@ class User:
         return "All regions"
 
 
+READ_ACTIONS = frozenset({"download_brief", "view_audit", "view_as"})  # actions that change nothing shared
+
+
 def can(user: User | None, action: str) -> bool:
-    """Whether ``user`` may take ``action``."""
-    return user is not None and action in ACTIONS.get(user.role, frozenset())
+    """Whether ``user`` may take ``action``. With ``DEMO_READONLY`` on, demo accounts keep only the read actions."""
+    if user is None or action not in ACTIONS.get(user.role, frozenset()):
+        return False
+    if user.is_demo and action not in READ_ACTIONS:
+        from .config import demo_readonly  # local: config does not import roles, but keep roles import-light
+
+        return not demo_readonly()
+    return True
 
 
 def may_open(user: User | None, page: str, existing_pages: set[str] | None = None) -> bool:

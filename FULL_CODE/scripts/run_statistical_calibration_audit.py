@@ -25,14 +25,13 @@ Provenance: All simulations carry `SYNTHETIC_DEV_ONLY`.
 from __future__ import annotations
 
 import argparse
+import json
+import sys
+import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
-import json
-import math
 from pathlib import Path
-import sys
-import time
 from typing import Any
 
 import numpy as np
@@ -50,7 +49,6 @@ from feedback_engine.anomaly import (  # noqa: E402
     build_gamma_posterior,
     calibrate_horizon_pvalues_with_details,
     combine_dependent_pvalues,
-    compute_adaptive_mc_budget,
     compute_poisson_cusum_series,
     compute_store_exposure_weights,
     estimate_empirical_bayes_priors,
@@ -210,9 +208,7 @@ def _eval_audit_dataset(task_args: tuple[AuditScenarioSpec, int, int, dict[str, 
         for s in stores
     }
     cat_mult = {
-        c: float(rng.gamma(spec.corr_cat_shape, 1.0 / spec.corr_cat_shape))
-        if spec.corr_cat_shape
-        else 1.0
+        c: float(rng.gamma(spec.corr_cat_shape, 1.0 / spec.corr_cat_shape)) if spec.corr_cat_shape else 1.0
         for c in cats
     }
 
@@ -237,8 +233,7 @@ def _eval_audit_dataset(task_args: tuple[AuditScenarioSpec, int, int, dict[str, 
     planted: dict[tuple[str, str], dict[str, Any]] = {}
     if spec.suite == "mixed":
         candidate_indices = [
-            i for i, (_, c) in enumerate(pairs)
-            if (spec.overdisp_null_only_cat_fraction >= 1.0 or c not in od_cats)
+            i for i, (_, c) in enumerate(pairs) if (spec.overdisp_null_only_cat_fraction >= 1.0 or c not in od_cats)
         ]
         chosen_indices: set[int] = set()
         kinds_to_assign: list[str] = (
@@ -249,7 +244,9 @@ def _eval_audit_dataset(task_args: tuple[AuditScenarioSpec, int, int, dict[str, 
 
         if spec.correlated_cluster_shocks > 0:
             elig_cats = [c for c in cats if (spec.overdisp_null_only_cat_fraction >= 1.0 or c not in od_cats)]
-            store_choices = rng.choice(len(stores), size=min(spec.correlated_cluster_shocks, len(stores)), replace=False)
+            store_choices = rng.choice(
+                len(stores), size=min(spec.correlated_cluster_shocks, len(stores)), replace=False
+            )
             for s_idx in store_choices:
                 sid = stores[int(s_idx)].store_id
                 c_choices = rng.choice(len(elig_cats), size=min(3, len(elig_cats)), replace=False)
@@ -676,11 +673,7 @@ def run_audit_scenario(spec: AuditScenarioSpec, stats_cfg: dict[str, Any], worke
         ph_ci = v2.mean_ci_95(ph_rates)
 
         # Exact global-null identity check
-        exact_fdr_eq_fwer = (
-            abs(fdr_ci["mean"] - fwer_val) < 1e-12
-            if m1 == 0
-            else None
-        )
+        exact_fdr_eq_fwer = abs(fdr_ci["mean"] - fwer_val) < 1e-12 if m1 == 0 else None
 
         # Format stratification
         fmt_strat = {}
@@ -729,7 +722,15 @@ def run_audit_scenario(spec: AuditScenarioSpec, stats_cfg: dict[str, Any], worke
             "per_hypothesis_false_alert_rate_ci95": [ph_ci["ci_low"], ph_ci["ci_high"]],
             "precision_pooled": tp_sum / max(tp_sum + fp_sum, 1) if m1 > 0 else None,
             "mean_dataset_ppv_when_R_pos": (
-                float(np.mean([r["per_thr"][thr_key]["TP"] / r["per_thr"][thr_key]["R"] for r in results if r["per_thr"][thr_key]["R"] > 0]))
+                float(
+                    np.mean(
+                        [
+                            r["per_thr"][thr_key]["TP"] / r["per_thr"][thr_key]["R"]
+                            for r in results
+                            if r["per_thr"][thr_key]["R"] > 0
+                        ]
+                    )
+                )
                 if m1 > 0 and any(r["per_thr"][thr_key]["R"] > 0 for r in results)
                 else None
             ),
@@ -820,7 +821,9 @@ def run_audit_scenario(spec: AuditScenarioSpec, stats_cfg: dict[str, Any], worke
     }
 
 
-def _marginal_worker(args: tuple[GammaPosterior, int, str | None, float | None, float, float, int, list[int], float, float, int, int]) -> dict[str, Any]:
+def _marginal_worker(
+    args: tuple[GammaPosterior, int, str | None, float | None, float, float, int, list[int], float, float, int, int],
+) -> dict[str, Any]:
     """Simulate a chunk of single-hypothesis null draws under GP, NB2, Linear-VMR, or Oracle."""
     post, n_rep, od_mode, od_phi, true_shape, true_rate, m_hyp, window_sizes, kappa, min_mu0, n_mc, chunk_seed = args
     rng = np.random.default_rng(chunk_seed)
@@ -874,7 +877,9 @@ def _marginal_worker(args: tuple[GammaPosterior, int, str | None, float | None, 
     }
 
 
-def run_oracle_and_marginal_diagnostics(stats_cfg: dict[str, Any], workers: int = 8, quick: bool = False) -> list[dict[str, Any]]:
+def run_oracle_and_marginal_diagnostics(
+    stats_cfg: dict[str, Any], workers: int = 8, quick: bool = False
+) -> list[dict[str, Any]]:
     """Quantify individual detector calibration (p_cusum, p_burst_h, p_comb) across GP, Oracle, NB2, VMR."""
     window_sizes = list(stats_cfg["detectors"]["burst"]["rolling_window_days"])
     kappa = float(stats_cfg["detectors"]["cusum"]["shift_multiplier_kappa"])
@@ -885,26 +890,196 @@ def run_oracle_and_marginal_diagnostics(stats_cfg: dict[str, Any], workers: int 
     n_main = 1500 if quick else 8000
     configs = [
         # Well-specified GP reference (Moderate, Sparse, Flagship, High-rate)
-        ("MDIAG-GP-MOD", 300, GammaPosterior("D1", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), None, None, 3.0, 20.0, n_main, 71001),
-        ("MDIAG-GP-FLAGSHIP", 300, GammaPosterior("D2", "West", "C", 3.0, 20.0, 2.125, False, "diag", 21), None, None, 3.0, 20.0, n_main, 71002),
-        ("MDIAG-GP-SPARSE", 300, GammaPosterior("D3", "West", "C", 0.5, 40.0, 0.5, False, "diag", 21), None, None, 0.5, 40.0, n_main, 71003),
-        ("MDIAG-GP-HIGH", 300, GammaPosterior("D4", "West", "C", 12.0, 20.0, 2.0, False, "diag", 21), None, None, 12.0, 20.0, n_main, 71004),
+        (
+            "MDIAG-GP-MOD",
+            300,
+            GammaPosterior("D1", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            None,
+            None,
+            3.0,
+            20.0,
+            n_main,
+            71001,
+        ),
+        (
+            "MDIAG-GP-FLAGSHIP",
+            300,
+            GammaPosterior("D2", "West", "C", 3.0, 20.0, 2.125, False, "diag", 21),
+            None,
+            None,
+            3.0,
+            20.0,
+            n_main,
+            71002,
+        ),
+        (
+            "MDIAG-GP-SPARSE",
+            300,
+            GammaPosterior("D3", "West", "C", 0.5, 40.0, 0.5, False, "diag", 21),
+            None,
+            None,
+            0.5,
+            40.0,
+            n_main,
+            71003,
+        ),
+        (
+            "MDIAG-GP-HIGH",
+            300,
+            GammaPosterior("D4", "West", "C", 12.0, 20.0, 2.0, False, "diag", 21),
+            None,
+            None,
+            12.0,
+            20.0,
+            n_main,
+            71004,
+        ),
         # True Fixed Lambda Oracle (zero posterior uncertainty) under GP vs NB2(phi=2) vs VMR(2.0)
-        ("MDIAG-ORACLE-LAM-GP", 300, GammaPosterior("D5", "West", "C", 150000.0, 1000000.0, 1.0, False, "oracle", 999), None, None, 150000.0, 1000000.0, n_main, 71005),
-        ("MDIAG-ORACLE-LAM-NB2-PHI2", 300, GammaPosterior("D6", "West", "C", 150000.0, 1000000.0, 1.0, False, "oracle", 999), "nb2", 2.0, 150000.0, 1000000.0, n_main, 71006),
-        ("MDIAG-ORACLE-LAM-VMR2", 300, GammaPosterior("D7", "West", "C", 150000.0, 1000000.0, 1.0, False, "oracle", 999), "vmr", 2.0, 150000.0, 1000000.0, n_main, 71007),
+        (
+            "MDIAG-ORACLE-LAM-GP",
+            300,
+            GammaPosterior("D5", "West", "C", 150000.0, 1000000.0, 1.0, False, "oracle", 999),
+            None,
+            None,
+            150000.0,
+            1000000.0,
+            n_main,
+            71005,
+        ),
+        (
+            "MDIAG-ORACLE-LAM-NB2-PHI2",
+            300,
+            GammaPosterior("D6", "West", "C", 150000.0, 1000000.0, 1.0, False, "oracle", 999),
+            "nb2",
+            2.0,
+            150000.0,
+            1000000.0,
+            n_main,
+            71006,
+        ),
+        (
+            "MDIAG-ORACLE-LAM-VMR2",
+            300,
+            GammaPosterior("D7", "West", "C", 150000.0, 1000000.0, 1.0, False, "oracle", 999),
+            "vmr",
+            2.0,
+            150000.0,
+            1000000.0,
+            n_main,
+            71007,
+        ),
         # NB2 intra-day dose response on Moderate (0.15/d) & Flagship (0.319/d) & High (1.20/d)
-        ("MDIAG-NB2-MOD-PHI5.0", 300, GammaPosterior("D8", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), "nb2", 5.0, 3.0, 20.0, n_main, 71008),
-        ("MDIAG-NB2-MOD-PHI2.0", 300, GammaPosterior("D9", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), "nb2", 2.0, 3.0, 20.0, n_main, 71009),
-        ("MDIAG-NB2-MOD-PHI1.5", 300, GammaPosterior("D10", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), "nb2", 1.5, 3.0, 20.0, n_main, 71010),
-        ("MDIAG-NB2-MOD-PHI0.75", 300, GammaPosterior("D11", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), "nb2", 0.75, 3.0, 20.0, n_main, 71011),
-        ("MDIAG-NB2-FLAGSHIP-PHI2.0", 300, GammaPosterior("D12", "West", "C", 4.65, 31.0, 2.125, False, "diag", 21), "nb2", 2.0, 4.65, 31.0, n_main, 71012),
-        ("MDIAG-NB2-HIGH-PHI2.0", 300, GammaPosterior("D13", "West", "C", 12.0, 20.0, 2.0, False, "diag", 21), "nb2", 2.0, 12.0, 20.0, n_main, 71013),
+        (
+            "MDIAG-NB2-MOD-PHI5.0",
+            300,
+            GammaPosterior("D8", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            "nb2",
+            5.0,
+            3.0,
+            20.0,
+            n_main,
+            71008,
+        ),
+        (
+            "MDIAG-NB2-MOD-PHI2.0",
+            300,
+            GammaPosterior("D9", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            "nb2",
+            2.0,
+            3.0,
+            20.0,
+            n_main,
+            71009,
+        ),
+        (
+            "MDIAG-NB2-MOD-PHI1.5",
+            300,
+            GammaPosterior("D10", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            "nb2",
+            1.5,
+            3.0,
+            20.0,
+            n_main,
+            71010,
+        ),
+        (
+            "MDIAG-NB2-MOD-PHI0.75",
+            300,
+            GammaPosterior("D11", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            "nb2",
+            0.75,
+            3.0,
+            20.0,
+            n_main,
+            71011,
+        ),
+        (
+            "MDIAG-NB2-FLAGSHIP-PHI2.0",
+            300,
+            GammaPosterior("D12", "West", "C", 4.65, 31.0, 2.125, False, "diag", 21),
+            "nb2",
+            2.0,
+            4.65,
+            31.0,
+            n_main,
+            71012,
+        ),
+        (
+            "MDIAG-NB2-HIGH-PHI2.0",
+            300,
+            GammaPosterior("D13", "West", "C", 12.0, 20.0, 2.0, False, "diag", 21),
+            "nb2",
+            2.0,
+            12.0,
+            20.0,
+            n_main,
+            71013,
+        ),
         # Linear-VMR intra-day dose response (constant Var/Mean = d regardless of rate)
-        ("MDIAG-VMR-MOD-1.25", 300, GammaPosterior("D14", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), "vmr", 1.25, 3.0, 20.0, n_main, 71014),
-        ("MDIAG-VMR-MOD-1.50", 300, GammaPosterior("D15", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), "vmr", 1.50, 3.0, 20.0, n_main, 71015),
-        ("MDIAG-VMR-MOD-2.00", 300, GammaPosterior("D16", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), "vmr", 2.00, 3.0, 20.0, n_main, 71016),
-        ("MDIAG-VMR-MOD-3.00", 300, GammaPosterior("D17", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21), "vmr", 3.00, 3.0, 20.0, n_main, 71017),
+        (
+            "MDIAG-VMR-MOD-1.25",
+            300,
+            GammaPosterior("D14", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            "vmr",
+            1.25,
+            3.0,
+            20.0,
+            n_main,
+            71014,
+        ),
+        (
+            "MDIAG-VMR-MOD-1.50",
+            300,
+            GammaPosterior("D15", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            "vmr",
+            1.50,
+            3.0,
+            20.0,
+            n_main,
+            71015,
+        ),
+        (
+            "MDIAG-VMR-MOD-2.00",
+            300,
+            GammaPosterior("D16", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            "vmr",
+            2.00,
+            3.0,
+            20.0,
+            n_main,
+            71016,
+        ),
+        (
+            "MDIAG-VMR-MOD-3.00",
+            300,
+            GammaPosterior("D17", "West", "C", 3.0, 20.0, 1.0, False, "diag", 21),
+            "vmr",
+            3.00,
+            3.0,
+            20.0,
+            n_main,
+            71017,
+        ),
     ]
 
     out: list[dict[str, Any]] = []
@@ -915,7 +1090,20 @@ def run_oracle_and_marginal_diagnostics(stats_cfg: dict[str, Any], workers: int 
         ss = np.random.SeedSequence(bseed)
         c_seeds = [int(x.generate_state(1, dtype=np.uint32)[0]) for x in ss.spawn(n_chunks)]
         tasks = [
-            (post, per_chunk[k], od_mode, od_phi, tr_shape, tr_rate, m_hyp, window_sizes, kappa, min_mu0, n_mc, c_seeds[k])
+            (
+                post,
+                per_chunk[k],
+                od_mode,
+                od_phi,
+                tr_shape,
+                tr_rate,
+                m_hyp,
+                window_sizes,
+                kappa,
+                min_mu0,
+                n_mc,
+                c_seeds[k],
+            )
             for k in range(n_chunks)
         ]
         if workers > 1 and n_chunks > 1:
@@ -948,7 +1136,7 @@ def run_oracle_and_marginal_diagnostics(stats_cfg: dict[str, Any], workers: int 
                 "od_mode": od_mode or "exact_gp",
                 "od_phi": od_phi,
                 "mu_daily": float(post.exposure_weight * post.alpha / post.beta),
-                "n_draws": int(len(pcomb)),
+                "n_draws": len(pcomb),
                 "total_mc_draws": int(sims_tot),
                 "besag_clifford_stop_rate": float(bc_stop / len(pcomb)),
                 "spearman_corr_neglog10_cusum_burst": rho_sp,
@@ -1008,8 +1196,7 @@ def _repeated_year_worker(args: tuple[int, int, int, int, dict[str, Any], int]) 
         wf_est = estimate_weekday_factors(wf_recs, 0.25, 3.0)
         hist_exp = {s.store_id: sum(ew[s.store_id] * wf_est[d.weekday()] for d in cur_hist_dates) for s in stores}
         h_stats = {
-            (sid, c): (float(sum(daily_counts[(sid, c)][d] for d in cur_hist_dates)), hist_exp[sid])
-            for sid, c in pairs
+            (sid, c): (float(sum(daily_counts[(sid, c)][d] for d in cur_hist_dates)), hist_exp[sid]) for sid, c in pairs
         }
         priors = estimate_empirical_bayes_priors(h_stats, stores_by_id, 0.5, 5.0)
         p_combs = []
@@ -1115,113 +1302,441 @@ def audit_scenario_matrix(quick: bool = False) -> list[AuditScenarioSpec]:
     return [
         # --- 1. EXACT REPRODUCTION + HIGH-PRECISION EXPANSION OF PHI = 2.0 ---
         AuditScenarioSpec(
-            "AUD-REPRO-PHI2-500", "global_null",
+            "AUD-REPRO-PHI2-500",
+            "global_null",
             "Exact reproduction of Validation v2 GN-M300-DAILY-OVERDISP-MISSPEC (B=500, base_seed=31000)",
-            10, 30, 100 if quick else 500, daily_overdisp_mode="nb2", daily_overdisp_phi=2.0, base_seed=31000,
+            10,
+            30,
+            100 if quick else 500,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=2.0,
+            base_seed=31000,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-NB2-PHI2-2K", "global_null",
+            "AUD-GN-M300-NB2-PHI2-2K",
+            "global_null",
             "Independent B=2,000 high-precision check at NB2 phi=2.0 near nominal 0.05 boundary",
-            10, 30, gn_2000, daily_overdisp_mode="nb2", daily_overdisp_phi=2.0, base_seed=61001,
+            10,
+            30,
+            gn_2000,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=2.0,
+            base_seed=61001,
         ),
         # --- 2. WELL-SPECIFIED GP & OVERDISPERSION DOSE-RESPONSE AT M=300 ---
         AuditScenarioSpec(
-            "AUD-GN-M300-GP", "global_null",
+            "AUD-GN-M300-GP",
+            "global_null",
             "Well-specified Gamma-Poisson null reference (M=300, weekday + 17x sizes)",
-            10, 30, gn_1000, base_seed=61100,
+            10,
+            30,
+            gn_1000,
+            base_seed=61100,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-NB2-PHI5", "global_null",
+            "AUD-GN-M300-NB2-PHI5",
+            "global_null",
             "Mild intra-day NB2 overdispersion (phi=5.0, Var=mu+mu^2/5)",
-            10, 30, gn_1000, daily_overdisp_mode="nb2", daily_overdisp_phi=5.0, base_seed=61200,
+            10,
+            30,
+            gn_1000,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=5.0,
+            base_seed=61200,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-NB2-PHI1.5", "global_null",
+            "AUD-GN-M300-NB2-PHI1.5",
+            "global_null",
             "Moderate-heavy intra-day NB2 overdispersion (phi=1.5, Var=mu+mu^2/1.5)",
-            10, 30, gn_1000, daily_overdisp_mode="nb2", daily_overdisp_phi=1.5, base_seed=61300,
+            10,
+            30,
+            gn_1000,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=1.5,
+            base_seed=61300,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-NB2-PHI0.75", "global_null",
+            "AUD-GN-M300-NB2-PHI0.75",
+            "global_null",
             "Strong intra-day NB2 overdispersion (phi=0.75, Var=mu+1.33*mu^2)",
-            10, 30, gn_1000, daily_overdisp_mode="nb2", daily_overdisp_phi=0.75, base_seed=61400,
+            10,
+            30,
+            gn_1000,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=0.75,
+            base_seed=61400,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-VMR-1.25", "global_null",
+            "AUD-GN-M300-VMR-1.25",
+            "global_null",
             "Mild linear VMR overdispersion (Var=1.25*mu uniformly across stores)",
-            10, 30, gn_1000, daily_overdisp_mode="vmr", daily_overdisp_phi=1.25, base_seed=61500,
+            10,
+            30,
+            gn_1000,
+            daily_overdisp_mode="vmr",
+            daily_overdisp_phi=1.25,
+            base_seed=61500,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-VMR-1.50", "global_null",
+            "AUD-GN-M300-VMR-1.50",
+            "global_null",
             "Moderate linear VMR overdispersion (Var=1.50*mu uniformly across stores)",
-            10, 30, gn_1000, daily_overdisp_mode="vmr", daily_overdisp_phi=1.50, base_seed=61600,
+            10,
+            30,
+            gn_1000,
+            daily_overdisp_mode="vmr",
+            daily_overdisp_phi=1.50,
+            base_seed=61600,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-VMR-2.00", "global_null",
+            "AUD-GN-M300-VMR-2.00",
+            "global_null",
             "Strong linear VMR overdispersion (Var=2.00*mu uniformly across stores)",
-            10, 30, gn_1000, daily_overdisp_mode="vmr", daily_overdisp_phi=2.00, base_seed=61700,
+            10,
+            30,
+            gn_1000,
+            daily_overdisp_mode="vmr",
+            daily_overdisp_phi=2.00,
+            base_seed=61700,
         ),
         # --- 3. CORRELATION, EXPOSURE, COLD-START, WEEKDAY, SPARSE/RICH AT M=300 ---
         AuditScenarioSpec(
-            "AUD-GN-M300-SHARED-DAY-SHOCK", "global_null",
+            "AUD-GN-M300-SHARED-DAY-SHOCK",
+            "global_null",
             "Contemporaneous same-day store shock (Gamma shape=4.0 shared across 30 categories per day)",
-            10, 30, gn_1000, shared_day_shock_shape=4.0, base_seed=61800,
+            10,
+            30,
+            gn_1000,
+            shared_day_shock_shape=4.0,
+            base_seed=61800,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-CORR-CELL", "global_null",
+            "AUD-GN-M300-CORR-CELL",
+            "global_null",
             "Cross-cell latent correlation (store Gamma=3.0, cat Gamma=4.0, GP marginals)",
-            10, 30, gn_1000, corr_store_shape=3.0, corr_cat_shape=4.0, base_seed=61900,
+            10,
+            30,
+            gn_1000,
+            corr_store_shape=3.0,
+            corr_cat_shape=4.0,
+            base_seed=61900,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-FLAT-WD", "global_null",
+            "AUD-GN-M300-FLAT-WD",
+            "global_null",
             "Global null flat weekday curve control",
-            10, 30, gn_1000, weekday_variation=False, base_seed=62000,
+            10,
+            30,
+            gn_1000,
+            weekday_variation=False,
+            base_seed=62000,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-SMALLSTORE-COLD", "global_null",
+            "AUD-GN-M300-SMALLSTORE-COLD",
+            "global_null",
             "60% small express stores (300-800 sqft, 17x max ratio) + 20% cold-start (2 hist days)",
-            20, 15, gn_1000, cold_start_fraction=0.20, cold_start_hist_days=2, store_size_profile="small_heavy", base_seed=62100,
+            20,
+            15,
+            gn_1000,
+            cold_start_fraction=0.20,
+            cold_start_hist_days=2,
+            store_size_profile="small_heavy",
+            base_seed=62100,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-SPARSE", "global_null",
+            "AUD-GN-M300-SPARSE",
+            "global_null",
             "Sparse historical baseline Gamma(0.5, 40) (~0.0125/day/exp)",
-            10, 30, gn_1000, gamma_shape=0.5, gamma_rate=40.0, base_seed=62200,
+            10,
+            30,
+            gn_1000,
+            gamma_shape=0.5,
+            gamma_rate=40.0,
+            base_seed=62200,
         ),
         AuditScenarioSpec(
-            "AUD-GN-M300-RICH-HIST60", "global_null",
+            "AUD-GN-M300-RICH-HIST60",
+            "global_null",
             "Rich 60-day baseline history GP null",
-            10, 30, gn_1000, hist_days=60, base_seed=62300,
+            10,
+            30,
+            gn_1000,
+            hist_days=60,
+            base_seed=62300,
         ),
         # --- 4. FAMILY SIZE SCALING (M = 100, 750, 1200) UNDER GP NULL & NB2 PHI=2.0 ---
         AuditScenarioSpec("AUD-GN-M100-GP", "global_null", "GP null M=100", 10, 10, gn_1000, base_seed=62400),
-        AuditScenarioSpec("AUD-GN-M100-NB2-PHI2", "global_null", "NB2 phi=2.0 null M=100", 10, 10, gn_1000, daily_overdisp_mode="nb2", daily_overdisp_phi=2.0, base_seed=62450),
-        AuditScenarioSpec("AUD-GN-M100-HIGH-GP", "global_null", "High-rate GP null M=100 Gamma(6,6) (~1.0/day)", 10, 10, gn_1000, gamma_shape=6.0, gamma_rate=6.0, base_seed=62470),
-        AuditScenarioSpec("AUD-GN-M100-HIGH-NB2-PHI2", "global_null", "High-rate NB2 phi=2.0 null M=100 Gamma(6,6)", 10, 10, gn_1000, gamma_shape=6.0, gamma_rate=6.0, daily_overdisp_mode="nb2", daily_overdisp_phi=2.0, base_seed=62480),
+        AuditScenarioSpec(
+            "AUD-GN-M100-NB2-PHI2",
+            "global_null",
+            "NB2 phi=2.0 null M=100",
+            10,
+            10,
+            gn_1000,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=2.0,
+            base_seed=62450,
+        ),
+        AuditScenarioSpec(
+            "AUD-GN-M100-HIGH-GP",
+            "global_null",
+            "High-rate GP null M=100 Gamma(6,6) (~1.0/day)",
+            10,
+            10,
+            gn_1000,
+            gamma_shape=6.0,
+            gamma_rate=6.0,
+            base_seed=62470,
+        ),
+        AuditScenarioSpec(
+            "AUD-GN-M100-HIGH-NB2-PHI2",
+            "global_null",
+            "High-rate NB2 phi=2.0 null M=100 Gamma(6,6)",
+            10,
+            10,
+            gn_1000,
+            gamma_shape=6.0,
+            gamma_rate=6.0,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=2.0,
+            base_seed=62480,
+        ),
         AuditScenarioSpec("AUD-GN-M750-GP", "global_null", "GP null M=750", 25, 30, gn_1000, base_seed=62500),
-        AuditScenarioSpec("AUD-GN-M750-NB2-PHI2", "global_null", "NB2 phi=2.0 null M=750", 25, 30, gn_500, daily_overdisp_mode="nb2", daily_overdisp_phi=2.0, base_seed=62550),
-        AuditScenarioSpec("AUD-GN-M1200-GP", "global_null", "GP null M=1,200 (B=1,000 independent check)", 40, 30, gn_1000, base_seed=62600),
+        AuditScenarioSpec(
+            "AUD-GN-M750-NB2-PHI2",
+            "global_null",
+            "NB2 phi=2.0 null M=750",
+            25,
+            30,
+            gn_500,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=2.0,
+            base_seed=62550,
+        ),
+        AuditScenarioSpec(
+            "AUD-GN-M1200-GP",
+            "global_null",
+            "GP null M=1,200 (B=1,000 independent check)",
+            40,
+            30,
+            gn_1000,
+            base_seed=62600,
+        ),
         # --- 5. MIXED-ALTERNATIVE SUITE AT PRIMARY q_BY <= 0.05 (& 0.15 DIAGNOSTIC) ---
-        AuditScenarioSpec("AUD-MX-M100-MOD", "mixed", "Mixed M=100 k=10 (5 burst + 5 gradual)", 10, 10, mx_200, n_strong_burst=5, n_strong_gradual=5, base_seed=63100),
-        AuditScenarioSpec("AUD-MX-M300-SMALL", "mixed", "Mixed M=300 small prop k=5 (3 burst + 2 gradual)", 10, 30, mx_200, n_strong_burst=3, n_strong_gradual=2, base_seed=63200),
-        AuditScenarioSpec("AUD-MX-M300-MOD", "mixed", "Mixed M=300 mod prop k=30 (15 burst + 15 gradual)", 10, 30, mx_200, n_strong_burst=15, n_strong_gradual=15, base_seed=63250),
-        AuditScenarioSpec("AUD-MX-M300-DENSE", "mixed", "Mixed M=300 dense prop k=60 (30 burst + 30 gradual)", 10, 30, mx_200, n_strong_burst=30, n_strong_gradual=30, base_seed=63300),
-        AuditScenarioSpec("AUD-MX-M750-MOD", "mixed", "Mixed M=750 mod prop k=75 (38 burst + 37 gradual)", 25, 30, mx_200, n_strong_burst=38, n_strong_gradual=37, max_delay_samples_per_trial=12, base_seed=63350),
-        AuditScenarioSpec("AUD-MX-M1200-MOD", "mixed", "Mixed M=1,200 mod prop k=100 (50 burst + 50 gradual)", 40, 30, 30 if quick else 100, n_strong_burst=50, n_strong_gradual=50, max_delay_samples_per_trial=10, base_seed=63400),
-        AuditScenarioSpec("AUD-MX-M300-STRONG-BURST", "mixed", "Mixed M=300 strong bursts only k=10", 10, 30, mx_200, n_strong_burst=10, base_seed=63450),
-        AuditScenarioSpec("AUD-MX-M300-STRONG-GRADUAL", "mixed", "Mixed M=300 gradual CUSUM drifts only k=10", 10, 30, mx_200, n_strong_gradual=10, base_seed=63500),
-        AuditScenarioSpec("AUD-MX-M300-WEAK", "mixed", "Mixed M=300 weak boundary shifts only k=10", 10, 30, mx_200, n_weak_boundary=10, base_seed=63550),
-        AuditScenarioSpec("AUD-MX-M300-CORR-CLUSTERS", "mixed", "Mixed M=300 same-day store shocks + 3-cat incident clusters k=15", 10, 30, mx_200, corr_store_shape=3.0, corr_cat_shape=4.0, shared_day_shock_shape=4.0, n_strong_burst=8, n_strong_gradual=7, correlated_cluster_shocks=3, base_seed=63600),
-        AuditScenarioSpec("AUD-MX-M300-ALL-NB2-PHI2", "mixed", "Mixed M=300 ALL cells NB2 phi=2.0 + 10 incidents", 10, 30, mx_300, daily_overdisp_mode="nb2", daily_overdisp_phi=2.0, n_strong_burst=5, n_strong_gradual=5, base_seed=63650),
-        AuditScenarioSpec("AUD-MX-M300-ALL-VMR-1.5", "mixed", "Mixed M=300 ALL cells VMR=1.50 + 10 incidents", 10, 30, mx_300, daily_overdisp_mode="vmr", daily_overdisp_phi=1.5, n_strong_burst=5, n_strong_gradual=5, base_seed=63675),
-        AuditScenarioSpec("AUD-MX-M300-OVERDISP-NULL-NB2-1.5", "mixed", "Mixed M=300: 50% categories noisy NB2 phi=1.5 nulls alongside GP incidents k=10", 10, 30, mx_300, daily_overdisp_mode="nb2", daily_overdisp_phi=1.5, overdisp_null_only_cat_fraction=0.5, n_strong_burst=5, n_strong_gradual=5, base_seed=63700),
-        AuditScenarioSpec("AUD-MX-M300-OVERDISP-NULL-VMR-2.0", "mixed", "Mixed M=300: 50% categories VMR=2.0 nulls alongside GP incidents k=10", 10, 30, mx_300, daily_overdisp_mode="vmr", daily_overdisp_phi=2.0, overdisp_null_only_cat_fraction=0.5, n_strong_burst=5, n_strong_gradual=5, base_seed=63750),
-        AuditScenarioSpec("AUD-MX-M300-SPARSE", "mixed", "Mixed M=300 sparse baseline Gamma(0.5, 40) + k=10 incidents", 10, 30, mx_200, gamma_shape=0.5, gamma_rate=40.0, n_strong_burst=5, n_strong_gradual=5, base_seed=63800),
-        AuditScenarioSpec("AUD-MX-M300-RICH-HIST60", "mixed", "Mixed M=300 rich 60-day history + k=10 incidents", 10, 30, mx_200, hist_days=60, n_strong_burst=5, n_strong_gradual=5, base_seed=63850),
-        AuditScenarioSpec("AUD-MX-M300-SMALLSTORE-COLD", "mixed", "Mixed M=300 small-heavy exposure + 20% cold-start + cold/small incidents k=10", 20, 15, mx_200, cold_start_fraction=0.20, cold_start_hist_days=2, store_size_profile="small_heavy", n_strong_burst=5, n_strong_gradual=5, plant_in_cold_start=True, base_seed=63900),
+        AuditScenarioSpec(
+            "AUD-MX-M100-MOD",
+            "mixed",
+            "Mixed M=100 k=10 (5 burst + 5 gradual)",
+            10,
+            10,
+            mx_200,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=63100,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-SMALL",
+            "mixed",
+            "Mixed M=300 small prop k=5 (3 burst + 2 gradual)",
+            10,
+            30,
+            mx_200,
+            n_strong_burst=3,
+            n_strong_gradual=2,
+            base_seed=63200,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-MOD",
+            "mixed",
+            "Mixed M=300 mod prop k=30 (15 burst + 15 gradual)",
+            10,
+            30,
+            mx_200,
+            n_strong_burst=15,
+            n_strong_gradual=15,
+            base_seed=63250,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-DENSE",
+            "mixed",
+            "Mixed M=300 dense prop k=60 (30 burst + 30 gradual)",
+            10,
+            30,
+            mx_200,
+            n_strong_burst=30,
+            n_strong_gradual=30,
+            base_seed=63300,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M750-MOD",
+            "mixed",
+            "Mixed M=750 mod prop k=75 (38 burst + 37 gradual)",
+            25,
+            30,
+            mx_200,
+            n_strong_burst=38,
+            n_strong_gradual=37,
+            max_delay_samples_per_trial=12,
+            base_seed=63350,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M1200-MOD",
+            "mixed",
+            "Mixed M=1,200 mod prop k=100 (50 burst + 50 gradual)",
+            40,
+            30,
+            30 if quick else 100,
+            n_strong_burst=50,
+            n_strong_gradual=50,
+            max_delay_samples_per_trial=10,
+            base_seed=63400,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-STRONG-BURST",
+            "mixed",
+            "Mixed M=300 strong bursts only k=10",
+            10,
+            30,
+            mx_200,
+            n_strong_burst=10,
+            base_seed=63450,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-STRONG-GRADUAL",
+            "mixed",
+            "Mixed M=300 gradual CUSUM drifts only k=10",
+            10,
+            30,
+            mx_200,
+            n_strong_gradual=10,
+            base_seed=63500,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-WEAK",
+            "mixed",
+            "Mixed M=300 weak boundary shifts only k=10",
+            10,
+            30,
+            mx_200,
+            n_weak_boundary=10,
+            base_seed=63550,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-CORR-CLUSTERS",
+            "mixed",
+            "Mixed M=300 same-day store shocks + 3-cat incident clusters k=15",
+            10,
+            30,
+            mx_200,
+            corr_store_shape=3.0,
+            corr_cat_shape=4.0,
+            shared_day_shock_shape=4.0,
+            n_strong_burst=8,
+            n_strong_gradual=7,
+            correlated_cluster_shocks=3,
+            base_seed=63600,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-ALL-NB2-PHI2",
+            "mixed",
+            "Mixed M=300 ALL cells NB2 phi=2.0 + 10 incidents",
+            10,
+            30,
+            mx_300,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=2.0,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=63650,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-ALL-VMR-1.5",
+            "mixed",
+            "Mixed M=300 ALL cells VMR=1.50 + 10 incidents",
+            10,
+            30,
+            mx_300,
+            daily_overdisp_mode="vmr",
+            daily_overdisp_phi=1.5,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=63675,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-OVERDISP-NULL-NB2-1.5",
+            "mixed",
+            "Mixed M=300: 50% categories noisy NB2 phi=1.5 nulls alongside GP incidents k=10",
+            10,
+            30,
+            mx_300,
+            daily_overdisp_mode="nb2",
+            daily_overdisp_phi=1.5,
+            overdisp_null_only_cat_fraction=0.5,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=63700,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-OVERDISP-NULL-VMR-2.0",
+            "mixed",
+            "Mixed M=300: 50% categories VMR=2.0 nulls alongside GP incidents k=10",
+            10,
+            30,
+            mx_300,
+            daily_overdisp_mode="vmr",
+            daily_overdisp_phi=2.0,
+            overdisp_null_only_cat_fraction=0.5,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=63750,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-SPARSE",
+            "mixed",
+            "Mixed M=300 sparse baseline Gamma(0.5, 40) + k=10 incidents",
+            10,
+            30,
+            mx_200,
+            gamma_shape=0.5,
+            gamma_rate=40.0,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=63800,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-RICH-HIST60",
+            "mixed",
+            "Mixed M=300 rich 60-day history + k=10 incidents",
+            10,
+            30,
+            mx_200,
+            hist_days=60,
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            base_seed=63850,
+        ),
+        AuditScenarioSpec(
+            "AUD-MX-M300-SMALLSTORE-COLD",
+            "mixed",
+            "Mixed M=300 small-heavy exposure + 20% cold-start + cold/small incidents k=10",
+            20,
+            15,
+            mx_200,
+            cold_start_fraction=0.20,
+            cold_start_hist_days=2,
+            store_size_profile="small_heavy",
+            n_strong_burst=5,
+            n_strong_gradual=5,
+            plant_in_cold_start=True,
+            base_seed=63900,
+        ),
     ]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Execute Quality Gate 2 Statistical Calibration & Overdispersion Audit.")
+    parser = argparse.ArgumentParser(
+        description="Execute Quality Gate 2 Statistical Calibration & Overdispersion Audit."
+    )
     parser.add_argument("--config-dir", default="configs")
     parser.add_argument("--out-dir", default="outputs/benchmarks/stat_qg2")
     parser.add_argument("--workers", type=int, default=8)
@@ -1264,7 +1779,10 @@ def main() -> int:
             res = json.loads(ckpt.read_text(encoding="utf-8"))
             print(f"[qg2] Loaded checkpoint {spec.scenario_id} ({res['actual_repetitions']} reps)", flush=True)
         else:
-            print(f"[qg2] Running {spec.scenario_id}: M={spec.n_stores * spec.n_categories}, B={spec.n_datasets}...", flush=True)
+            print(
+                f"[qg2] Running {spec.scenario_id}: M={spec.n_stores * spec.n_categories}, B={spec.n_datasets}...",
+                flush=True,
+            )
             res = run_audit_scenario(spec, cfg.stats, workers=args.workers)
             ckpt.write_text(json.dumps(res, indent=2), encoding="utf-8")
             t05 = res["thresholds"]["0.05"]

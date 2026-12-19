@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 import math
+from datetime import datetime
+
 import numpy as np
 from scipy.stats import nbinom, poisson
 
@@ -21,10 +22,7 @@ def negbin_posterior_predictive_params(
         r = alpha_{s,i,t}
         p = beta_{s,i,t} / (beta_{s,i,t} + E_win)
     """
-    e_win = sum(
-        posterior.exposure_weight * weekday_factors.get(d.weekday(), 1.0)
-        for d in window_dates
-    )
+    e_win = sum(posterior.exposure_weight * weekday_factors.get(d.weekday(), 1.0) for d in window_dates)
     r = float(posterior.alpha)
     p = float(posterior.beta / (posterior.beta + max(e_win, 1e-9)))
     p = float(np.clip(p, 1e-9, 1.0))
@@ -54,10 +52,7 @@ def plugin_poisson_burst_p_value_approximate(
     """APPROXIMATE fallback only: ignores posterior variance on low-count stores."""
     if observed_window_count <= 0:
         return 1.0
-    e_win = sum(
-        posterior.exposure_weight * weekday_factors.get(d.weekday(), 1.0)
-        for d in window_dates
-    )
+    e_win = sum(posterior.exposure_weight * weekday_factors.get(d.weekday(), 1.0) for d in window_dates)
     mu_plug = max(1e-9, e_win * (posterior.alpha / posterior.beta))
     return float(np.clip(poisson.sf(observed_window_count - 1, mu_plug), 0.0, 1.0))
 

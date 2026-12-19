@@ -15,12 +15,12 @@ Notice:
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 import csv
-from datetime import datetime, timedelta
 import json
-from pathlib import Path
 import random
+from collections import Counter
+from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import polars as pl
@@ -38,14 +38,56 @@ logger = get_logger("generate_demo_data")
 DEMO_SYNTHETIC_TAG = "SYNTHETIC_DEMO_ONLY"
 
 DEMO_STORES: list[dict[str, Any]] = [
-    {"store_id": "DEMO-ST-01", "region": "West", "store_size": 10000.0, "store_format": "flagship", "city_tier": "tier_1"},
-    {"store_id": "DEMO-ST-02", "region": "West", "store_size": 3200.0, "store_format": "standard", "city_tier": "tier_1"},
-    {"store_id": "DEMO-ST-03", "region": "West", "store_size": 2800.0, "store_format": "standard", "city_tier": "tier_2"},
+    {
+        "store_id": "DEMO-ST-01",
+        "region": "West",
+        "store_size": 10000.0,
+        "store_format": "flagship",
+        "city_tier": "tier_1",
+    },
+    {
+        "store_id": "DEMO-ST-02",
+        "region": "West",
+        "store_size": 3200.0,
+        "store_format": "standard",
+        "city_tier": "tier_1",
+    },
+    {
+        "store_id": "DEMO-ST-03",
+        "region": "West",
+        "store_size": 2800.0,
+        "store_format": "standard",
+        "city_tier": "tier_2",
+    },
     {"store_id": "DEMO-ST-04", "region": "West", "store_size": 450.0, "store_format": "express", "city_tier": "tier_2"},
-    {"store_id": "DEMO-ST-05", "region": "South", "store_size": 9500.0, "store_format": "flagship", "city_tier": "tier_1"},
-    {"store_id": "DEMO-ST-06", "region": "South", "store_size": 3000.0, "store_format": "standard", "city_tier": "tier_1"},
-    {"store_id": "DEMO-ST-07", "region": "South", "store_size": 550.0, "store_format": "express", "city_tier": "tier_2"},
-    {"store_id": "DEMO-ST-08", "region": "South", "store_size": 2600.0, "store_format": "standard", "city_tier": "tier_2"},
+    {
+        "store_id": "DEMO-ST-05",
+        "region": "South",
+        "store_size": 9500.0,
+        "store_format": "flagship",
+        "city_tier": "tier_1",
+    },
+    {
+        "store_id": "DEMO-ST-06",
+        "region": "South",
+        "store_size": 3000.0,
+        "store_format": "standard",
+        "city_tier": "tier_1",
+    },
+    {
+        "store_id": "DEMO-ST-07",
+        "region": "South",
+        "store_size": 550.0,
+        "store_format": "express",
+        "city_tier": "tier_2",
+    },
+    {
+        "store_id": "DEMO-ST-08",
+        "region": "South",
+        "store_size": 2600.0,
+        "store_format": "standard",
+        "city_tier": "tier_2",
+    },
 ]
 
 # Base issue templates across languages (en, hi_en/Hinglish, hi, ta/Tanglish, mr) & noise styles
@@ -54,10 +96,22 @@ _ISSUE_TEMPLATES: dict[str, list[tuple[str, str, int, SourceChannel, str]]] = {
         ("Freezer chiller #2 warm +9C dairy milk spoiling fast", "HIGH", 1, SourceChannel.STAFF_WHATSAPP, "en"),
         ("frzr #3 garam ho rha h 😡 ice cream melted completely", "HIGH", 1, SourceChannel.ONLINE_REVIEW, "hi_en"),
         ("குளிர்சாதன பெட்டி வேலை செய்யவில்லை பால் பாக்கெட்டுகள் கெட்டுவிட்டன", "HIGH", 1, SourceChannel.APP_RATING, "ta"),
-        ("Thank you for calling Retail Care. Caller: chiller unit 1 not cooling yogurt warm", "HIGH", 1, SourceChannel.CALL_TRANSCRIPT, "en"),
+        (
+            "Thank you for calling Retail Care. Caller: chiller unit 1 not cooling yogurt warm",
+            "HIGH",
+            1,
+            SourceChannel.CALL_TRANSCRIPT,
+            "en",
+        ),
     ],
     "Food_Safety_Allergen": [
-        ("Biscuit box claimed nut free label par andar peanut trace mila allergy risk", "HIGH", 1, SourceChannel.ONLINE_REVIEW, "hi_en"),
+        (
+            "Biscuit box claimed nut free label par andar peanut trace mila allergy risk",
+            "HIGH",
+            1,
+            SourceChannel.ONLINE_REVIEW,
+            "hi_en",
+        ),
         ("Expired paneer pack sold past expiry date sour smell ⚠️", "HIGH", 1, SourceChannel.APP_RATING, "en"),
     ],
     "Store_Hygiene_Pest": [
@@ -66,20 +120,50 @@ _ISSUE_TEMPLATES: dict[str, list[tuple[str, str, int, SourceChannel, str]]] = {
         ("Oil spill near vegetable crates and cockroach spotted", "HIGH", 1, SourceChannel.STAFF_WHATSAPP, "en"),
     ],
     "Staff_Misconduct": [
-        ("Cashier shouted rude abuse at counter 2 and demanded cash extra", "HIGH", 1, SourceChannel.CALL_TRANSCRIPT, "en"),
-        ("billing staff behaviour very rude aur badtameezi ki customer ke sath", "HIGH", 1, SourceChannel.ONLINE_REVIEW, "hi_en"),
+        (
+            "Cashier shouted rude abuse at counter 2 and demanded cash extra",
+            "HIGH",
+            1,
+            SourceChannel.CALL_TRANSCRIPT,
+            "en",
+        ),
+        (
+            "billing staff behaviour very rude aur badtameezi ki customer ke sath",
+            "HIGH",
+            1,
+            SourceChannel.ONLINE_REVIEW,
+            "hi_en",
+        ),
     ],
     "Billing_POS_Failure": [
         ("POS terminal 2 stuck and UPI QR payment failed twice", "MEDIUM", 1, SourceChannel.APP_RATING, "en"),
         ("काउंटर पर यूपीआई पेमेंट बार बार फेल हो रहा है और बिलिंग बहुत धीमी है", "MEDIUM", 1, SourceChannel.ONLINE_REVIEW, "hi"),
-        ("pos machine hang hotoy card swipe fail zhala counter 1 var", "MEDIUM", 1, SourceChannel.STAFF_WHATSAPP, "mr_en"),
+        (
+            "pos machine hang hotoy card swipe fail zhala counter 1 var",
+            "MEDIUM",
+            1,
+            SourceChannel.STAFF_WHATSAPP,
+            "mr_en",
+        ),
     ],
     "Stock_Availability_Mismatch": [
         ("Staples flour & atta shelf empty before 11 AM stockout", "MEDIUM", 1, SourceChannel.STAFF_WHATSAPP, "en"),
-        ("Rice bags aur dal shelf khali hai stock mismatch app pe dikh rha", "MEDIUM", 1, SourceChannel.ONLINE_REVIEW, "hi_en"),
+        (
+            "Rice bags aur dal shelf khali hai stock mismatch app pe dikh rha",
+            "MEDIUM",
+            1,
+            SourceChannel.ONLINE_REVIEW,
+            "hi_en",
+        ),
     ],
     "Pricing_Promotion_Error": [
-        ("Shelf tag showed 20 percent promo discount par billing counter pe full price charge kiya", "MEDIUM", 1, SourceChannel.ONLINE_REVIEW, "hi_en"),
+        (
+            "Shelf tag showed 20 percent promo discount par billing counter pe full price charge kiya",
+            "MEDIUM",
+            1,
+            SourceChannel.ONLINE_REVIEW,
+            "hi_en",
+        ),
         ("Promo banner expired price still displayed on biscuit aisle", "MEDIUM", 1, SourceChannel.APP_RATING, "en"),
     ],
     "App_Digital_Ordering": [
@@ -203,7 +287,11 @@ def build_demonstration_dataset(
         ("Freezer #2 subah se warm +9C hai doodh spoil ho raha", SourceChannel.STAFF_WHATSAPP, "hi_en"),
         ("Dairy chiller broken milk warm when picked up", SourceChannel.ONLINE_REVIEW, "en"),
         ("குளிர்சாதன பெட்டி சூடாக உள்ளது பால் கெட்டுவிட்டது", SourceChannel.APP_RATING, "ta"),
-        ("Thank you for calling Retail Care. Caller: ice cream melted in freezer 2 at express store", SourceChannel.CALL_TRANSCRIPT, "en"),
+        (
+            "Thank you for calling Retail Care. Caller: ice cream melted in freezer 2 at express store",
+            SourceChannel.CALL_TRANSCRIPT,
+            "en",
+        ),
         ("Frzr #2 cooling band hai curds puffed up +10C", SourceChannel.STAFF_WHATSAPP, "hi_en"),
         ("Milk packets warm near back chiller 🥶", SourceChannel.APP_RATING, "en"),
         ("Yogurt cups bloated due to warm freezer temperature", SourceChannel.ONLINE_REVIEW, "en"),
@@ -549,7 +637,16 @@ def write_and_optionally_run_demo(
     with lbl_csv.open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(
             fh,
-            fieldnames=["record_id", "source_channel", "store_id", "timestamp", "issue_type", "severity", "actionable", "provenance_tag"],
+            fieldnames=[
+                "record_id",
+                "source_channel",
+                "store_id",
+                "timestamp",
+                "issue_type",
+                "severity",
+                "actionable",
+                "provenance_tag",
+            ],
         )
         w.writeheader()
         w.writerows(labels)

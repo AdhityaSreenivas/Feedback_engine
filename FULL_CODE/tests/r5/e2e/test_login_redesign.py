@@ -198,7 +198,7 @@ def test_caps_lock_hint_and_show_password(page, persona_app):
     assert pw.get_attribute("type") == "text"  # show password
 
 
-# ------------------------------------------------------------------------------------------------ Home first
+# Home first
 HOME_ACCOUNTS = ["judge.demo", "vp.retail", "rm.", "sm.", "fo.hr", "cc.supervisor", "admin.analyst"]
 
 

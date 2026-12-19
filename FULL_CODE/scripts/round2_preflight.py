@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import yaml
 
@@ -57,11 +57,11 @@ def run_preflight(
     *,
     manifest_path: str | Path = "data/round2/ROUND2_INTAKE_TEMPLATE.yaml",
     config_dir: str | Path = "configs",
-    feedback_file: Optional[str | Path] = None,
-    store_master: Optional[str | Path] = None,
-    annotations_file: Optional[str | Path] = None,
-    evaluate_py: Optional[str | Path] = None,
-    model_artifact: Optional[str | Path] = None,
+    feedback_file: str | Path | None = None,
+    store_master: str | Path | None = None,
+    annotations_file: str | Path | None = None,
+    evaluate_py: str | Path | None = None,
+    model_artifact: str | Path | None = None,
     allow_synthetic: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """Execute full non-destructive Round 2 preflight checks without altering inputs."""
@@ -81,7 +81,7 @@ def run_preflight(
         artifact_statuses[name] = st
 
     # Resolve explicit paths (CLI overrides take precedence over non-placeholder manifest entries)
-    def _resolve_candidate(cli_val: Optional[str | Path], key: str) -> Optional[Path]:
+    def _resolve_candidate(cli_val: str | Path | None, key: str) -> Path | None:
         if cli_val is not None:
             return Path(cli_val)
         entry = artifacts.get(key, {})
@@ -101,9 +101,7 @@ def run_preflight(
     routing_errors = validate_routing_configuration(cfg.department_routing, cfg.safety_lexicons, cfg.taxonomy)
     if duplicate_issue_ids:
         routing_errors.append(f"Duplicate taxonomy category IDs: {duplicate_issue_ids}")
-    stale_routing_keys = sorted(
-        set((cfg.department_routing.get("issue_to_owner") or {}).keys()) - set(issue_ids)
-    )
+    stale_routing_keys = sorted(set((cfg.department_routing.get("issue_to_owner") or {}).keys()) - set(issue_ids))
 
     # Optional model-to-taxonomy compatibility check
     model_compatibility: dict[str, Any] = {"checked": False, "compatible": None, "errors": []}
@@ -148,7 +146,9 @@ def run_preflight(
             **dict(cfg.eval.get("official_evaluator") or {}),
             "evaluate_py_path": str(evaluate_py),
         }
-    elif "official_evaluation_script" in artifacts and not _is_placeholder_path(artifacts["official_evaluation_script"].get("path")):
+    elif "official_evaluation_script" in artifacts and not _is_placeholder_path(
+        artifacts["official_evaluation_script"].get("path")
+    ):
         if not (cfg.eval.get("official_evaluator") or {}).get("evaluate_py_path"):
             eval_cfg_effective["official_evaluator"] = {
                 **dict(cfg.eval.get("official_evaluator") or {}),
@@ -201,7 +201,7 @@ def run_preflight(
     )
 
     # 4. Validate leakage-free splits if dataset passed core validation
-    split_audit: Optional[dict[str, Any]] = None
+    split_audit: dict[str, Any] | None = None
     split_ok = False
     if val_res.valid_records and val_res.valid_stores:
         norms = normalize_batch(val_res.valid_records)
@@ -251,7 +251,7 @@ def run_preflight(
         ann_audit = inspect_annotation_readiness(cfg, ann_path)
 
     post_hashes = compute_files_sha256(protected)
-    inputs_preserved_read_only = (pre_hashes == post_hashes)
+    inputs_preserved_read_only = pre_hashes == post_hashes
 
     validation_ok = (
         len(manifest_errors) == 0

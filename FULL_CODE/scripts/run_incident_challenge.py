@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 
 TESTS_DIR = str((Path(__file__).resolve().parents[1] / "tests").resolve())
 if TESTS_DIR not in sys.path:

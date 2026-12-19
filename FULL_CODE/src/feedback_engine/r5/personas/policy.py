@@ -101,7 +101,9 @@ def scope_frame(
     return redact(df[row_mask(df, user, store_names)], user, cfg)
 
 
-def scope_flags(flags: pd.DataFrame, user: User, store_region: dict[str, str]) -> pd.DataFrame:
+def scope_flags(
+    flags: pd.DataFrame, user: User, store_region: dict[str, str], owners: dict[str, str] | None = None
+) -> pd.DataFrame:
     """Emerging flags ``user`` may see. Flags are store-level across channels, so call-centre sees none."""
     if flags is None or flags.empty or sees_everything(user):
         return flags
@@ -111,8 +113,11 @@ def scope_flags(flags: pd.DataFrame, user: User, store_region: dict[str, str]) -
         return f[reg.eq(user.region)]
     if user.role == STORE_MANAGER:
         return f[f["store_id"].eq(user.store_id)]
-    if user.role == FUNCTION_OWNER and "owner" in f.columns:
-        return f[f["owner"].eq(user.function)]
+    if user.role == FUNCTION_OWNER:
+        if "owner" in f.columns:
+            return f[f["owner"].eq(user.function)]
+        if owners and "issue_type_id" in f.columns:  # submission flags carry no owner: take it from the taxonomy
+            return f[f["issue_type_id"].astype(str).str.strip().str.upper().map(owners).eq(user.function)]
     return f.iloc[0:0]
 
 
@@ -203,7 +208,9 @@ class ScopedContext:
 
     @property
     def flags(self) -> pd.DataFrame:
-        return scope_flags(self.base.flags, self.user, self.store_region)
+        t = self.base.bundle.taxonomy
+        owners = dict(zip(t["issue_type_id"].str.strip().str.upper(), t["owner_function"].str.strip(), strict=False))
+        return scope_flags(self.base.flags, self.user, self.store_region, owners)
 
     def view(self, week: str):
         return scope_view(self.base.view(week), self.user, self.cfg)

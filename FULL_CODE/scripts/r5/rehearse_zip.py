@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Rehearse the organisers' check on a built zip, offline, outside the repository.
 
-    python FULL_CODE/scripts/r5/rehearse_zip.py dist/TEAMID_R5.zip --data data
+    python FULL_CODE/scripts/r5/rehearse_zip.py dist/ZE26R13_RT05.zip --data data
 
 1. Unzips into a new temporary folder and copies the pack's CSVs into its data/ folder.
 2. Checks the top level holds only README.md, submission/, FULL_CODE/ and .gitignore.

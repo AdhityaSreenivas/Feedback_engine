@@ -1,6 +1,7 @@
 """Test Suites 3 & 4: Multilingual normalisation, emojis, typos, and transliteration."""
 
 from datetime import datetime
+
 from feedback_engine.contracts import RawRecord, SourceChannel
 from feedback_engine.normalisation import normalize_record
 
@@ -23,7 +24,9 @@ def test_whatsapp_shorthand_and_call_boilerplate():
     assert w.has_numeric_unit is True
     assert "chiller" in w.asset_entities
 
-    c = normalize_record(_mk("Thank you for calling support. Caller: billing pos hang. Have a nice day.", SourceChannel.CALL_TRANSCRIPT))
+    c = normalize_record(
+        _mk("Thank you for calling support. Caller: billing pos hang. Have a nice day.", SourceChannel.CALL_TRANSCRIPT)
+    )
     assert "thank you for calling" not in c.norm_text
     assert "billing pos hang" in c.norm_text
 

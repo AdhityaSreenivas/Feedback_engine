@@ -10,21 +10,19 @@ Design principles:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import csv
-from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
 import resource
 import sys
 import tempfile
 import time
-from typing import Any, Optional
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
 import joblib
 import numpy as np
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     average_precision_score,
     brier_score_loss,
@@ -36,7 +34,6 @@ from sklearn.metrics import (
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from feedback_engine.annotation import (
-    AnnotationRecord,
     load_and_adjudicate_annotations,
     validate_not_sentiment_label,
 )
@@ -52,15 +49,12 @@ from feedback_engine.features.muril_encoder import (
     MuRILDependencyError,
     MuRILLoadError,
 )
-from feedback_engine.features.tfidf_features import Level1FeaturePipeline
 from feedback_engine.ingestion import read_tabular_file, validate_raw_records, validate_store_master
 from feedback_engine.logging_utils import set_global_seed
 from feedback_engine.normalisation import normalize_batch
 
 EVAL_STATUS_NO_LABELS = "NOT EVALUATED — NO VALID RT-05 LABELS"
-EVAL_STATUS_SYNTHETIC_ONLY = (
-    "NOT EVALUATED — NO VALID RT-05 LABELS (SYNTHETIC_DEV_ONLY SOFTWARE VALIDATION)"
-)
+EVAL_STATUS_SYNTHETIC_ONLY = "NOT EVALUATED — NO VALID RT-05 LABELS (SYNTHETIC_DEV_ONLY SOFTWARE VALIDATION)"
 EVAL_STATUS_VALID_RT05 = "EVALUATED_ON_VALIDATED_RT05_ANNOTATIONS"
 
 DISALLOWED_PROVENANCE_PREFIXES = (
@@ -128,7 +122,7 @@ class ValidatedLabelledDataset:
 
 def inspect_annotation_readiness(
     cfg: EngineConfig,
-    annotations_path: Optional[str | Path] = None,
+    annotations_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Inspect repository annotations/manifest to determine whether valid RT-05 ground truth exists."""
     candidate_paths: list[Path] = []
@@ -186,7 +180,12 @@ def inspect_annotation_readiness(
                 if any(ptag.startswith(pfx) for pfx in DISALLOWED_PROVENANCE_PREFIXES):
                     rejected_synthetic += 1
                     continue
-                if rec.resolved_issue and rec.resolved_severity and rec.resolved_actionable in (0, 1) and not rec.needs_adjudication:
+                if (
+                    rec.resolved_issue
+                    and rec.resolved_severity
+                    and rec.resolved_actionable in (0, 1)
+                    and not rec.needs_adjudication
+                ):
                     resolved_count += 1
         elif {"issue_type", "severity", "actionable"}.issubset(cols):
             for row in rows_raw:
@@ -239,7 +238,7 @@ def load_validated_evaluation_dataset(
     cfg: EngineConfig,
     annotations_path: str | Path,
     store_master_path: str | Path,
-    feedback_path: Optional[str | Path] = None,
+    feedback_path: str | Path | None = None,
     allow_synthetic_for_software_test: bool = False,
 ) -> ValidatedLabelledDataset:
     """Load real RT-05 dual-annotated or flat resolved CSV with strict metadata & provenance checks."""
@@ -273,7 +272,12 @@ def load_validated_evaluation_dataset(
     if {"annotator_1_issue", "annotator_2_issue"}.issubset(cols):
         ann_recs, _ = load_and_adjudicate_annotations(ann_file, valid_issues, valid_sevs)
         for rec, orig in zip(ann_recs, csv_rows):
-            if rec.needs_adjudication or not rec.resolved_issue or not rec.resolved_severity or rec.resolved_actionable is None:
+            if (
+                rec.needs_adjudication
+                or not rec.resolved_issue
+                or not rec.resolved_severity
+                or rec.resolved_actionable is None
+            ):
                 continue
             parsed_rows.append(
                 (
@@ -322,9 +326,7 @@ def load_validated_evaluation_dataset(
         )
 
     if not parsed_rows:
-        raise ValueError(
-            f"{EVAL_STATUS_NO_LABELS}: No adjudicated/resolved RT-05 annotations available in {ann_file}."
-        )
+        raise ValueError(f"{EVAL_STATUS_NO_LABELS}: No adjudicated/resolved RT-05 annotations available in {ann_file}.")
 
     records_out: list[RawRecord] = []
     issue_map: dict[str, str] = {}
@@ -375,7 +377,9 @@ def load_validated_evaluation_dataset(
         issue_labels=issue_map,
         severity_labels=sev_map,
         actionable_labels=act_map,
-        is_genuine_rt05=not any(any(t.upper().startswith(p) for p in DISALLOWED_PROVENANCE_PREFIXES) for t in provenance_tags),
+        is_genuine_rt05=not any(
+            any(t.upper().startswith(p) for p in DISALLOWED_PROVENANCE_PREFIXES) for t in provenance_tags
+        ),
         provenance_summary={
             "n_records": len(records_out),
             "n_stores": len(stores),
@@ -417,7 +421,7 @@ class FrozenMuRILClassifierBundle:
         self,
         model_cfg: dict[str, Any],
         *,
-        encoder: Optional[FrozenMuRILEncoder] = None,
+        encoder: FrozenMuRILEncoder | None = None,
         local_files_only: bool = False,
         C_value: float = 2.0,
         model_version: str = "level2-muril-logreg-v1",
@@ -446,13 +450,11 @@ class FrozenMuRILClassifierBundle:
         raw_records: list[RawRecord],
         *,
         fit_transforms: bool,
-        precomputed_embeddings: Optional[dict[str, np.ndarray]] = None,
+        precomputed_embeddings: dict[str, np.ndarray] | None = None,
     ) -> np.ndarray:
         raw_by_id = {r.record_id: r for r in raw_records}
         if precomputed_embeddings is not None:
-            emb = np.vstack(
-                [precomputed_embeddings[r.record_id] for r in raw_records]
-            ).astype(np.float64)
+            emb = np.vstack([precomputed_embeddings[r.record_id] for r in raw_records]).astype(np.float64)
         else:
             texts = [r.raw_text for r in raw_records]
             emb = self.encoder.encode(texts).astype(np.float64)
@@ -491,7 +493,7 @@ class FrozenMuRILClassifierBundle:
         severity_labels: list[str],
         actionable_labels: list[int],
         *,
-        precomputed_embeddings: Optional[dict[str, np.ndarray]] = None,
+        precomputed_embeddings: dict[str, np.ndarray] | None = None,
     ) -> None:
         n = len(raw_records)
         order = sorted(range(n), key=lambda i: (raw_records[i].timestamp, raw_records[i].record_id))
@@ -559,7 +561,7 @@ class FrozenMuRILClassifierBundle:
         norm_records: list[NormalizedRecord],
         raw_records: list[RawRecord],
         *,
-        precomputed_embeddings: Optional[dict[str, np.ndarray]] = None,
+        precomputed_embeddings: dict[str, np.ndarray] | None = None,
     ) -> tuple[np.ndarray, list[str], np.ndarray, list[str], np.ndarray, list[int]]:
         if not self._is_fitted:
             raise RuntimeError("FrozenMuRILClassifierBundle must be fitted before prediction.")
@@ -586,7 +588,7 @@ def _compute_bootstrap_ci(
     *,
     n_bootstrap: int = 400,
     seed: int = 42,
-) -> Optional[list[float]]:
+) -> list[float] | None:
     n = len(y_true)
     if n < 20:
         return None
@@ -677,9 +679,7 @@ def compute_detailed_candidate_metrics(
     roc_auc = float(roc_auc_score(yt_act, yp_prob)) if has_both_classes else None
     brier = float(brier_score_loss(yt_act, yp_prob))
     ece = compute_ece(true_actionable, yp_prob.tolist(), n_bins=10)
-    act_p, act_r, act_f1, _ = precision_recall_fscore_support(
-        yt_act, yp_bin, average="binary", zero_division=0
-    )
+    act_p, act_r, act_f1, _ = precision_recall_fscore_support(yt_act, yp_bin, average="binary", zero_division=0)
 
     ci_issue = _compute_bootstrap_ci(
         true_issues,
@@ -698,9 +698,11 @@ def compute_detailed_candidate_metrics(
     ci_high_sev = _compute_bootstrap_ci(
         [1 if s == "HIGH" else 0 for s in true_sevs_str],
         [1 if s == "HIGH" else 0 for s in pred_sevs_str],
-        lambda yt, yp: precision_recall_fscore_support(yt, yp, labels=[1], zero_division=0)[1][0]
-        if np.any(yt == 1)
-        else float("nan"),
+        lambda yt, yp: (
+            precision_recall_fscore_support(yt, yp, labels=[1], zero_division=0)[1][0]
+            if np.any(yt == 1)
+            else float("nan")
+        ),
         n_bootstrap=n_bootstrap,
         seed=seed,
     )
@@ -768,8 +770,7 @@ def _evaluate_predictions_split(
     pred_issues = [str(issue_cls[int(np.argmax(issue_probs[i]))]) for i in range(len(raw_split))]
     pred_sevs = [SeverityLevel(str(sev_cls[int(np.argmax(sev_probs[i]))]).upper()) for i in range(len(raw_split))]
     pred_act_probs = [
-        float(np.clip(act_probs[i, pos_col], 0.0, 1.0)) if pos_col >= 0 else 0.0
-        for i in range(len(raw_split))
+        float(np.clip(act_probs[i, pos_col], 0.0, 1.0)) if pos_col >= 0 else 0.0 for i in range(len(raw_split))
     ]
 
     metrics = compute_detailed_candidate_metrics(
@@ -882,7 +883,9 @@ def recommend_model_decision(
 
     if improves_issue and preserves_high_sev and cal_ok and throughput_ok:
         rec = "ELIGIBLE_FOR_CONTROLLED_MURIL_INTEGRATION"
-        notes = ["All RT-05 quality, safety-recall, calibration, and CPU throughput criteria passed on chronological test."]
+        notes = [
+            "All RT-05 quality, safety-recall, calibration, and CPU throughput criteria passed on chronological test."
+        ]
     elif improves_issue and preserves_high_sev and cal_ok and not throughput_ok:
         rec = "CONTINUE_MURIL_EXPERIMENTATION"
         notes = [
@@ -909,7 +912,7 @@ def run_candidate_comparison(
     cfg: EngineConfig,
     *,
     c_grid: Sequence[float] = (0.5, 2.0, 8.0),
-    muril_encoder: Optional[FrozenMuRILEncoder] = None,
+    muril_encoder: FrozenMuRILEncoder | None = None,
     run_muril: bool = True,
     local_files_only: bool = True,
 ) -> dict[str, Any]:
@@ -1002,10 +1005,14 @@ def run_candidate_comparison(
                 mdl.fit(tr_norm, tr_raw, tr_iss, tr_sev, tr_act, precomputed_embeddings=precomp_train_val)
                 return mdl
 
-            def _pred_muril_tune(mdl: FrozenMuRILClassifierBundle, n_sub: list[NormalizedRecord], r_sub: list[RawRecord]):
+            def _pred_muril_tune(
+                mdl: FrozenMuRILClassifierBundle, n_sub: list[NormalizedRecord], r_sub: list[RawRecord]
+            ):
                 return mdl.predict_proba_bundle(n_sub, r_sub, precomputed_embeddings=precomp_train_val)
 
-            def _pred_muril_e2e(mdl: FrozenMuRILClassifierBundle, n_sub: list[NormalizedRecord], r_sub: list[RawRecord]):
+            def _pred_muril_e2e(
+                mdl: FrozenMuRILClassifierBundle, n_sub: list[NormalizedRecord], r_sub: list[RawRecord]
+            ):
                 return mdl.predict_proba_bundle(n_sub, r_sub)
 
             best_c_muril, trace_muril = _select_best_c(
@@ -1181,9 +1188,7 @@ def run_candidate_comparison(
     )
 
     return {
-        "evaluation_status": (
-            EVAL_STATUS_VALID_RT05 if dataset.is_genuine_rt05 else EVAL_STATUS_SYNTHETIC_ONLY
-        ),
+        "evaluation_status": (EVAL_STATUS_VALID_RT05 if dataset.is_genuine_rt05 else EVAL_STATUS_SYNTHETIC_ONLY),
         "is_genuine_rt05_ground_truth": dataset.is_genuine_rt05,
         "dataset_provenance": dataset.provenance_summary,
         "split_leakage_checks": split_leakage_checks,

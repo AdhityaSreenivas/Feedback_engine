@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time as dt_time
 import html
 import io
+from datetime import datetime
+from datetime import time as dt_time
 from typing import Any
 
 import altair as alt
@@ -14,11 +15,6 @@ import streamlit as st
 from feedback_engine.dashboard.data_loader import (
     DashboardWorkspace,
     generate_region_pdf_bytes,
-)
-from feedback_engine.security import (
-    mask_pii_for_display,
-    safe_filename_token,
-    sanitize_rows_for_csv,
 )
 from feedback_engine.dashboard.view_models import (
     OWNING_TEAMS,
@@ -32,6 +28,11 @@ from feedback_engine.dashboard.view_models import (
     build_weekly_action_brief_rows,
     compute_overview_metrics,
     inspect_routing_integrity,
+)
+from feedback_engine.security import (
+    mask_pii_for_display,
+    safe_filename_token,
+    sanitize_rows_for_csv,
 )
 
 NAV_PAGES: tuple[str, ...] = (
@@ -198,7 +199,9 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
     if disp_status == "FAILED_OVERDISPERSION_ASSUMPTION":
         st.error(str(bval.get("dispersion_warning", "Historical baseline overdispersion assumption failed.")))
     elif disp_status == "INSUFFICIENT_HISTORY":
-        st.warning(str(bval.get("dispersion_warning", "Insufficient pre-horizon history for baseline dispersion validation.")))
+        st.warning(
+            str(bval.get("dispersion_warning", "Insufficient pre-horizon history for baseline dispersion validation."))
+        )
 
     c_left, c_right = st.columns([0.92, 1.48])
     with c_left:
@@ -248,16 +251,24 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
             width="stretch",
             hide_index=True,
             column_config={
-                "Safety": st.column_config.NumberColumn(help="Individual vol=1 safety/policy review alerts routed to this owner."),
-                "Op Esc": st.column_config.NumberColumn(help="Statistically corroborated (store, issue) escalation groups."),
+                "Safety": st.column_config.NumberColumn(
+                    help="Individual vol=1 safety/policy review alerts routed to this owner."
+                ),
+                "Op Esc": st.column_config.NumberColumn(
+                    help="Statistically corroborated (store, issue) escalation groups."
+                ),
                 "Watch": st.column_config.NumberColumn(help="Monitor-only (store, issue) groups."),
-                "Records": st.column_config.NumberColumn(help="Total filtered individual feedback records attributed to this owner."),
+                "Records": st.column_config.NumberColumn(
+                    help="Total filtered individual feedback records attributed to this owner."
+                ),
             },
         )
 
     with c_right:
         st.markdown("#### Top Emerging Issues (Exposure-Normalized Ranking)")
-        st.caption(f"Rate units: {metrics['rate_units']}. Lower `Store–Issue q_BY` indicates stronger multi-report anomaly evidence.")
+        st.caption(
+            f"Rate units: {metrics['rate_units']}. Lower `Store–Issue q_BY` indicates stronger multi-report anomaly evidence."
+        )
         top_issues = metrics["top_emerging_issues"]
         if not top_issues:
             st.info("No non-suppressed emerging issues in the current filter slice.")
@@ -317,10 +328,19 @@ def render_regional_overview(workspace: DashboardWorkspace, fv: FilteredView) ->
             width="stretch",
             hide_index=True,
             column_config={
-                "Current 7d Rate (/ w_s)": st.column_config.NumberColumn(format="%.3f", help="Current 7-day eligible reports divided by w_s."),
-                "Prior 7d Rate (/ w_s)": st.column_config.NumberColumn(format="%.3f", help="Immediately preceding 7-day comparison window rate (/ w_s)."),
-                "Change (%)": st.column_config.NumberColumn(format="%.1f", help="Percentage change when prior rate > 0; blank when newly emerging this week (NEW_THIS_WEEK)."),
-                "Trend": st.column_config.TextColumn(help="Canonical trend classification shared identically with Regional PDF Export."),
+                "Current 7d Rate (/ w_s)": st.column_config.NumberColumn(
+                    format="%.3f", help="Current 7-day eligible reports divided by w_s."
+                ),
+                "Prior 7d Rate (/ w_s)": st.column_config.NumberColumn(
+                    format="%.3f", help="Immediately preceding 7-day comparison window rate (/ w_s)."
+                ),
+                "Change (%)": st.column_config.NumberColumn(
+                    format="%.1f",
+                    help="Percentage change when prior rate > 0; blank when newly emerging this week (NEW_THIS_WEEK).",
+                ),
+                "Trend": st.column_config.TextColumn(
+                    help="Canonical trend classification shared identically with Regional PDF Export."
+                ),
             },
         )
 
@@ -363,7 +383,9 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
 
     st.download_button(
         label="Export Action Brief CSV",
-        data=_df_csv_bytes([{k: v for k, v in r.items() if k not in {"verbatim_quotes", "supporting_record_ids"}} for r in rows]),
+        data=_df_csv_bytes(
+            [{k: v for k, v in r.items() if k not in {"verbatim_quotes", "supporting_record_ids"}} for r in rows]
+        ),
         file_name="weekly_action_brief.csv",
         mime="text/csv",
     )
@@ -377,7 +399,9 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
         ]
     )
 
-    def _render_brief_list(subset: list[dict[str, Any]], *, max_items: int = 30, empty_msg: str, note: str = "") -> None:
+    def _render_brief_list(
+        subset: list[dict[str, Any]], *, max_items: int = 30, empty_msg: str, note: str = ""
+    ) -> None:
         if note:
             st.caption(note)
         if not subset:
@@ -422,7 +446,9 @@ def render_weekly_action_brief(workspace: DashboardWorkspace, fv: FilteredView) 
                 st.write(f"**Evidence Basis:** {item['evidence_basis']}")
                 st.write(f"**Action Guidance:** {item['triage_guidance']}")
                 if item["verbatim_quotes"]:
-                    with st.expander(f"Verbatim Quotes ({len(item['verbatim_quotes'])}) & Record IDs (Authorised Local Evidence)"):
+                    with st.expander(
+                        f"Verbatim Quotes ({len(item['verbatim_quotes'])}) & Record IDs (Authorised Local Evidence)"
+                    ):
                         for q in item["verbatim_quotes"]:
                             st.code(q, language=None)
                         st.caption(
@@ -507,9 +533,15 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
             hide_index=True,
             column_config={
                 "Disposition": st.column_config.TextColumn(help="Level 1 statistical/policy disposition."),
-                "Workflow Stage": st.column_config.TextColumn(help="Derived operational triage state (no mutable UI write-back)."),
-                "Policy Verification": st.column_config.TextColumn(help="Safety verification state applies only to policy alerts; statistical/suppressed items are N/A."),
-                "Evidence #": st.column_config.NumberColumn(help="Eligible records supporting this group; see expander for verified-distinct vs candidate counts."),
+                "Workflow Stage": st.column_config.TextColumn(
+                    help="Derived operational triage state (no mutable UI write-back)."
+                ),
+                "Policy Verification": st.column_config.TextColumn(
+                    help="Safety verification state applies only to policy alerts; statistical/suppressed items are N/A."
+                ),
+                "Evidence #": st.column_config.NumberColumn(
+                    help="Eligible records supporting this group; see expander for verified-distinct vs candidate counts."
+                ),
             },
         )
         with st.expander(f"Supporting Record Details — {team} ({len(bucket_rows)} groups)"):
@@ -544,9 +576,19 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
             supp_rows = [r for r in q_rows if r["queue_bucket"] == "suppressed_archive"]
 
             c1, c2, c3 = st.columns(3)
-            c1.metric("Action Required (Groups/Alerts)", len(action_rows), help="HIGH_SAFETY_REVIEW alerts + corroborated OPERATIONAL_ESCALATION groups.")
-            c2.metric("Monitoring (Watchlist Groups)", len(watch_rows), help="Monitor-only groups below the escalation gate.")
-            c3.metric("Suppressed Archive (Groups)", len(supp_rows), help="Non-actionable or filtered praise noise kept for audit only.")
+            c1.metric(
+                "Action Required (Groups/Alerts)",
+                len(action_rows),
+                help="HIGH_SAFETY_REVIEW alerts + corroborated OPERATIONAL_ESCALATION groups.",
+            )
+            c2.metric(
+                "Monitoring (Watchlist Groups)", len(watch_rows), help="Monitor-only groups below the escalation gate."
+            )
+            c3.metric(
+                "Suppressed Archive (Groups)",
+                len(supp_rows),
+                help="Non-actionable or filtered praise noise kept for audit only.",
+            )
 
             sub_act, sub_mon, sub_supp = st.tabs(
                 [
@@ -568,7 +610,9 @@ def render_team_work_queues(workspace: DashboardWorkspace, fv: FilteredView) -> 
                     empty_msg=f"No watchlist monitor groups assigned to {team} in this filter slice.",
                 )
             with sub_supp:
-                st.caption("Audit archive only: suppressed records do NOT require incident triage or human safety verification.")
+                st.caption(
+                    "Audit archive only: suppressed records do NOT require incident triage or human safety verification."
+                )
                 _render_queue_bucket(
                     supp_rows,
                     team=team,
@@ -606,12 +650,15 @@ def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView)
         default=list(POLICY_CATEGORIES),
     )
     filtered_safety = [
-        r for r in all_safety
-        if any(c in set(cat_filter) for c in r["matched_categories"]) or not cat_filter
+        r for r in all_safety if any(c in set(cat_filter) for c in r["matched_categories"]) or not cat_filter
     ]
 
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Safety Alerts", len(filtered_safety), help="Individual records triggering deterministic safety policy guardrails.")
+    m1.metric(
+        "Safety Alerts",
+        len(filtered_safety),
+        help="Individual records triggering deterministic safety policy guardrails.",
+    )
     m2.metric("Physical Safety", sum("physical_safety" in r["matched_categories"] for r in filtered_safety))
     m3.metric("Allergens", sum("allergens" in r["matched_categories"] for r in filtered_safety))
     m4.metric("Hygiene", sum("hygiene" in r["matched_categories"] for r in filtered_safety))
@@ -638,8 +685,12 @@ def render_safety_policy_centre(workspace: DashboardWorkspace, fv: FilteredView)
         width="stretch",
         hide_index=True,
         column_config={
-            "Classifier Pred": st.column_config.TextColumn(help="Original ML classifier issue prediction preserved separately from policy routing."),
-            "Policy Owner": st.column_config.TextColumn(help="Owner resolved via configurable `policy_domain_routing` in department_routing.yaml."),
+            "Classifier Pred": st.column_config.TextColumn(
+                help="Original ML classifier issue prediction preserved separately from policy routing."
+            ),
+            "Policy Owner": st.column_config.TextColumn(
+                help="Owner resolved via configurable `policy_domain_routing` in department_routing.yaml."
+            ),
         },
     )
 
@@ -763,7 +814,9 @@ def render_issue_evidence_drilldown(workspace: DashboardWorkspace, fv: FilteredV
                 "linking all individual messages in that group to the shared `Store–Issue q_BY`."
             )
             st.dataframe(
-                pd.DataFrame(sorted(hyp_seen.values(), key=lambda x: (x["Store–Issue q_BY"], x["Store–Issue Hypothesis"]))),
+                pd.DataFrame(
+                    sorted(hyp_seen.values(), key=lambda x: (x["Store–Issue q_BY"], x["Store–Issue Hypothesis"]))
+                ),
                 width="stretch",
                 hide_index=True,
             )
@@ -786,7 +839,9 @@ def render_issue_evidence_drilldown(workspace: DashboardWorkspace, fv: FilteredV
         )
         with st.expander(title, expanded=(len(rows) <= 5)):
             if r["duplicate_candidate_flag"]:
-                st.warning("Unverified Same-Channel Repeat Candidate (`DUPLICATE_CANDIDATE`): retained for statistical volume only; NOT confirmed independent corroboration.")
+                st.warning(
+                    "Unverified Same-Channel Repeat Candidate (`DUPLICATE_CANDIDATE`): retained for statistical volume only; NOT confirmed independent corroboration."
+                )
             elif not r["eligible_for_counting"]:
                 st.info(f"Excluded from statistical event counting (`Volume Eligible=False`): {r['dedup_reason']}")
             st.markdown("**Original Raw Text (`raw_text` preserved):**")
@@ -875,8 +930,12 @@ def render_store_issue_trends(workspace: DashboardWorkspace, fv: FilteredView) -
             width="stretch",
             hide_index=True,
             column_config={
-                "Weight (w_s)": st.column_config.NumberColumn(format="%.3f", help="store_size divided by cohort mean store_size."),
-                "Actionable Rate (/ w_s)": st.column_config.NumberColumn(format="%.3f", help="Actionable reports divided by exposure weight w_s."),
+                "Weight (w_s)": st.column_config.NumberColumn(
+                    format="%.3f", help="store_size divided by cohort mean store_size."
+                ),
+                "Actionable Rate (/ w_s)": st.column_config.NumberColumn(
+                    format="%.3f", help="Actionable reports divided by exposure weight w_s."
+                ),
             },
         )
         with st.expander("Detailed Store Counts & Exposure Breakdown"):
@@ -961,9 +1020,15 @@ def render_store_issue_trends(workspace: DashboardWorkspace, fv: FilteredView) -
             width="stretch",
             hide_index=True,
             column_config={
-                "Exp / Day": st.column_config.NumberColumn(format="%.4f", help="Empirical Bayes Gamma-Poisson expected daily count scaled by w_s."),
-                "Burst p": st.column_config.NumberColumn(format="%.5f", help="Simes-adjusted horizon Negative Binomial posterior predictive burst p-value."),
-                "Store–Issue q_BY": st.column_config.NumberColumn(format="%.5f", help="Benjamini–Yekutieli FDR-adjusted q-value across the full store×issue family."),
+                "Exp / Day": st.column_config.NumberColumn(
+                    format="%.4f", help="Empirical Bayes Gamma-Poisson expected daily count scaled by w_s."
+                ),
+                "Burst p": st.column_config.NumberColumn(
+                    format="%.5f", help="Simes-adjusted horizon Negative Binomial posterior predictive burst p-value."
+                ),
+                "Store–Issue q_BY": st.column_config.NumberColumn(
+                    format="%.5f", help="Benjamini–Yekutieli FDR-adjusted q-value across the full store×issue family."
+                ),
             },
         )
         with st.expander("Full Statistical Diagnostics & Baseline Provenance"):
@@ -1011,10 +1076,22 @@ def render_regional_pdf_export(workspace: DashboardWorkspace) -> None:
 
     counts = summary.get("disposition_counts", {})
     p1, p2, p3, p4 = st.columns(4)
-    p1.metric("Policy Reviews (Alerts)", counts.get("HIGH_SAFETY_REVIEW", 0), help="Individual vol=1 safety alerts in this region.")
-    p2.metric("Op Escalations (Groups)", counts.get("OPERATIONAL_ESCALATION", 0), help="Corroborated (store, issue) escalation groups in this region.")
-    p3.metric("Watchlist (Groups)", counts.get("WATCHLIST", 0), help="Monitor-only (store, issue) groups in this region.")
-    p4.metric("Suppressed (Groups)", counts.get("SUPPRESSED", 0), help="Suppressed (store, issue) groups in this region.")
+    p1.metric(
+        "Policy Reviews (Alerts)",
+        counts.get("HIGH_SAFETY_REVIEW", 0),
+        help="Individual vol=1 safety alerts in this region.",
+    )
+    p2.metric(
+        "Op Escalations (Groups)",
+        counts.get("OPERATIONAL_ESCALATION", 0),
+        help="Corroborated (store, issue) escalation groups in this region.",
+    )
+    p3.metric(
+        "Watchlist (Groups)", counts.get("WATCHLIST", 0), help="Monitor-only (store, issue) groups in this region."
+    )
+    p4.metric(
+        "Suppressed (Groups)", counts.get("SUPPRESSED", 0), help="Suppressed (store, issue) groups in this region."
+    )
 
     curr_w = str(summary.get("current_window_start", ""))[:10]
     prev_w = str(summary.get("previous_window_start", ""))[:10]

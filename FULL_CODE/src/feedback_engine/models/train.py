@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from feedback_engine.annotation import validate_not_sentiment_label
 from feedback_engine.contracts import NormalizedRecord, RawRecord
@@ -19,8 +19,8 @@ def train_level1_baseline(
     actionable_labels: list[int],
     taxonomy_cfg: dict[str, Any],
     model_cfg: dict[str, Any],
-    heldout_store_ids: Optional[set[str]] = None,
-    save_path: Optional[str | Path] = None,
+    heldout_store_ids: set[str] | None = None,
+    save_path: str | Path | None = None,
 ) -> Level1ClassifierBundle:
     """Validate operational labels against taxonomy config and train Level 1 baseline."""
     set_global_seed(int(model_cfg.get("random_seed", 42)))

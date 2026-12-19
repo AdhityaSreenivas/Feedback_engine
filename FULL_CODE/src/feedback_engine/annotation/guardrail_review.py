@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime
 import math
-from pathlib import Path
 import random
-from typing import Any, Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
 from sklearn.metrics import cohen_kappa_score
 
@@ -29,6 +30,7 @@ def wilson_ci_95(successes: int, total: int, z: float = 1.959963984540054) -> li
     center = (p + z2 / (2.0 * total)) / denom
     half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * total)) / total)) / denom
     return [round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)]
+
 
 POLICY_DOMAINS: tuple[str, ...] = (
     "physical_safety",
@@ -350,9 +352,7 @@ def _normalize_domain(raw_dom: str, expected_trigger: bool, row_id: str) -> str:
     dom = raw_dom.strip()
     if not expected_trigger:
         if dom and dom.upper() != "NONE":
-            raise ValueError(
-                f"Row {row_id!r} has expected_trigger=FALSE with non-NONE domain {dom!r}."
-            )
+            raise ValueError(f"Row {row_id!r} has expected_trigger=FALSE with non-NONE domain {dom!r}.")
         return "NONE"
     if dom not in POLICY_DOMAINS:
         raise ValueError(
@@ -416,7 +416,9 @@ def merge_two_reviewer_submissions(
 
         if r1_filled and r2_filled:
             if r1_id.lower() == r2_id.lower():
-                raise ValueError(f"Independent review requires distinct Reviewer 1 and Reviewer 2 IDs on {cid!r} (got {r1_id!r}).")
+                raise ValueError(
+                    f"Independent review requires distinct Reviewer 1 and Reviewer 2 IDs on {cid!r} (got {r1_id!r})."
+                )
             t1 = _parse_bool_flag(row1["reviewer_expected_trigger"], "reviewer_expected_trigger", id1)
             t2 = _parse_bool_flag(row2["reviewer_expected_trigger"], "reviewer_expected_trigger", id2)
             d1 = _normalize_domain(row1["reviewer_expected_policy_domain"], t1, id1)
@@ -616,8 +618,8 @@ def evaluate_policy_guardrail_human_adjudication(
     for item, norm in zip(parsed_items, norms):
         alert = evaluate_policy_guardrail(norm, cfg.safety_lexicons)
         actual_trig = bool(alert.policy_flag)
-        actual_owner: Optional[str] = None
-        actual_domain: Optional[str] = None
+        actual_owner: str | None = None
+        actual_domain: str | None = None
         if alert.matched_categories:
             try:
                 actual_domain, actual_owner, _ = resolve_policy_domain_route(
@@ -627,11 +629,9 @@ def evaluate_policy_guardrail_human_adjudication(
                 routing_errors.append({"case_id": item["case_id"], "error": str(exc)})
 
         expected_trig = item["expected_trigger"]
-        expected_owner: Optional[str] = None
+        expected_owner: str | None = None
         if expected_trig:
-            _, expected_owner, _ = resolve_policy_domain_route(
-                [item["expected_domain"]], cfg.department_routing
-            )
+            _, expected_owner, _ = resolve_policy_domain_route([item["expected_domain"]], cfg.department_routing)
             pos_total += 1
             if actual_trig and actual_owner == expected_owner:
                 pos_owner_exact += 1
@@ -685,7 +685,14 @@ def evaluate_policy_guardrail_human_adjudication(
             for r in outcomes
         ]
         slice_stats = _compute_binary_slice_metrics(dom_records)
-        dom_tp_items = [r for r in outcomes if r["expected"] and r["expected_domain"] == dom and r["actual"] and (dom in r["matched_categories"] or r["actual_domain"] == dom)]
+        dom_tp_items = [
+            r
+            for r in outcomes
+            if r["expected"]
+            and r["expected_domain"] == dom
+            and r["actual"]
+            and (dom in r["matched_categories"] or r["actual_domain"] == dom)
+        ]
         dom_owner_hits = sum(1 for r in dom_tp_items if r["owner_exact"])
         slice_stats["tp_owner_exact"] = dom_owner_hits
         slice_stats["tp_owner_accuracy"] = round(dom_owner_hits / len(dom_tp_items), 4) if dom_tp_items else None

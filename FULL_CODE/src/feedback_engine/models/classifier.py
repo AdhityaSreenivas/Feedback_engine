@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
+
 import joblib
 import numpy as np
+from lightgbm import LGBMClassifier
 from scipy import sparse
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.linear_model import LogisticRegression
-from lightgbm import LGBMClassifier
 
 from feedback_engine.contracts import NormalizedRecord, PredictionOutput, RawRecord, SeverityLevel
 from feedback_engine.features import Level1FeaturePipeline
@@ -94,11 +94,7 @@ def _fit_calibrated_head(
 
     # Require chronological tail to cover classes present in base fit; never use random stratified CV
     if len(y_cal) >= 2 and cal_classes == base_classes and len(cal_classes) >= 2:
-        method = (
-            "isotonic"
-            if (pref_method == "isotonic" and allow_iso and len(y_cal) >= min_iso)
-            else fallback_method
-        )
+        method = "isotonic" if (pref_method == "isotonic" and allow_iso and len(y_cal) >= min_iso) else fallback_method
         base_idx = np.arange(n_base)
         cal_idx = np.arange(n_base, len(y_arr))
         cal = CalibratedClassifierCV(
@@ -141,7 +137,7 @@ class Level1ClassifierBundle:
         issue_labels: list[str],
         severity_labels: list[str],
         actionable_labels: list[int],
-        heldout_store_ids: Optional[set[str]] = None,
+        heldout_store_ids: set[str] | None = None,
     ) -> None:
         """Fit TF-IDF features and three classification heads with strict chronological calibration."""
         n = len(norm_records)
@@ -153,9 +149,7 @@ class Level1ClassifierBundle:
         train_stores = {r.store_id for r in raw_records}
         if heldout_store_ids and (train_stores & heldout_store_ids):
             overlap = sorted(train_stores & heldout_store_ids)
-            raise ValueError(
-                f"Leakage detected: held-out store labels cannot be used in training: {overlap}"
-            )
+            raise ValueError(f"Leakage detected: held-out store labels cannot be used in training: {overlap}")
         self.training_store_ids = train_stores
 
         # Sort strictly in chronological order so calibration only uses future-relative-to-base tail
@@ -187,12 +181,8 @@ class Level1ClassifierBundle:
         else:
             x_stack = x_base
 
-        self.issue_head, c_issue = _fit_calibrated_head(
-            x_stack, np.asarray(ord_iss), cut, self.model_cfg, self.seed
-        )
-        self.severity_head, c_sev = _fit_calibrated_head(
-            x_stack, np.asarray(ord_sev), cut, self.model_cfg, self.seed
-        )
+        self.issue_head, c_issue = _fit_calibrated_head(x_stack, np.asarray(ord_iss), cut, self.model_cfg, self.seed)
+        self.severity_head, c_sev = _fit_calibrated_head(x_stack, np.asarray(ord_sev), cut, self.model_cfg, self.seed)
         self.action_head, c_act = _fit_calibrated_head(
             x_stack, np.asarray(ord_act, dtype=np.int64), cut, self.model_cfg, self.seed
         )
@@ -216,7 +206,7 @@ class Level1ClassifierBundle:
         norm_records: list[NormalizedRecord],
         raw_records: list[RawRecord],
         actionability_threshold: float = 0.5,
-        heldout_store_ids: Optional[set[str]] = None,
+        heldout_store_ids: set[str] | None = None,
     ) -> list[PredictionOutput]:
         """Generate three independent predictions per record (`pred_severity` kept clean)."""
         if not self._is_fitted:
@@ -267,7 +257,7 @@ class Level1ClassifierBundle:
         return fpath
 
     @classmethod
-    def load(cls, path: str | Path) -> "Level1ClassifierBundle":
+    def load(cls, path: str | Path) -> Level1ClassifierBundle:
         from feedback_engine.security import resolve_trusted_model_artifact
 
         fpath = resolve_trusted_model_artifact(path, enforce_trusted_root=False)
@@ -275,7 +265,5 @@ class Level1ClassifierBundle:
             raise ModelNotTrainedError(f"Trained model artifact not found at: {fpath}")
         loaded = joblib.load(fpath)
         if not isinstance(loaded, cls):
-            raise ValueError(
-                f"Invalid artifact object type {type(loaded).__name__}; expected Level1ClassifierBundle."
-            )
+            raise ValueError(f"Invalid artifact object type {type(loaded).__name__}; expected Level1ClassifierBundle.")
         return loaded

@@ -220,3 +220,15 @@ def test_data_url_must_be_https(monkeypatch, tmp_path):
     monkeypatch.setenv("R5_DATA_DIR", str(tmp_path / "d"))
     with pytest.raises(DataFetchError, match="https"):
         prepare_data()
+
+
+def test_audit_log_refuses_update_and_delete_on_both_databases(backend):
+    store, _ = backend()
+    store.audit("login", None, target="x")
+    with store.db.connect() as c:
+        with pytest.raises(Exception, match="append-only"):
+            c.execute("UPDATE audit_log SET event = 'x'")
+    with store.db.connect() as c:
+        with pytest.raises(Exception, match="append-only"):
+            c.execute("DELETE FROM audit_log")
+    assert "login" in set(store.audit_log()["event"])

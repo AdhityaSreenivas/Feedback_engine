@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from typing import Optional
 
 from feedback_engine.contracts import NormalizedRecord, PredictionOutput, RawRecord
 from feedback_engine.models.classifier import Level1ClassifierBundle
@@ -14,7 +13,7 @@ def run_level1_inference(
     norm_records: list[NormalizedRecord],
     raw_records: list[RawRecord],
     actionability_threshold: float = 0.65,
-    heldout_store_ids: Optional[set[str]] = None,
+    heldout_store_ids: set[str] | None = None,
 ) -> tuple[list[PredictionOutput], dict[str, float]]:
     """Predict three outputs and return measured CPU runtime & throughput."""
     t0 = time.perf_counter()

@@ -1,5 +1,5 @@
 # Render Blueprint for the hosted Feedback Engine dashboard (free plan, Singapore).
-# In Render: New > Blueprint, pick this repository, set Blueprint Path to FULL_CODE/deploy/render.yaml.
+# In Render: New > Blueprint, pick this repository and branch deploy/render-prep, Blueprint Path FULL_CODE/deploy/render.yaml.
 # Nothing here holds a secret: values marked sync: false are typed in the Render dashboard.
 # The organiser data is NOT in this repository; the app downloads it at start from R5_DATA_URL (checked
 # against R5_DATA_SHA256). The offline RT-05 submission pipeline never uses Render.
@@ -9,7 +9,7 @@ services:
     runtime: python
     plan: free
     region: singapore
-    branch: main
+    branch: deploy/render-prep   # main stays as submitted; switch to main after merging the hosting work
     buildCommand: pip install -r FULL_CODE/requirements-render.txt
     startCommand: streamlit run FULL_CODE/r5_app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
     healthCheckPath: /_stcore/health
@@ -23,6 +23,8 @@ services:
         value: "1"
       - key: ENABLE_DEMO_LOGIN
         value: "1"
+      - key: DEMO_READONLY
+        value: "1"   # demo accounts look but change nothing; set "0" to let visitors try status changes
       - key: R5_WORKSPACE_DIR
         value: /tmp/r5_workspace
       - key: R5_DATA_DIR

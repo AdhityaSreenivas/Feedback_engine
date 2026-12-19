@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import csv
+import sys
 from datetime import datetime
 from pathlib import Path
-import sys
 
 import pytest
 
@@ -13,21 +13,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "tests") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "tests"))
 
-from feedback_engine.config import load_configs
-from feedback_engine.contracts import (
-    AnomalySignal,
-    Disposition,
-    PredictionOutput,
-    RawRecord,
-    SeverityLevel,
-    SourceChannel,
-    StoreMasterRecord,
-    VerificationStatus,
-)
-from feedback_engine.dedup import deduplicate_exact
-from feedback_engine.normalisation import normalize_record
-from feedback_engine.policy import evaluate_policy_guardrail
-from feedback_engine.routing import build_escalations
 from scenarios.policy_challenge_pack import build_policy_challenge_cases
 from scenarios.policy_challenge_v2_suite import (
     build_v2_candidate_eval_cases,
@@ -44,6 +29,22 @@ from scenarios.policy_guardrail_qg1_suite import (
     export_blinded_review_kit,
 )
 
+from feedback_engine.config import load_configs
+from feedback_engine.contracts import (
+    AnomalySignal,
+    Disposition,
+    PredictionOutput,
+    RawRecord,
+    SeverityLevel,
+    SourceChannel,
+    StoreMasterRecord,
+    VerificationStatus,
+)
+from feedback_engine.dedup import deduplicate_exact
+from feedback_engine.normalisation import normalize_record
+from feedback_engine.policy import evaluate_policy_guardrail
+from feedback_engine.routing import build_escalations
+
 
 def test_frozen_sets_remain_unmodified_and_qg1_suite_is_disjoint() -> None:
     suites = evaluate_all_three_suites()
@@ -56,11 +57,7 @@ def test_frozen_sets_remain_unmodified_and_qg1_suite_is_disjoint() -> None:
 
     existing_texts = {
         c.text.strip().lower()
-        for c in (
-            build_policy_challenge_cases()
-            + build_v2_development_cases()
-            + build_v2_candidate_eval_cases()
-        )
+        for c in (build_policy_challenge_cases() + build_v2_development_cases() + build_v2_candidate_eval_cases())
     }
     qg1_cases = build_qg1_independent_challenge_cases()
     assert len(qg1_cases) == 128
@@ -327,7 +324,13 @@ def test_two_reviewer_packet_is_strictly_blinded_and_fail_closed_when_unreviewed
 
     assert len(r1_rows) == 128 and len(r2_rows) == 128 and len(key_rows) == 128
 
-    forbidden = {"case_id", "policy_domain_candidate", "matched_spans", "actual_triggered", "candidate_expected_trigger"}
+    forbidden = {
+        "case_id",
+        "policy_domain_candidate",
+        "matched_spans",
+        "actual_triggered",
+        "candidate_expected_trigger",
+    }
     assert not (forbidden & set(r1_rows[0].keys()))
     assert not (forbidden & set(r2_rows[0].keys()))
     assert not (forbidden & set(key_rows[0].keys()) - {"case_id"})
@@ -348,7 +351,9 @@ def test_two_reviewer_packet_is_strictly_blinded_and_fail_closed_when_unreviewed
 
     # Human evaluation CLI core helper fails closed on unreviewed sheet
     adj_csv = REPO_ROOT / "data" / "annotations" / "policy_guardrail_independent_review_adjudication.csv"
-    rep, exit_code = evaluate_policy_guardrail_human_adjudication(adjudication_csv=adj_csv, cfg=load_configs(REPO_ROOT / "configs"))
+    rep, exit_code = evaluate_policy_guardrail_human_adjudication(
+        adjudication_csv=adj_csv, cfg=load_configs(REPO_ROOT / "configs")
+    )
     assert exit_code == 2
     assert rep["validation_status"] == "BLOCKED_PENDING_HUMAN_REVIEW"
     assert rep["completed_adjudicated_cases"] == 0
@@ -364,9 +369,17 @@ def test_two_reviewer_merge_kappa_and_human_adjudication_eval_metrics(tmp_path: 
 
     sample_cases = [
         {"case_id": "CASE-01", "original_text": "Exposed live wire sparking by freezer", "language_script": "en"},
-        {"case_id": "CASE-02", "original_text": "Biscuit had undeclared peanut causing hives", "language_script": "hi_en"},
+        {
+            "case_id": "CASE-02",
+            "original_text": "Biscuit had undeclared peanut causing hives",
+            "language_script": "hi_en",
+        },
         {"case_id": "CASE-03", "original_text": "दुकान में चूहों और कॉकरोच से बदबू", "language_script": "hi"},
-        {"case_id": "CASE-04", "original_text": "Cashier politely refused torn receipt return", "language_script": "ta"},
+        {
+            "case_id": "CASE-04",
+            "original_text": "Cashier politely refused torn receipt return",
+            "language_script": "ta",
+        },
     ]
     pkt = export_two_reviewer_blinded_packet(cases=sample_cases, output_dir=tmp_path / "pkt", seed_r1=11, seed_r2=22)
 
@@ -434,7 +447,9 @@ def test_two_reviewer_merge_kappa_and_human_adjudication_eval_metrics(tmp_path: 
     # Reject placeholder/AUTO reviewer IDs
     bad_r1 = _fill_reviewer(Path(pkt["reviewer_1_csv"]), "AUTO", r1_rule)
     with pytest.raises(ValueError, match="Invalid or forbidden Reviewer 1 ID"):
-        merge_two_reviewer_submissions(reviewer1_csv=bad_r1, reviewer2_csv=r2_filled, key_csv=pkt["adjudicator_key_csv"])
+        merge_two_reviewer_submissions(
+            reviewer1_csv=bad_r1, reviewer2_csv=r2_filled, key_csv=pkt["adjudicator_key_csv"]
+        )
 
     # Resolve the 1 disagreement as genuine adjudicator and evaluate metrics
     m_rows = list(csv.DictReader(merged_csv.open("r", encoding="utf-8", newline="")))

@@ -35,14 +35,22 @@ def clock():
 
 @pytest.fixture
 def store(tmp_path, clock):
-    return PersonaStore(tmp_path / "personas.sqlite", CFG, clock=clock)
+    s = PersonaStore(tmp_path / "personas.sqlite", CFG, clock=clock)
+    s.set_scope_data(OWNERS, ISSUE_OF)
+    return s
+
+
+# A small taxonomy (issue type -> owner function) and records (feedback id -> predicted issue type), one per function
+OWNERS = {"IT08": "Store Ops", "IT12": "Supply Chain", "IT20": "Merchandising", "IT26": "Digital", "IT27": "Digital",
+          "IT30": "HR"}  # fmt: skip
+ISSUE_OF = {"R1": "IT26", "R2": "IT08", "R3": "IT12", "R4": "IT20", "R5": "IT30"}
 
 
 K1 = "2026-01-05|S1|IT08"  # a work item key: week|store|issue type
 ADMIN = User("admin.analyst", "Admin / Data Analyst", roles.ADMIN)
 
 
-# ------------------------------------------------------------------------------------------------ hashing
+# hashing
 def test_scrypt_hash_verifies_and_never_stores_the_password():
     h, s = auth.hash_password(PW)
     assert PW not in h and len(h) == 64 and len(s) == 32
@@ -52,19 +60,20 @@ def test_scrypt_hash_verifies_and_never_stores_the_password():
     assert auth.hash_password(PW)[0] != h  # fresh salt each time
 
 
-# ------------------------------------------------------------------------------------------------ migrations
+# migrations
 def test_migrations_are_additive_recorded_and_idempotent(store, tmp_path):
     assert store.migrations()["version"].tolist() == [m[0] for m in MIGRATIONS]
     assert store.migrate() == []  # nothing left to apply
     for _, _, sql in MIGRATIONS:
-        assert "DROP" not in sql.upper() and "DELETE" not in sql.upper() and "RENAME" not in sql.upper()
+        statements = [x.strip().upper() for x in sql.split(";")]  # no statement drops, deletes or renames
+        assert not [x for x in statements if x.startswith(("DROP", "DELETE")) or " RENAME " in f" {x} "]
     with sqlite3.connect(tmp_path / "personas.sqlite") as c:
         tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"users", "sessions", "audit_log", "work_items", "reroute_requests", "schema_migrations"} <= tables
     assert not (tmp_path / "review.sqlite").exists()  # the review database is never touched
 
 
-# ------------------------------------------------------------------------------------------------ sign-in
+# sign-in
 def test_sign_in_failure_does_not_reveal_whether_the_username_exists(store):
     store.create_user("fo.hr", PW, designation="Function Owner, HR", role=roles.FUNCTION_OWNER, function="HR")
     ok = store.sign_in("FO.HR", PW)
@@ -131,7 +140,7 @@ def test_user_validation(store):
         store.create_user("A.B", PW, designation="x", role=roles.EXECUTIVE)
 
 
-# ------------------------------------------------------------------------------------------------ actions
+# actions
 def test_work_items_use_designations_and_are_audited(store):
     sm = User("sm.x", "Store Manager", roles.STORE_MANAGER, store_id="S1")
     store.set_status(K1, "acknowledged", sm)
@@ -159,7 +168,7 @@ def test_reroute_request_and_decision(store):
     assert {"reroute_request", "reroute_decision"} <= set(store.audit_log()["event"])
 
 
-# ------------------------------------------------------------------------------------------------ roles
+# roles
 def test_page_access_by_role():
     sm = User("sm.x", "Store Manager", roles.STORE_MANAGER, store_id="S1")
     assert roles.may_open(sm, "my_store") and not roles.may_open(sm, "brief")
@@ -173,7 +182,7 @@ def test_page_access_by_role():
         assert roles.ROLE_LANDING[role] in roles.ROLE_PAGES[role]
 
 
-# ------------------------------------------------------------------------------------------------ policy
+# policy
 RECORDS = pd.DataFrame(
     {
         "feedback_id": ["R1", "R2", "R3", "R4", "R5", "R6"],
@@ -273,7 +282,7 @@ def test_scoped_view_limits_a_regional_manager_to_their_region_and_withholds_hr_
     assert policy.scope_view(view, User("vp", "VP", roles.EXECUTIVE), CFG) is view
 
 
-# ------------------------------------------------------------------------------------------------ seed and flags
+# seed and flags
 STORES = pd.DataFrame(
     {"store_id": ["S9", "S2", "S1"], "store_name": ["Nine", "Two", "One"], "region": ["West", "East", "East"]}
 )
@@ -377,7 +386,9 @@ def test_actions_are_refused_on_the_server_outside_the_role_or_scope(store, monk
         store.set_status(K1, "resolved", sm)  # a store manager resolves with a note
     with pytest.raises(PermissionError):
         store.request_reroute("R1", "IT26", "IT27", "wrong tag", sm)
-    rid = store.request_reroute("R1", "IT26", "IT27", "wrong tag", fo)
+    with pytest.raises(PermissionError):
+        store.request_reroute("R1", "IT26", "IT27", "wrong tag", fo)  # a Digital record: not HR's
+    rid = store.request_reroute("R5", "IT30", "IT27", "wrong tag", fo)  # HR's own record
     with pytest.raises(PermissionError):
         store.decide_reroute(rid, "approved", fo)  # only admins decide
     with pytest.raises(PermissionError):
@@ -409,3 +420,75 @@ def test_simultaneous_writers_lose_nothing(tmp_path):
     st = PersonaStore(path, CFG)
     assert len(st.work_history(K1)) == 200
     assert (st.audit_log(limit=1000)["event"] == "status_change").sum() == 200
+
+
+@pytest.mark.parametrize("function", roles.FUNCTIONS)
+def test_function_owner_writes_only_their_own_issue_types(store, function):
+    """5 functions x own/other x set_status/request_reroute: only their own is allowed, refusals are audited."""
+    fo = User(f"fo.{function.lower().replace(' ', '')}", f"Function Owner, {function}", roles.FUNCTION_OWNER,
+              function=function)  # fmt: skip
+    own_fid = next(f for f, t in ISSUE_OF.items() if OWNERS[t] == function)
+    other_fid = next(f for f, t in ISSUE_OF.items() if OWNERS[t] != function)
+    own, other = ISSUE_OF[own_fid], ISSUE_OF[other_fid]
+    store.set_status(f"2026-01-05|S1|{own}", "in progress", fo)
+    store.request_reroute(own_fid, own, "IT27" if own != "IT27" else "IT26", "wrong tag", fo)
+    before = int((store.audit_log()["event"] == "no_permission").sum())
+    with pytest.raises(PermissionError):
+        store.set_status(f"2026-01-05|S1|{other}", "in progress", fo)
+    with pytest.raises(PermissionError):
+        store.request_reroute(other_fid, other, own, "wrong tag", fo)
+    with pytest.raises(PermissionError):
+        store.request_reroute(own_fid, other, own, "lying about the current type", fo)
+    with pytest.raises(PermissionError):
+        store.request_reroute("NO-SUCH-RECORD", own, other, "unknown record", fo)
+    assert int((store.audit_log()["event"] == "no_permission").sum()) == before + 4
+
+
+def test_function_owner_cannot_write_before_the_taxonomy_is_loaded(tmp_path, clock):
+    s = PersonaStore(tmp_path / "p.sqlite", CFG, clock=clock)  # no scope data: fail closed
+    fo = User("fo.digital", "Function Owner, Digital", roles.FUNCTION_OWNER, function="Digital")
+    with pytest.raises(PermissionError):
+        s.set_status("2026-01-05|S1|IT26", "in progress", fo)
+
+
+def test_function_owner_sees_flags_of_their_own_issue_types():
+    flags = pd.DataFrame({"store_id": ["S1", "S2"], "issue_type_id": ["IT26", "IT08"]})
+    fo = User("fo.digital", "Function Owner, Digital", roles.FUNCTION_OWNER, function="Digital")
+    out = policy.scope_flags(flags, fo, {"S1": "East", "S2": "West"}, OWNERS)
+    assert out["issue_type_id"].tolist() == ["IT26"]
+    assert policy.scope_flags(flags, fo, {}, None).empty  # no owner information: nothing, never everything
+
+
+def test_refused_admin_action_is_checked_before_the_input(store):
+    fo = User("fo.hr", "Function Owner, HR", roles.FUNCTION_OWNER, function="HR")
+    with pytest.raises(PermissionError):
+        store.create_user("bad name!", "x", designation="x", role=roles.ADMIN, by=fo)
+
+
+def test_audit_log_is_append_only(store):
+    import sqlite3
+
+    store.audit("login", ADMIN)
+    with sqlite3.connect(store.path) as c:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            c.execute("UPDATE audit_log SET event = 'x'")
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            c.execute("DELETE FROM audit_log")
+    assert "login" in set(store.audit_log()["event"])
+
+
+def test_view_only_demo_keeps_demo_accounts_from_changing_anything(store, monkeypatch):
+    judge = User("judge.demo", "Judge", roles.JUDGE, is_demo=True)
+    real_admin = User("admin.real", "Admin", roles.ADMIN)
+    monkeypatch.setenv("DEMO_READONLY", "1")
+    assert roles.can(judge, "view_audit") and roles.can(judge, "download_brief") and roles.can(judge, "view_as")
+    for action in ("acknowledge", "change_status", "request_reroute", "decide_reroute", "manage_users",
+                   "correct_label", "change_rule"):  # fmt: skip
+        assert not roles.can(judge, action), action
+    assert roles.can(real_admin, "manage_users")  # real (non-demo) accounts are unaffected
+    with pytest.raises(PermissionError):
+        store.set_status(K1, "in progress", judge)
+    with pytest.raises(PermissionError):
+        store.create_user("x.y", PW, designation="x", role=roles.ADMIN, by=judge)
+    monkeypatch.setenv("DEMO_READONLY", "0")
+    assert roles.can(judge, "manage_users")

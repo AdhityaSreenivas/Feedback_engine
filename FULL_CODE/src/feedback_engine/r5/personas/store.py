@@ -20,7 +20,7 @@ from ..db import Database, is_unique_violation, read_df
 from ..lab.workspace import workspace_root
 from . import auth
 from .config import PersonaConfig, demo_login_enabled, persona_settings
-from .roles import JUDGE, STORE_MANAGER, User, can, validate_scope
+from .roles import FUNCTION_OWNER, JUDGE, STORE_MANAGER, User, can, validate_scope
 
 # (version, description, SQL). Append new migrations; never edit or remove a published one.
 MIGRATIONS: list[tuple[int, str, str]] = [
@@ -79,7 +79,27 @@ MIGRATIONS: list[tuple[int, str, str]] = [
         );
         """,
     ),
+    (
+        4,
+        "audit log is append-only",
+        """
+        CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log
+        BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
+        CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
+        BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END;
+        """,
+    ),
 ]
+
+# The same migration in PostgreSQL syntax, where SQLite's form does not run.
+PG_MIGRATIONS: dict[int, str] = {
+    4: """
+        CREATE OR REPLACE FUNCTION audit_log_append_only() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'the audit log is append-only'; END; $$ LANGUAGE plpgsql;
+        CREATE OR REPLACE TRIGGER audit_log_no_change BEFORE UPDATE OR DELETE ON audit_log
+        FOR EACH ROW EXECUTE FUNCTION audit_log_append_only();
+    """,
+}
 
 AUDIT_EVENTS = (
     "login",
@@ -128,7 +148,24 @@ class PersonaStore:
         self.path = self.db.sqlite_path
         self.cfg = cfg or persona_settings()
         self.clock = clock
+        # Issue type -> owner function (from issue_taxonomy.csv) and feedback id -> current issue type. The app
+        # sets both from the loaded data; with either unset a function owner cannot write (fail closed).
+        self.owners: dict[str, str] = {}
+        self.issue_of: dict[str, str] = {}
         self.migrate()
+
+    def set_scope_data(self, owners: dict[str, str], issue_of: dict[str, str] | None = None) -> None:
+        """Give the store what it needs to check a function owner's writes against the taxonomy."""
+        self.owners = {str(k).strip().upper(): str(v).strip() for k, v in owners.items()}
+        if issue_of is not None:
+            self.issue_of = {str(k): str(v).strip().upper() for k, v in issue_of.items()}
+
+    def _owns(self, user: User, issue_type_id: str) -> bool:
+        return bool(user.function) and self.owners.get(str(issue_type_id).strip().upper()) == user.function
+
+    def _refuse(self, user: User, target: str, message: str) -> None:
+        self.audit("no_permission", user, target=target)
+        raise PermissionError(message)
 
     def _conn(self):
         return self.db.connect()
@@ -139,7 +176,7 @@ class PersonaStore:
             self.audit("no_permission", user, target=target or "/".join(actions))
             raise PermissionError("your role cannot do this")
 
-    # ------------------------------------------------------------------------------------------ migrations
+    # migrations
     def migrate(self) -> list[int]:
         """Apply any migration not yet recorded; return the versions applied now."""
         applied: list[int] = []
@@ -153,7 +190,7 @@ class PersonaStore:
             for version, desc, sql in MIGRATIONS:
                 if version in done:
                     continue
-                c.executescript(sql)
+                c.executescript(PG_MIGRATIONS.get(version, sql) if self.db.is_postgres else sql)
                 c.execute("INSERT INTO schema_migrations VALUES (?,?,?)", (version, desc, _now()))
                 applied.append(version)
         return applied
@@ -162,7 +199,7 @@ class PersonaStore:
         with closing(self._conn()) as c:
             return read_df(c, "SELECT * FROM schema_migrations ORDER BY version")
 
-    # ------------------------------------------------------------------------------------------ audit
+    # audit
     def audit(self, event: str, user: User | None = None, *, username: str = "", target: str = "", **details) -> None:
         """Append one audit event (never updated or deleted)."""
         if event not in AUDIT_EVENTS:
@@ -187,7 +224,7 @@ class PersonaStore:
                 c, "SELECT at, username, role, event, target, details FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)
             )
 
-    # ------------------------------------------------------------------------------------------ users
+    # users
     def create_user(
         self,
         username: str,
@@ -201,13 +238,13 @@ class PersonaStore:
         is_demo: bool = False,
         by: User | None = None,
     ) -> User:
+        if by is not None:  # permission first, so a refused caller learns nothing about the input
+            self._require(by, "manage_users", target=username.strip().lower())
         username = username.strip().lower()
         if not username or not username.replace(".", "").replace("-", "").replace("_", "").isalnum():
             raise ValueError("username: letters, digits, dots, dashes and underscores only")
         if len(password) < self.cfg.min_password_chars:
             raise ValueError(f"password: at least {self.cfg.min_password_chars} characters")
-        if by is not None:  # an admin on the Users page; the seed script passes no actor
-            self._require(by, "manage_users", target=username)
         problem = validate_scope(role, region, store_id, function)
         if problem:
             raise ValueError(problem)
@@ -310,7 +347,7 @@ class PersonaStore:
             r = c.execute("SELECT onboarded_at FROM users WHERE username = ?", (user.username,)).fetchone()
         return bool(r and r[0])
 
-    # ------------------------------------------------------------------------------------------ sign-in
+    # sign-in
     def locked_for(self, username: str) -> float:
         """Seconds left on a lock-out for ``username`` (0 when it may try)."""
         now = self.clock()
@@ -400,7 +437,7 @@ class PersonaStore:
                 (self.clock(), username.strip().lower()),
             )
 
-    # ------------------------------------------------------------------------------------------ work items
+    # work items
     def set_status(
         self, item_key: str, status: str, user: User, *, assignee: str = "", note: str = "", event_target: str = ""
     ) -> None:
@@ -408,6 +445,10 @@ class PersonaStore:
         if user.role == STORE_MANAGER and item_key.split("|")[1:2] != [user.store_id]:
             self.audit("no_permission", user, target=item_key)
             raise PermissionError("this item is not in your store")
+        if user.role == FUNCTION_OWNER:
+            parts = item_key.split("|")
+            if len(parts) != 3 or not self._owns(user, parts[2]):
+                self._refuse(user, item_key, "this issue type is owned by another function")
         if status not in self.cfg.work_statuses:
             raise ValueError(f"status must be one of {self.cfg.work_statuses}")
         if user.role == STORE_MANAGER and status == "resolved" and not note.strip():
@@ -443,9 +484,15 @@ class PersonaStore:
                 (item_key,),
             )
 
-    # ------------------------------------------------------------------------------------------ reroutes
+    # reroutes
     def request_reroute(self, feedback_id: str, current: str, proposed: str, reason: str, user: User) -> int:
         self._require(user, "request_reroute", target=feedback_id)
+        if user.role == FUNCTION_OWNER:
+            actual = self.issue_of.get(str(feedback_id))
+            if actual is None:
+                self._refuse(user, feedback_id, "unknown feedback record")
+            if actual != str(current).strip().upper() or not self._owns(user, actual):
+                self._refuse(user, feedback_id, "this record is owned by another function")
         if not reason.strip():
             raise ValueError("give a reason for the reroute")
         if proposed == current:

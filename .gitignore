@@ -41,3 +41,13 @@ node_modules/
 
 # RT-05 dashboard workspace: custom uploads, lab runs and the human-review database (local only)
 /.r5_workspace/
+
+# Local runtime state and logs (anywhere in the tree)
+.r5_workspace/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+.env.*
+!.env.example
+!FULL_CODE/experiments/**/*.log

@@ -88,9 +88,7 @@ def main() -> int:
         heldout_stores = splits.heldout_store_ids
     else:
         if not args.feedback_file or not args.store_master:
-            raise SystemExit(
-                "Error: --mode dataset requires both --feedback-file and --store-master paths."
-            )
+            raise SystemExit("Error: --mode dataset requires both --feedback-file and --store-master paths.")
         has_aliases = bool(cfg.eval.get("schema_mapping") or cfg.eval.get("channel_aliases"))
         if has_aliases:
             val_res = validate_round2_dataset(

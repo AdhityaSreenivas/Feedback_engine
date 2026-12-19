@@ -43,7 +43,7 @@ from .config import DetectorConfig
 FLAG_COLS = ["as_of_week_start", "store_id", "issue_type_id", "confidence", "evidence_feedback_ids"]
 
 
-# ------------------------------------------------------------------------------------------------ model
+# model
 @dataclass
 class ModelCache:
     """Reuses a fitted classifier when the training-label set is unchanged (e.g. every hidden week)."""
@@ -96,7 +96,7 @@ def _predict_rows(bundle: R5Bundle, rows: pd.DataFrame, clf_cfg: HeadConfig, cac
     return pd.DataFrame({"pred_issue": [g[0] for g in got], "pred_conf": [float(g[1]) for g in got]}, index=rows.index)
 
 
-# ------------------------------------------------------------------------------------------------ counting
+# counting
 @dataclass
 class WeekTable:
     """Per (store, type, week) counts over all weeks up to the as-of week."""
@@ -144,7 +144,7 @@ def build_week_table(
     )
 
 
-# ------------------------------------------------------------------------------------------------ scoring
+# scoring
 def _nb_tail(n_obs: np.ndarray, alpha: np.ndarray, beta: np.ndarray, horizon: float) -> np.ndarray:
     """P(N >= n_obs) for a Gamma(alpha, beta)-Poisson predictive over ``horizon`` weeks (negative binomial)."""
     p = beta / (beta + horizon)
@@ -225,7 +225,7 @@ def score_week(table: WeekTable, week: int, cfg: DetectorConfig) -> pd.DataFrame
     return out
 
 
-# ------------------------------------------------------------------------------------------------ selection
+# selection
 def _select(scored: pd.DataFrame, open_state: dict, week: int, cfg: DetectorConfig) -> pd.DataFrame:
     if scored.empty:
         return scored
@@ -256,7 +256,7 @@ def select_with_history(table: WeekTable, week: int, cfg: DetectorConfig) -> pd.
     return chosen
 
 
-# ------------------------------------------------------------------------------------------------ public API
+# public API
 @dataclass
 class WeekResult:
     """Flags for one as-of week, the scored candidates behind them, and the run time."""

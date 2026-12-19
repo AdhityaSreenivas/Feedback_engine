@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
@@ -45,12 +46,12 @@ class DedupStatus(str, Enum):
 class StoreMasterRecord(BaseModel):
     store_id: str = Field(..., min_length=1)
     region: str = Field(..., min_length=1)
-    store_size: Optional[float] = Field(default=None, gt=0.0)
+    store_size: float | None = Field(default=None, gt=0.0)
     store_format: str = Field(default="standard")
     city_tier: str = Field(default="tier_2")
-    exposure_weight: Optional[float] = Field(default=None, gt=0.0)
-    transaction_count: Optional[float] = Field(default=None, gt=0.0)
-    footfall_count: Optional[float] = Field(default=None, gt=0.0)
+    exposure_weight: float | None = Field(default=None, gt=0.0)
+    transaction_count: float | None = Field(default=None, gt=0.0)
+    footfall_count: float | None = Field(default=None, gt=0.0)
 
     @field_validator("store_format", mode="before")
     @classmethod
@@ -72,7 +73,7 @@ class StoreMasterRecord(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def require_at_least_one_exposure_field(self) -> "StoreMasterRecord":
+    def require_at_least_one_exposure_field(self) -> StoreMasterRecord:
         if (
             self.store_size is None
             and self.exposure_weight is None
@@ -90,16 +91,16 @@ class RawRecord(BaseModel):
     """Immutable incoming feedback record preserving source text and provenance."""
 
     record_id: str = Field(..., min_length=1)
-    source_record_id: Optional[str] = None
+    source_record_id: str | None = None
     source_channel: SourceChannel
     store_id: str = Field(..., min_length=1)
     timestamp: datetime
     raw_text: str
-    rating: Optional[float] = Field(default=None, ge=0.0, le=5.0)
-    reporter_id: Optional[str] = None
-    message_id: Optional[str] = None
-    ingestion_provenance: Optional[str] = None
-    copy_provenance_id: Optional[str] = None
+    rating: float | None = Field(default=None, ge=0.0, le=5.0)
+    reporter_id: str | None = None
+    message_id: str | None = None
+    ingestion_provenance: str | None = None
+    copy_provenance_id: str | None = None
     provenance_tag: str = Field(default="PRODUCTION_OR_ORGANISER")
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -122,7 +123,7 @@ class NormalizedRecord(BaseModel):
     """Derived text representation; `raw_text` remains strictly identical to RawRecord."""
 
     record_id: str
-    source_record_id: Optional[str] = None
+    source_record_id: str | None = None
     source_channel: SourceChannel
     store_id: str
     timestamp: datetime
@@ -147,8 +148,8 @@ class PolicyAlert(BaseModel):
     negation_suppressed: bool = False
     is_quoted_or_denial: bool = False
     is_hypothetical: bool = False
-    final_severity: Optional[SeverityLevel] = None
-    disposition: Optional[Disposition] = None
+    final_severity: SeverityLevel | None = None
+    disposition: Disposition | None = None
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
     requires_human_review: bool = False
 
@@ -215,7 +216,7 @@ class EscalationItem(BaseModel):
     region: str
     issue_type: str
     owning_function: str
-    pred_issue: Optional[str] = None
+    pred_issue: str | None = None
     policy_domains: list[str] = Field(default_factory=list)
     pred_severity: SeverityLevel
     final_severity: SeverityLevel

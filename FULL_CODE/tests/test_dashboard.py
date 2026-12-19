@@ -1,13 +1,14 @@
 """Tests for the Level 2 Voice-of-Store Streamlit operational dashboard (SYNTHETIC_DEV_ONLY)."""
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+
 import polars as pl
 import pytest
 
-from feedback_engine.config import EngineConfig, load_configs
+from feedback_engine.config import load_configs
 from feedback_engine.contracts import (
     DedupStatus,
     Disposition,
@@ -42,7 +43,6 @@ from feedback_engine.evaluation import build_leakage_free_splits, run_level1_pip
 from feedback_engine.evaluation.dev_fixtures import build_synthetic_dev_fixture
 from feedback_engine.models import ModelNotTrainedError, train_level1_baseline
 from feedback_engine.normalisation import normalize_batch
-from feedback_engine.policy import evaluate_policy_batch
 
 
 def test_dashboard_imports_and_legacy_summary_compat(tmp_path):
@@ -650,7 +650,9 @@ def test_canonical_wow_trend_six_cases_and_pdf_dashboard_reconciliation():
 
     store_ops_q = build_team_queue_rows(ws, fv_all, "Store Ops")
     supply_q = build_team_queue_rows(ws, fv_all, "Supply Chain")
-    assert any("DEV-X-0331" in r["supporting_record_ids"] and r["queue_bucket"] == "action_required" for r in store_ops_q)
+    assert any(
+        "DEV-X-0331" in r["supporting_record_ids"] and r["queue_bucket"] == "action_required" for r in store_ops_q
+    )
     assert not any("DEV-X-0331" in r["supporting_record_ids"] for r in supply_q)
 
 

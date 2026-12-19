@@ -11,12 +11,8 @@ Does NOT claim that synthetic speed or scaling establishes hidden RT-05 model ac
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
-from datetime import datetime, timedelta
 import importlib.metadata as md
 import json
-import math
-from pathlib import Path
 import platform
 import resource
 import subprocess
@@ -24,7 +20,12 @@ import sys
 import tempfile
 import time
 import tracemalloc
+from collections import defaultdict
+from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
+
+from generate_scale_test_data import build_scale_dataset, write_scale_dataset
 
 from feedback_engine.anomaly import (
     apply_by_fdr,
@@ -66,7 +67,6 @@ from feedback_engine.normalisation import normalize_batch
 from feedback_engine.policy import evaluate_policy_batch
 from feedback_engine.reporting import build_regional_summary, export_regional_brief_pdf
 from feedback_engine.routing import build_escalations
-from generate_scale_test_data import build_scale_dataset, write_scale_dataset
 
 
 def _peak_rss_mb() -> float:
@@ -281,7 +281,13 @@ def run_single_benchmark_trial(
 
         hist_stats = {
             (sid, iss): (
-                float(sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < history_end_excl.date())),
+                float(
+                    sum(
+                        c
+                        for d, c in daily_store_issue[(sid, iss)].items()
+                        if min_ts.date() <= d < history_end_excl.date()
+                    )
+                ),
                 hist_exp_by_store.get(sid, 0.0),
             )
             for sid, iss in active_pairs
@@ -314,7 +320,13 @@ def run_single_benchmark_trial(
                 val_fit_exp[st.store_id] = e_sum
             val_priors_in = {
                 (sid, iss): (
-                    float(sum(c for d, c in daily_store_issue[(sid, iss)].items() if min_ts.date() <= d < val_start_dt.date())),
+                    float(
+                        sum(
+                            c
+                            for d, c in daily_store_issue[(sid, iss)].items()
+                            if min_ts.date() <= d < val_start_dt.date()
+                        )
+                    ),
                     val_fit_exp[sid],
                 )
                 for sid, iss in active_pairs

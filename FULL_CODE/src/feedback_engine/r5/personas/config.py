@@ -57,6 +57,11 @@ def personas_enabled() -> bool:
     return _flag("ENABLE_PERSONAS")
 
 
+def demo_readonly() -> bool:
+    """``DEMO_READONLY``: demo accounts may look at everything their role sees but change nothing (public demos)."""
+    return _flag("DEMO_READONLY")
+
+
 def demo_login_enabled() -> bool:
     """``ENABLE_DEMO_LOGIN``: one-click sign-in for the seeded demo accounts (local demos only)."""
     load_env_file()

@@ -46,10 +46,10 @@ def _names(ctx: AppContext) -> dict:
 
 
 def _week_caption(view) -> str:
-    return f"Week of {view.week_start} (Monday–Sunday). Trend compares with the week of {view.prev_week_start}."
+    return f"{view.coverage}. Trend compares with the week of {view.prev_week_start}."
 
 
-# ------------------------------------------------------------------------------------------------ regional brief
+# regional brief
 def render_brief(ctx: AppContext, week: str) -> None:
     view = ctx.view(week)
     regions = sorted(view.regions)
@@ -165,7 +165,7 @@ def render_brief(ctx: AppContext, week: str) -> None:
         )
 
 
-# ------------------------------------------------------------------------------------------------ emerging issues
+# emerging issues
 @st.cache_resource(show_spinner="Re-running the detector on data up to this Sunday", max_entries=6)
 def _detect(_ctx: AppContext, week: str):
     return run_week(_ctx.bundle, week, cfg=detector_settings(), cache=ModelCache())
@@ -293,7 +293,7 @@ def render_emerging(ctx: AppContext, week: str) -> None:
     st.caption("Corroboration counts distinct records, channels and days; the data has no reporter identity.")
 
 
-# ------------------------------------------------------------------------------------------------ safety queue
+# safety queue
 def render_safety(ctx: AppContext, week: str) -> None:
     view = ctx.view(week)
     names = _names(ctx)
@@ -380,7 +380,7 @@ def render_safety(ctx: AppContext, week: str) -> None:
     )
 
 
-# ------------------------------------------------------------------------------------------------ team queues
+# team queues
 def render_teams(ctx: AppContext, week: str) -> None:
     view = ctx.view(week)
     names = _names(ctx)
@@ -440,7 +440,7 @@ def render_teams(ctx: AppContext, week: str) -> None:
     st.dataframe(view.chain_level, hide_index=True, width="stretch")
 
 
-# ------------------------------------------------------------------------------------------------ incident explorer
+# incident explorer
 def render_incidents(ctx: AppContext, week: str) -> None:
     view = ctx.view(week)
     a = view.association
@@ -529,7 +529,7 @@ def render_incidents(ctx: AppContext, week: str) -> None:
                         st.rerun()
 
 
-# ------------------------------------------------------------------------------------------------ store network
+# store network
 def render_stores(ctx: AppContext, week: str) -> None:
     view = ctx.view(week)
     T.page_header(

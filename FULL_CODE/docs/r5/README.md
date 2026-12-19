@@ -19,4 +19,4 @@
 | [CUSTOM_DATASET_GUIDE.md](CUSTOM_DATASET_GUIDE.md) | Using the custom dataset lab |
 | [JUDGE_DEMO_EXPERIMENTS.md](JUDGE_DEMO_EXPERIMENTS.md), [JUDGE_UPGRADE_PLAN.md](JUDGE_UPGRADE_PLAN.md) | Judge-demo experiments and plan |
 
-Hosting on Render: [../../deploy/README.md](../../deploy/README.md).
+Hosting: [DEPLOY_CHECKLIST.md](DEPLOY_CHECKLIST.md) (steps) and [../../deploy/README.md](../../deploy/README.md) (details).

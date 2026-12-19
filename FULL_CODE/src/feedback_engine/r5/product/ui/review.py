@@ -62,6 +62,16 @@ def review_table(df: pd.DataFrame, key: str, columns: list[str], height: int = 3
     return None
 
 
+def _may_review() -> bool:
+    """Outside role-based sign-in anyone running the app may review; inside it, only roles that correct labels."""
+    from ...personas.config import personas_enabled
+    from ...personas.roles import can
+
+    if not personas_enabled():
+        return True
+    return can(st.session_state.get("_pe_real") or st.session_state.get("_pe_user"), "correct_label")
+
+
 def review_panel(row: pd.Series, issue_ids: list[str], queue: str, names: dict | None = None) -> None:
     """Show the AI prediction next to the human decision form and the record's history."""
     names = names or {}
@@ -108,6 +118,9 @@ def review_panel(row: pd.Series, issue_ids: list[str], queue: str, names: dict |
                 )
             else:
                 st.caption("No human decision yet: this is the model's prediction only.")
+        if not _may_review():
+            b.caption("View only: this account cannot record review decisions.")
+            return
         with b, st.form(f"rev-{queue}-{fid}", clear_on_submit=False):
             decision = st.radio(
                 "Decision", DECISIONS, horizontal=True, format_func=lambda d: d.replace("_", " ").capitalize()
