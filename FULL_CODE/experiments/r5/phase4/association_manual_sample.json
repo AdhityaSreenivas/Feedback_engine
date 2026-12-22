@@ -1,5 +1,5 @@
 {
-  "judge": "Claude (the AI assistant), blinded to the link state; not a human review",
+  "judge": "An AI assistant, blinded to the link state; not a human review",
   "by_state": {
     "POSSIBLE_SAME_INCIDENT": {
       "n": 30,
