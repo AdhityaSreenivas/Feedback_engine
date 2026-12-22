@@ -164,7 +164,7 @@ CI, and was merged into `main` with `--no-ff`. Individual commits are kept.
 
 - Every commit on the remote branches is authored by AdhityaSreenivas or S.Alshadh (GitHub account
   alshadnjr). One AdhityaSreenivas commit was committed through GitHub's web interface.
-- No commit on any remote branch carries a Claude or other AI co-author trailer.
+- No commit on any remote branch carries an AI co-author trailer.
 - Two local backup branches from the earlier attribution clean-up still hold such trailers. They were
   never pushed.
 - History was not rewritten, and the genuine commits by S.Alshadh are kept as they are.
