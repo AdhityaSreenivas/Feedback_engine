@@ -174,7 +174,7 @@ def score() -> int:
             "unclear": int((j == "unclear").sum()),
             "share_yes_of_decided": round(float((j == "yes").sum() / max(1, (j != "unclear").sum())), 4),
         }
-    res = {"judge": "Claude (the AI assistant), blinded to the link state; not a human review", "by_state": out}
+    res = {"judge": "An AI assistant, blinded to the link state; not a human review", "by_state": out}
     (OUT / "association_manual_sample.json").write_text(json.dumps(res, indent=2) + "\n")
     print(json.dumps(res, indent=2))
     return 0
