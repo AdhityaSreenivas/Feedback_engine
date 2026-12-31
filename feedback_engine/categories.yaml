@@ -1,0 +1,146 @@
+# What feedback can be about, who owns it and how serious it usually is.
+#
+# base     starting score out of 100 (urgent is 80 or more, high 55, normal 30, low below 30)
+# problem  phrases that report a problem by themselves
+# topic    words that only show the subject; they count when the message also complains or asks
+#
+# Matching ignores case and works on whole words. A trailing * matches any ending: "refund*".
+# Add your own words, or rename and add categories, then restart the app.
+
+categories:
+  safety_hazard:
+    label: Safety hazard
+    team: Safety
+    base: 88
+    problem: ["unsafe", "dangerous", "someone got hurt", "got injured", "emergency exit blocked", "fire exit blocked", "fire alarm not working", "trapped", "stuck in the lift", "stuck in lift", "people inside", "almost fell"]
+    topic: ["accident*", "emergency"]
+
+  food_product_safety:
+    label: Food or product safety
+    team: Safety
+    base: 86
+    problem: ["made me sick", "made us sick", "fell sick after", "fell ill after", "vomit*", "choking hazard", "battery exploded", "overheated and"]
+    topic: []
+
+  security_privacy:
+    label: Security, fraud or privacy
+    team: IT and digital
+    base: 84
+    problem: ["account hacked", "hacked my", "hacked into", "account was hacked", "got hacked", "been hacked", "data breach", "data leak*", "leaked my", "unauthorised", "unauthorized", "fraudulent", "someone else's account", "someone elses account", "other customer's details", "phishing", "identity theft", "without my permission"]
+    topic: ["fraud", "scam*", "privacy", "hacked"]
+
+  staff_conduct:
+    label: Serious staff conduct
+    team: People
+    base: 82
+    problem: ["harass*", "assault*", "threatened me", "racist", "discriminat*", "touched me", "bribe*"]
+    topic: []
+
+  equipment_failure:
+    label: Equipment breakdown
+    team: Operations
+    base: 58
+    problem: ["freezer not", "freezer is down", "freezer is warm", "fridge not", "chiller not", "chiller is down", "lift not working", "lift is stuck", "elevator not working", "ac not working", "ac is not working", "generator failed", "power cut", "machine is down", "machine not working", "out of order", "broke down", "till not working", "till is down", "tills down", "tills are down", "all tills", "scanner not working", "printer not working", "kharab ho gaya", "band pada hai", "kaam nahi kar raha"]
+    topic: ["freezer*", "fridge*", "chiller*", "lift", "elevator*", "generator", "machine*", "scanner*", "printer*", "air conditioning", "trolley*"]
+
+  payment_billing:
+    label: Payment or billing
+    team: Finance
+    base: 52
+    problem: ["charged twice", "double charged", "charged me twice", "overcharged", "wrong bill", "wrong amount", "incorrect bill", "payment failed", "payment not going through", "card declined", "money deducted", "amount deducted", "money debited", "amount debited", "paise kat gaye", "paisa kat gaya", "upi failed", "extra charge*", "hidden charge*", "billed for"]
+    topic: ["bill", "billing", "invoice*", "payment*", "charge", "charged", "upi", "card machine"]
+
+  refund_return:
+    label: Refund or return
+    team: Finance
+    base: 48
+    problem: ["no refund", "refund not", "refund pending", "refund is pending", "waiting for my refund", "waiting for refund", "refused refund", "refused to refund", "want a refund", "want my money back", "money back", "not refunded", "refund nahi", "return rejected", "refund still"]
+    topic: ["refund*", "return policy", "returned", "exchange", "cancellation"]
+
+  delivery:
+    label: Delivery
+    team: Supply and delivery
+    base: 42
+    problem: ["not delivered", "never arrived", "never delivered", "hasn't arrived", "has not arrived", "not arrived", "late delivery", "delivered late", "delivery late", "delivery delayed", "missing item*", "items missing", "item missing", "wrong item", "wrong order", "wrong product", "wrong address", "damaged in transit", "arrived damaged", "arrived broken", "order not received", "delivery nahi", "nahi aaya", "nahi mila"]
+    topic: ["deliver*", "courier", "shipment", "shipping", "rider", "parcel"]
+
+  product_quality:
+    label: Product quality
+    team: Product and quality
+    base: 42
+    problem: ["stopped working", "doesn't work", "does not work", "poor quality", "bad quality", "low quality", "defective", "faulty", "broke after", "broken after", "fell apart", "torn", "leaking", "stale", "not fresh", "tasteless", "spoilt", "undercooked", "raw inside", "cold food", "food was cold", "ghatiya", "bekaar quality", "kharab quality", "घटिया", "खराब"]
+    topic: ["quality", "taste", "product*", "packaging", "size", "fabric", "food"]
+
+  app_website:
+    label: App or website
+    team: IT and digital
+    base: 44
+    problem: ["app crash*", "app keeps crashing", "keeps crashing", "app not working", "app is not working", "app not opening", "website down", "website is down", "site is down", "cannot log in", "can't log in", "cant login", "can't login", "cannot login", "unable to login", "unable to log in", "login not working", "otp not", "not loading", "error message", "app freez*", "checkout not working", "page not opening", "password reset not", "app nahi chal", "app band ho"]
+    topic: ["app", "website", "login", "otp", "password", "update", "checkout page", "notification*", "bug*"]
+
+  cleanliness:
+    label: Cleanliness
+    team: Operations
+    base: 46
+    problem: ["dirty", "filthy", "not clean", "unclean", "smells bad", "smelly", "stinks", "overflowing bin*", "bins overflowing", "no toilet paper", "ganda", "gandagi", "गंदा", "गंदगी"]
+    topic: ["toilet*", "washroom*", "restroom*", "clean*", "hygiene", "dustbin*"]
+
+  service_wait:
+    label: Waiting time
+    team: Customer service
+    base: 34
+    problem: ["long queue", "long line", "long wait", "waited for", "waited over", "waited more than", "waiting for hours", "kept waiting", "slow service", "very slow", "no one answered", "nobody answered", "on hold for", "only one counter", "one till open", "no response", "no reply", "nobody called back", "not called back", "bahut der", "lambi line"]
+    topic: ["queue*", "waiting", "wait time", "on hold", "counter*"]
+
+  staff_service:
+    label: Staff service
+    team: Customer service
+    base: 38
+    problem: ["rude", "unhelpful", "impolite", "ignored me", "ignored us", "bad attitude", "shouted at", "disrespectful", "unprofessional", "didn't help", "did not help", "refused to help", "no staff", "short staffed", "understaffed", "badtameez*"]
+    topic: ["staff", "cashier*", "manager", "employee*", "waiter*", "support team", "customer care", "agent"]
+
+  stock:
+    label: Stock and availability
+    team: Supply and delivery
+    base: 32
+    problem: ["out of stock", "not in stock", "not available", "empty shelf", "empty shelves", "sold out", "never available", "stock over", "ran out of", "running out of", "running low on", "stock khatam", "nahi milta"]
+    topic: ["stock", "shelf", "shelves", "restock*", "inventory"]
+
+  pricing_offers:
+    label: Prices and offers
+    team: Product and quality
+    base: 34
+    problem: ["wrong price", "price mismatch", "different price", "higher price at", "price tag missing", "coupon not", "discount not applied", "offer not applied", "promo code not", "code not working", "too expensive", "overpriced", "misleading offer", "false advertising", "bahut mehnga"]
+    topic: ["price*", "discount*", "coupon*", "offer*", "promo*", "mrp", "loyalty points", "expensive"]
+
+  facilities:
+    label: Building and facilities
+    team: Operations
+    base: 36
+    problem: ["no parking", "parking full", "leaking roof", "roof is leaking", "water leak*", "lights not working", "light not working", "broken door", "door is broken", "broken chair*", "no wheelchair access", "no ramp", "too noisy", "too hot inside", "tap broken", "tap is leaking", "blocked drain"]
+    topic: ["parking", "seating", "ramp", "entrance", "lights", "lighting", "roof", "door*"]
+
+  other:
+    label: Something else
+    team: Customer service
+    base: 28
+    problem: []
+    topic: []
+
+# Signs that a message is complaining, whatever the subject.
+complaint_words: ["not working", "worst", "terrible", "horrible", "awful", "pathetic", "disappointed", "disappointing", "disgusting", "useless", "unacceptable", "frustrated", "frustrating", "angry", "annoyed", "annoying", "complaint", "complain*", "problem*", "issue*", "broken", "failed", "failing", "fault*", "wrong", "never again", "poor", "bad", "delay*", "missing", "damaged", "stuck", "waste of", "cheated", "ridiculous", "not happy", "unhappy", "not good", "shock", "doesn't", "can't", "cannot", "unable to", "bekar", "bekaar", "kharab", "ghatiya", "pareshan", "dikkat", "shikayat", "nahi chal", "बेकार", "खराब", "शिकायत", "परेशान", "समस्या", "खराब सेवा", "वाईट", "மோசம்", "பிரச்சனை", "வேலை செய்யவில்லை"]
+
+praise_words: ["great", "excellent", "amazing", "awesome", "love", "loved", "perfect", "wonderful", "fantastic", "good", "best", "nice", "helpful", "friendly", "thank you", "thanks", "happy with", "satisfied", "superb", "brilliant", "impressed", "recommend", "quick service", "accha", "achha", "badhiya", "mast", "bahut badhiya", "अच्छा", "बढ़िया", "धन्यवाद", "छान", "நன்றி", "சூப்பர்"]
+
+request_words: ["please add", "would be nice", "would be great", "it would help", "i suggest", "suggestion*", "you should", "could you add", "can you add", "wish you", "feature request", "please start", "please keep", "please provide", "consider adding"]
+
+question_words: ["how do i", "how can i", "how to", "when will", "where is", "where can", "what time", "do you have", "is there", "can i", "are you open", "kab tak", "kaise"]
+
+# Things that raise a score, with the reason shown to the user.
+boosts:
+  - {points: 12, reason: "Says it is urgent", words: ["urgent*", "immediately", "asap", "right now", "right away", "emergency", "turant", "jaldi", "तुरंत"]}
+  - {points: 12, reason: "Already reported before", words: ["again and again", "third time", "second time", "third complaint", "second complaint", "still not", "still no", "still waiting", "still pending", "many times", "several times", "multiple times", "every time", "repeatedly", "already complained", "already reported", "no one has fixed", "kitni baar", "baar baar"]}
+  - {points: 12, reason: "Mentions legal action, the press or a regulator", words: ["consumer court", "consumer forum", "legal action", "lawyer", "legal notice", "going to the press", "media", "police", "fssai", "ombudsman", "sue you"]}
+  - {points: 10, reason: "Affects a vulnerable person", words: ["my child", "my baby", "a child", "children", "toddler", "infant", "pregnant", "elderly", "old man", "old woman", "wheelchair", "disabled", "my son", "my daughter", "bachcha", "bacche"]}
+  - {points: 10, reason: "Work or sales have stopped", words: ["completely down", "totally down", "all tills", "all counters", "cannot bill", "can't bill", "cannot sell", "store closed", "shut down", "whole store", "entire store", "all customers", "everyone", "nobody can", "no one can"]}
+  - {points: 8, reason: "Customer may leave", words: ["never coming back", "never again", "never shop", "never order", "cancel my", "cancelling my", "switching to", "uninstall*", "lost a customer", "closing my account"]}

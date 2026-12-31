@@ -1,53 +1,14 @@
-# Environments & caches
 .venv/
-venv/
 __pycache__/
 *.py[cod]
-*$py.class
+*.egg-info/
+build/
+dist/
 .pytest_cache/
 .ruff_cache/
-*.egg-info/
-dist/
-build/
 .DS_Store
-
-# Raw/licensed datasets & generated outputs (never commit raw third-party corpora)
-FULL_CODE/data/raw/*
-!FULL_CODE/data/raw/.gitkeep
-!FULL_CODE/data/raw/DATASET_MANIFEST.yaml
-FULL_CODE/data/round2/*
-!FULL_CODE/data/round2/ROUND2_INTAKE_TEMPLATE.yaml
-FULL_CODE/data/interim/*
-!FULL_CODE/data/interim/.gitkeep
-FULL_CODE/data/processed/*
-!FULL_CODE/data/processed/.gitkeep
-FULL_CODE/outputs/*
-!FULL_CODE/outputs/.gitkeep
-*.duckdb
-*.duckdb.wal
-*.parquet
-*.pkl
-*.joblib
-
-# RT-05 submission contract (root level)
-# /data/ is where the organiser pack CSVs go (feedback.csv etc.); never committed.
-# Rules are anchored with a leading slash so they do not catch FULL_CODE/data/ or the
-# FULL_CODE/src/feedback_engine/models/ package. Never add a rule that matches submission/*.csv.
-/data/
-/models/
 .env
-.venv/
-node_modules/
-
-# RT-05 dashboard workspace: custom uploads, lab runs and the human-review database (local only)
-/.r5_workspace/
-
-# Local runtime state and logs (anywhere in the tree)
-.r5_workspace/
-*.sqlite
-*.sqlite-wal
-*.sqlite-shm
-*.log
 .env.*
 !.env.example
-!FULL_CODE/experiments/**/*.log
+*.sqlite
+*.sqlite-*

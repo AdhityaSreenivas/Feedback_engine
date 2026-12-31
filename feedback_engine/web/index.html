@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback Engine</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="frame">
+  <header class="side">
+    <a class="brand" href="#/"><img src="/static/icon.svg" alt="" width="26" height="26"><span>Feedback Engine</span></a>
+    <nav aria-label="Main" id="nav">
+      <a href="#/">Tasks</a>
+      <a href="#/plan">Schedule</a>
+      <a href="#/feedback">Feedback</a>
+      <a href="#/overview">Overview</a>
+      <a href="#/settings">Settings</a>
+    </nav>
+    <a class="button primary add" href="#/import">Add feedback</a>
+  </header>
+  <main id="main" tabindex="-1"></main>
+</div>
+<dialog id="drawer" aria-label="Task"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+{
+  "export": {
+    "tickets": [
+      {
+        "id": "T-1",
+        "createdAt": "2026-12-27T10:20:00+05:30",
+        "customer": {
+          "name": "Farah"
+        },
+        "branch": "Jayanagar",
+        "message": "Paid by UPI, money deducted but the payment failed at the till.",
+        "status": "open"
+      },
+      {
+        "id": "T-2",
+        "createdAt": "2026-12-20T18:05:00+05:30",
+        "customer": {
+          "name": "Vikram"
+        },
+        "branch": "Indiranagar",
+        "message": "Wrong item delivered, received salt instead of sugar.",
+        "status": "closed"
+      },
+      {
+        "id": "T-3",
+        "createdAt": "2026-12-28T08:45:00+05:30",
+        "customer": {
+          "name": "Nisha"
+        },
+        "branch": "Whitefield",
+        "message": "Someone hacked my account and used my loyalty points.",
+        "status": "open"
+      }
+    ]
+  }
+}
