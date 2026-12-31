@@ -274,7 +274,7 @@ def make_title(text: str, limit: int = 90) -> str:
     def strength(part: str) -> int:
         low = part.lower().replace("’", "'")
         points = 4 * any(p and p.search(low) for p, _ in r.patterns.values()) + 4 * check_safety(part, r.safety).flagged
-        return max(points, int(bool(r.complaint.search(low)))) - 2 * (len(part.split()) < 3)
+        return max(points, int(bool(r.complaint.search(low)))) - 2 * (points == 0 and len(part.split()) < 3)
 
     pick = max(parts[:12], key=strength)  # the first of equals wins
     pick = " ".join(pick.split()).rstrip(".")
